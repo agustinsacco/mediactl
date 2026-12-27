@@ -23,7 +23,6 @@ search_id() {
 }
 release() { jq -c --arg title "$2" 'first(.[] | select(.title == $title and .indexer == "Lab")) | {guid, indexerId}' <<<"$1"; }
 search() { api GET "$v3/release?$id_query=$1"; }
-queue_has() { api POST $v3/command '{"name": "RefreshMonitoredDownloads"}' >/dev/null; api GET "$v3/queue?pageSize=100" | jq -e --arg t "$1" "[.records[] | select(.title | startswith(\$t))] | length > 0 and all(.[]; $2)"; }
 
 rec "$app" status.json GET $v3/system/status
 rec "$app" ping.json GET /ping
@@ -35,10 +34,11 @@ AS=none rec "$app" wrong-key.json GET $v3/system/status -H 'X-Api-Key: 000000000
 AS=none rec "$app" login-redirect.txt GET /
 AS=none rec "$app" login-page.txt GET /login
 rec "$app" unknown-path.json GET $v3/doesnotexist
-for area in tag customformat qualityprofile releaseprofile delayprofile rootfolder downloadclient indexer \
+for area in tag customformat releaseprofile delayprofile rootfolder downloadclient indexer \
   notification config/naming config/mediamanagement config/indexer config/downloadclient; do
   rec "$app" "${area/\//-}.json" GET "$v3/$area"
 done
+rec "$app" qualityprofile.keep2.json GET $v3/qualityprofile
 rec "$app" qualitydefinition.keep3.json GET $v3/qualitydefinition
 fact "$app" schema_privacy "$(for kind in indexer downloadclient notification; do api GET "$v3/$kind/schema"; done |
   jq -s 'flatten | [.[].fields[]] | {fields: length, with_privacy: (map(select(has("privacy"))) | length),
@@ -71,7 +71,7 @@ add_body "$missing" 9999 "$root"
 rec "$app" add-bad-profile.json POST "$v3/$item" "${json_type[@]}" --data-binary "@$WORK/add.json"
 add_body "$missing" "$profile" /data/not-a-root
 rec "$app" add-bad-root.json POST "$v3/$item" "${json_type[@]}" --data-binary "@$WORK/add.json"
-fact "$app" bad_root_was_added "$(api GET "$v3/$item" | jq 'length')"
+fact "$app" items_after_refused_adds "$(api GET "$v3/$item" | jq 'length')"
 
 # Saving with a mask, and with a test that fails.
 lab_indexer=$(api GET $v3/indexer | jq '.[] | select(.name == "Lab")')
@@ -107,7 +107,7 @@ rec "$app" downloadclient-testall-after-masked-put.json POST $v3/downloadclient/
 
 # Search, then every kind of grab.
 main_id=$(search_id "$title")
-rec "$app" releases.json GET "$v3/release?$id_query=$main_id"
+rec "$app" releases.keep8.json GET "$v3/release?$id_query=$main_id"
 releases=$(search "$main_id")
 grab() { # NAME RELEASE
   printf '%s' "$2" >"$WORK/grab.json"
@@ -129,14 +129,32 @@ compose stop transmission >/dev/null 2>&1
 grab grab-client-down.json "$(release "$releases" "$(find_release "$releases" "$other" -SHORT)")"
 compose up -d --wait transmission >/dev/null 2>&1
 
+short_is_stuck() { api POST $v3/command '{"name": "RefreshMonitoredDownloads"}' >/dev/null; api GET "$v3/queue?pageSize=100" | jq -e 'any(.records[]; (.title | contains("-SHORT")) and .trackedDownloadStatus == "warning")'; }
+queue_id() { api GET "$v3/queue?pageSize=100" | jq -e --arg t "$1" 'first(.records[] | select(.title | contains($t)) | .id)'; }
 imported() { api POST $v3/command '{"name": "RefreshMonitoredDownloads"}' >/dev/null; api GET "$v3/history?pageSize=100" | jq -e '[.records[] | select(.eventType == "downloadFolderImported")] | length > 0'; }
 wait_for 180 "$app import" imported
-wait_for 120 "$app short file is stuck" queue_has "$other" '.status == "completed" or .status == "warning" or .status == "downloading"'
-sleep 15
+wait_for 120 "$app short file is stuck" short_is_stuck
 rec "$app" queue.json GET "$v3/queue?page=1&pageSize=100&includeUnknownMovieItems=true&includeUnknownSeriesItems=true"
 rec "$app" queue-details.json GET $v3/queue/details
 rec "$app" queue-status.json GET $v3/queue/status
 fact "$app" queue_values "$(api GET "$v3/queue?pageSize=100" | jq '[.records[] | {title, status, trackedDownloadStatus, trackedDownloadState, errorMessage, statusMessages}]')"
+rec "$app" queue-delete-blocklist.json DELETE "$v3/queue/$(queue_id -STALLED)?removeFromClient=true&blocklist=true&skipRedownload=true"
+rec "$app" queue-delete-ignore.txt DELETE "$v3/queue/$(queue_id -SLOW)?removeFromClient=false&blocklist=false"
+rec "$app" queue-delete-unknown.json DELETE "$v3/queue/999999?removeFromClient=true&blocklist=true"
+rec "$app" blocklist.json GET "$v3/blocklist?pageSize=20"
+
+# Rename and delete the imported file, so that history has these events too.
+if [ "$app" = radarr ]; then files=moviefile parent=movieId parent_id=$main_id; else files=episodefile parent=seriesId parent_id=$series; fi
+file_id=$(api GET "$v3/$files?$parent=$parent_id" | jq -e '.[0].id')
+naming=$(api GET $v3/config/naming | jq '.renameMovies = true | .renameEpisodes = true
+  | if has("standardMovieFormat") then .standardMovieFormat = "{Movie Title} renamed" else .standardEpisodeFormat = "{Series Title} S{season:00}E{episode:00} renamed" end')
+api PUT "$v3/config/naming/$(jq .id <<<"$naming")" "$naming" >/dev/null
+rec "$app" command-rename.json POST $v3/command "${json_type[@]}" --data "{\"name\": \"RenameFiles\", \"$parent\": $parent_id, \"files\": [$file_id]}"
+has_event() { api GET "$v3/history?pageSize=100" | jq -e --arg type "$1" 'any(.records[]; .eventType | endswith($type))'; }
+wait_for 60 "$app rename" has_event Renamed || true
+rec "$app" file-delete.json DELETE "$v3/$files/$file_id"
+for type in Deleted Ignored Failed; do wait_for 60 "$app history $type" has_event "$type" || true; done
+
 rec "$app" history.json GET "$v3/history?page=1&pageSize=50&sortKey=date&sortDirection=descending"
 for type in 1 3 4 grabbed; do
   rec "$app" "history-type-$type.keep2.json" GET "$v3/history?pageSize=50&eventType=$type"
@@ -146,10 +164,6 @@ fact "$app" history_event_numbers "$(for n in 0 1 2 3 4 5 6 7 8 9; do
 done | jq -s add)"
 rec "$app" history-since.keep2.json GET "$v3/history/since?date=2020-01-01T00%3A00%3A00Z"
 
-stalled_queue=$(api GET "$v3/queue?pageSize=100" | jq --arg t "$other" 'first(.records[] | select((.title | startswith($t)) and (.title | endswith("-STALLED"))) | .id)')
-rec "$app" queue-delete-blocklist.json DELETE "$v3/queue/$stalled_queue?removeFromClient=true&blocklist=true&skipRedownload=true"
-rec "$app" queue-delete-unknown.json DELETE "$v3/queue/999999?removeFromClient=true&blocklist=true"
-rec "$app" blocklist.json GET "$v3/blocklist?pageSize=20"
 rec "$app" command-search.json POST $v3/command "${json_type[@]}" --data "$([ "$app" = radarr ] && echo "{\"name\": \"MoviesSearch\", \"movieIds\": [$other_id]}" || echo "{\"name\": \"EpisodeSearch\", \"episodeIds\": [$other_id]}")"
 rec "$app" command-unknown.json POST $v3/command "${json_type[@]}" --data '{"name": "NoSuchCommand"}'
 

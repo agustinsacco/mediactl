@@ -70,11 +70,16 @@ seed_jackett() {
   log "seeded jackett"
 }
 
+# Plex answers /identity before it can create a library, so this may need more than one try.
+create_plex_library() {
+  ! http plex GET /library/sections | jq -e '.MediaContainer.size > 0' || return 0
+  curl -sS --fail-with-body -o "$WORK/plex-create.txt" -X POST -G "$PLEX/library/sections" \
+    --data-urlencode 'name=Lab Films' --data-urlencode type=movie --data-urlencode agent=tv.plex.agents.movie \
+    --data-urlencode 'scanner=Plex Movie' --data-urlencode language=en-US --data-urlencode location=/media/plex
+}
+
 seed_plex() {
-  local agent=tv.plex.agents.movie scanner='Plex Movie'
-  curl -sS --fail-with-body -o /dev/null -X POST -G "$PLEX/library/sections" --data-urlencode 'name=Lab Films' \
-    --data-urlencode type=movie --data-urlencode "agent=$agent" --data-urlencode "scanner=$scanner" \
-    --data-urlencode language=en-US --data-urlencode location=/media/plex
+  wait_for 120 "Plex library" create_plex_library || die "Plex said: $(head -c 600 "$WORK/plex-create.txt")"
   wait_for 180 "Plex library item" plex_has_item
   log "seeded plex"
 }
@@ -88,6 +93,9 @@ seed_tdarr() {
   cp "$E2E_DIR/tdarr/Tdarr_Plugin_lab1_Encode.js" "$WORK/tdarr/server/Tdarr/Plugins/Local/"
   http tdarr POST /api/v2/cruddb "$(jq -n --slurpfile library "$E2E_DIR/tdarr/library.json" \
     '{data: {collection: "LibrarySettingsJSONDB", mode: "insert", docID: $library[0]._id, obj: $library[0]}}')" >/dev/null
+  # Without this, a finished file waits in the staging section until a person accepts it.
+  http tdarr POST /api/v2/cruddb '{"data": {"collection": "SettingsGlobalJSONDB", "mode": "update",
+    "docID": "globalsettings", "obj": {"autoAcceptTranscodes": true}}}' >/dev/null
   http tdarr POST /api/v2/scan-files '{"data": {"scanConfig": {"dbID": "lab-library", "arrayOrPath": "/media/tdarr",
     "mode": "scanFindNew"}}}' >/dev/null
   wait_for 120 "Tdarr files" tdarr_has_files 3

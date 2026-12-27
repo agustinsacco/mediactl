@@ -8,7 +8,7 @@ rec plex accounts.json GET /accounts
 rec plex sections.json GET /library/sections
 rec plex section-all.json GET /library/sections/1/all
 rec plex metadata.json GET /library/metadata/1
-rec plex prefs.json GET /:/prefs
+rec plex prefs.keep12.json GET /:/prefs
 rec plex prefs-server.json GET /:/prefs/get
 rec plex activities.json GET /activities
 rec plex unknown-path.txt GET /no/such/path
@@ -41,6 +41,13 @@ put_pref() { curl -sS -o "$WORK/pref.body" -w '%{http_code}' -X PUT -G "$PLEX/:/
 fact plex put_pref_answers "$(jq -n --arg normal "$(put_pref FriendlyName lab2)" --arg unknown "$(put_pref NoSuchPref 1)" \
   --arg machine "$(put_pref MachineIdentifier x)" --arg hidden "$(put_pref AcceptedEULA 1)" \
   --arg bad "$(put_pref TranscoderQuality notanumber)" '$ARGS.named')"
+fact plex machine_identifier_after_put "$(http plex GET /identity | jq '.MediaContainer.machineIdentifier')"
+# Every preference that GET shows, sent back with its own value: which ones does the server refuse?
+fact plex prefs_refused_with_their_own_value "$(http plex GET /:/prefs | jq -c '.MediaContainer.Setting[] | [.id, (.value | tostring)]' |
+  while read -r pair; do
+    code=$(put_pref "$(jq -r '.[0]' <<<"$pair")" "$(jq -r '.[1]' <<<"$pair")")
+    [ "$code" = 200 ] || jq -c --arg code "$code" '{(.[0]): $code}' <<<"$pair"
+  done | jq -s 'add // {}')"
 fact plex friendly_name_after_put "$(http plex GET /:/prefs | jq '.MediaContainer.Setting[] | select(.id == "FriendlyName") | .value')"
 fact plex transcoder_quality_after_bad_put "$(http plex GET /:/prefs | jq '.MediaContainer.Setting[] | select(.id == "TranscoderQuality") | .value')"
 

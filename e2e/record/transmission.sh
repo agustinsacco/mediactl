@@ -37,11 +37,14 @@ probe_keys() { # SET GET BUILDER RESULT_PATH
   while read -r key; do
     value=$(jq -c --arg k "$key" '.[$k] | if type == "boolean" then not elif type == "number" then . + 1
       elif type == "string" then . + "x" else . end' <<<"$before")
-    case $key in encryption) value='"required"' ;; esac
+    case $key in
+      encryption) value='"required"' ;;
+      preferred_transports) value='["tcp"]' ;;
+    esac
     answer=$($3 "$1" "$(jq -nc --arg k "$key" --argjson v "$value" '{($k): $v}')" | raw_rpc)
     after=$($3 "$2" | raw_rpc | jq -c "$4")
-    jq -nc --arg k "$key" --argjson before "$before" --argjson after "$after" --argjson answer "$answer" \
-      '{($k): {answer: ($answer.result // $answer.error), changed: ($before[$k] != $after[$k])}}'
+    jq -nc --arg k "$key" --argjson before "$before" --argjson after "$after" --argjson value "$value" --argjson answer "$answer" \
+      '{($k): {answer: ($answer.result // $answer.error), set: ($before[$k] != $value and $after[$k] == $value)}}'
     $3 "$1" "$(jq -nc --arg k "$key" --argjson b "$before" '{($k): $b[$k]}')" | raw_rpc >/dev/null
   done < <(jq -r 'keys[]' <<<"$before") | jq -s add
 }

@@ -36,6 +36,8 @@ MADE_UP = [
     (r"jackett_apikey=([A-Za-z0-9]{20,})", FAKE["JACKETT_KEY"]),
     (r'"authSecretKey": ?"([^"]{8,})"', "fake-auth-secret-key"),
     (r"[?&]path=(Q2ZESj[A-Za-z0-9_-]+)", "ZmFrZS1wcm90ZWN0ZWQtbGluaw"),
+    (r"(CfDJ8[A-Za-z0-9_-]{40,})", "fake-protected-value"),
+    (r'"local_bind_address"[^}]*?"password": ?"([0-9a-f]{10})"', "0" * 10),
     (r"X-Plex-Token=([A-Za-z0-9_-]{10,})", "fake-plex-token"),
 ]
 IPV4 = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])")
@@ -62,8 +64,11 @@ def forms(secret):
 
 
 def trim(value, keep):
-    """Shorten the main list of an answer. The fields of an item are never changed."""
+    """Shorten the main list of an answer, and the 168 hours of a Tdarr schedule."""
     if isinstance(value, list):
+        for item in value:
+            if isinstance(item, dict) and isinstance(item.get("schedule"), list):
+                item["schedule"] = item["schedule"][:3]
         return value[:keep]
     if isinstance(value, dict):
         for key in ("records", "array", "Results", "Indexers", "Metadata", "Setting", "torrents"):

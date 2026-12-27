@@ -6,6 +6,7 @@ crud() { post cruddb "$(jq -nc --arg collection "$1" --arg mode "$2" --arg id "$
   '{collection: $collection, mode: $mode, docID: $id, obj: $obj} | with_entries(select(.value != null and .value != ""))')"; }
 rec_post() { rec tdarr "$1" POST "/api/v2/$2" "${json_type[@]}" --data-binary "$(data "$3")"; }
 file_status() { crud FileJSONDB getById "/media/tdarr/$1.mkv" | jq -r '.TranscodeDecisionMaker'; }
+set_global() { crud SettingsGlobalJSONDB update globalsettings "$1" >/dev/null; }
 set_file() { crud FileJSONDB update "/media/tdarr/$1.mkv" "$2" >/dev/null; }
 node=$(http tdarr GET /api/v2/get-nodes | jq -r 'to_entries[] | select(.value.nodeName == "lab-node") | .key')
 node_paused() { http tdarr GET /api/v2/get-nodes | jq --arg n "$node" '.[$n].nodePaused'; }
@@ -20,10 +21,10 @@ done
 AS=none rec tdarr wrong-key.json GET /api/v2/get-nodes -H 'x-api-key: tapi_wrong000000000'
 AS=none rec tdarr no-key-cruddb.json POST /api/v2/cruddb "${json_type[@]}" --data '{"data": {"collection": "SettingsGlobalJSONDB", "mode": "getAll"}}'
 rec tdarr unknown-path.txt GET /api/v2/no-such-call
-rec tdarr api-docs.txt GET /api/v2/public/api-docs
 rec tdarr nodes-idle.json GET /api/v2/get-nodes
 rec_post settings-global.json cruddb '{"collection": "SettingsGlobalJSONDB", "mode": "getAll"}'
 rec_post libraries.json cruddb '{"collection": "LibrarySettingsJSONDB", "mode": "getAll"}'
+rec_post variables.json cruddb '{"collection": "VariablesJSONDB", "mode": "getAll"}'
 rec_post crud-unknown-id.json cruddb '{"collection": "FileJSONDB", "mode": "getById", "docID": "/no/such/file.mkv"}'
 rec_post crud-unknown-collection.json cruddb '{"collection": "NoSuchJSONDB", "mode": "getAll"}'
 
@@ -34,53 +35,85 @@ fact tdarr long_after_skip "\"$(file_status long)\""
 rec_post node-resume.txt update-node "{\"nodeID\": \"$node\", \"nodeUpdates\": {\"nodePaused\": false}}"
 fact tdarr node_paused_after_resume "$(node_paused)"
 rec_post node-update-unknown.txt update-node '{"nodeID": "no-such-node", "nodeUpdates": {"nodePaused": true}}'
-settled() { case "$(file_status "$1")" in "$2") true ;; *) false ;; esac; }
-wait_for 180 "Tdarr quick encode" settled quick "Transcode success" || true
-wait_for 120 "Tdarr broken encode" settled broken "Transcode error" || true
+settled() { [[ $(file_status "$1") =~ ^($2)$ ]]; }
+wait_for 180 "Tdarr quick encode" settled quick "Transcode success|Not required"
+wait_for 120 "Tdarr broken encode" settled broken "Transcode error"
 fact tdarr status_quick_and_broken "$(jq -n --arg quick "$(file_status quick)" --arg broken "$(file_status broken)" '$ARGS.named')"
 rec_post global-pause.txt cruddb '{"collection": "SettingsGlobalJSONDB", "mode": "update", "docID": "globalsettings", "obj": {"pauseAllNodes": true}}'
 fact tdarr global_and_node_after_global_pause "$(jq -n --argjson global "$(crud SettingsGlobalJSONDB getById globalsettings | jq .pauseAllNodes)" --argjson node "$(node_paused)" '$ARGS.named')"
 set_file long '{"TranscodeDecisionMaker": "Queued"}'
-sleep 15
+sleep 15 # nothing to wait for: the check is that no worker starts
 fact tdarr worker_while_globally_paused "$(worker | jq -c . || true)$([ -n "$(worker)" ] || echo null)"
 crud SettingsGlobalJSONDB update globalsettings '{"pauseAllNodes": false}' >/dev/null
 
 # Cancel. The question: does the cancelled worker report its error after the file was queued again?
-timeline() { # FACT SECONDS REQUEUE_AFTER_MS|never
-  local start status last="" requeued=false now changes=()
+staged_long() { crud StagedJSONDB getAll | jq -c 'first(.[]? | select(._id == "/media/tdarr/long.mkv" or .originalLibraryFile._id? == "/media/tdarr/long.mkv"))'; }
+cancel_body() { worker | jq -c --arg node "$node" '{nodeID: $node, workerID: .key, cause: "user"}'; }
+state_of_long() {
+  jq -nc --arg file "$(file_status long)" --argjson staged "$(staged_long | grep . || echo null)" --argjson worker "$(worker | grep . || echo null)" \
+    '{file: $file, staged: ($staged | if . then (.status // "no status") else null end), worker: ($worker != null)}'
+}
+no_worker() { [ -z "$(worker)" ]; }
+timeline() { # SECONDS REQUEUE_AFTER_MS|never: every change of state, as a list
+  local start state last="" requeued=false now
   start=$(now_ms)
-  while now=$(($(now_ms) - start)) && [ "$now" -lt $(($2 * 1000)) ]; do
-    if [ "$requeued" = false ] && [ "$3" != never ] && [ "$now" -ge "$3" ]; then
+  while now=$(($(now_ms) - start)) && [ "$now" -lt $(($1 * 1000)) ]; do
+    if [ "$requeued" = false ] && [ "$2" != never ] && [ "$now" -ge "$2" ]; then
       set_file long '{"TranscodeDecisionMaker": "Queued"}'
       requeued=true
-      changes+=("{\"ms\": $now, \"event\": \"queued again\"}")
+      echo "{\"ms\": $now, \"event\": \"queued again\"}"
     fi
-    status=$(file_status long)
-    if [ "$status" != "$last" ]; then
-      changes+=("{\"ms\": $now, \"status\": \"$status\"}")
-      last=$status
+    state=$(state_of_long)
+    if [ "$state" != "$last" ]; then
+      jq -c --argjson ms "$now" '{ms: $ms} + .' <<<"$state"
+      last=$state
     fi
     sleep 0.1
-  done
-  fact tdarr "$1" "$(printf '%s\n' "${changes[@]}" | jq -sc .)"
+  done | jq -sc .
 }
-cancel_worker() { post cancel-worker-item "$(worker | jq -c --arg node "$node" '{nodeID: $node, workerID: .key, cause: "user"}')"; }
-wait_for 120 "Tdarr long encode" worker_encodes
-rec tdarr nodes-busy.json GET /api/v2/get-nodes
-fact tdarr file_status_while_encoding "\"$(file_status long)\""
-pause_node true
-fact tdarr worker_survives_pause "$(sleep 5; [ -n "$(worker)" ] && echo true || echo false)"
-rec_post cancel.txt cancel-worker-item "$(worker | jq -c --arg node "$node" '{nodeID: $node, workerID: .key, cause: "user"}')"
-timeline cancel_then_queue_at_once 45 0
-rec_post file-after-cancel.json cruddb '{"collection": "FileJSONDB", "mode": "getById", "docID": "/media/tdarr/long.mkv"}'
-set_file long '{"TranscodeDecisionMaker": "Queued"}'
-timeline queued_a_second_time 15 never
+# One full round: encode, pause the node, cancel, maybe queue again, then resume the node and see if the file starts again.
+cancel_round() { # FACT AUTO_ACCEPT REQUEUE_AFTER_MS|never
+  local changes restarts=true staged
+  set_global "{\"autoAcceptTranscodes\": $2}"
+  set_file long '{"TranscodeDecisionMaker": "Queued"}'
+  pause_node false
+  wait_for 120 "Tdarr long encode for $1" worker_encodes
+  if [ ! -f "$RAW/tdarr/nodes-busy.json" ]; then
+    rec tdarr nodes-busy.json GET /api/v2/get-nodes
+    fact tdarr state_while_encoding "$(state_of_long)"
+    pause_node true
+    fact tdarr worker_survives_pause "$(sleep 5; no_worker && echo false || echo true)"
+    rec_post cancel.txt cancel-worker-item "$(cancel_body)"
+  else
+    pause_node true
+    post cancel-worker-item "$(cancel_body)" >/dev/null
+  fi
+  changes=$(timeline 30 "$3")
+  staged=$(staged_long)
+  [ -f "$RAW/tdarr/file-after-cancel.json" ] ||
+    rec_post file-after-cancel.json cruddb '{"collection": "FileJSONDB", "mode": "getById", "docID": "/media/tdarr/long.mkv"}'
+  pause_node false
+  wait_for 40 "Tdarr starts the file again after $1" worker_encodes || restarts=false
+  pause_node true
+  fact tdarr "$1" "$(jq -nc --argjson changes "$changes" --argjson restarts "$restarts" --argjson staged "${staged:-null}" \
+    '{changes: $changes, starts_again_when_the_node_resumes: $restarts, staged_item: ($staged | if . then del(.. | .ffProbeData?, .mediaInfo?, .meta?, .librarySettings?) else null end)}')"
+  # Leave nothing behind for the next round.
+  if ! no_worker; then
+    post cancel-worker-item "$(cancel_body)" >/dev/null
+    wait_for 60 "Tdarr worker is gone" no_worker
+  fi
+  wait_for 30 "Tdarr cancelled item is settled" nothing_staged || clear_staged
+}
+nothing_staged() { [ -z "$(staged_long)" ]; }
+clear_staged() { crud StagedJSONDB removeOne "$(staged_long | jq -r ._id)" >/dev/null; }
+cancel_round cancel_and_no_requeue true never
+cancel_round cancel_and_requeue_at_once true 0
+cancel_round cancel_and_requeue_after_10s true 10000
+cancel_round cancel_and_no_requeue_without_auto_accept false never
+cancel_round cancel_and_requeue_after_10s_without_auto_accept false 10000
+set_global '{"autoAcceptTranscodes": true}'
+set_file long '{"TranscodeDecisionMaker": "Not required"}'
 rec_post cancel-unknown-worker.txt cancel-worker-item "{\"nodeID\": \"$node\", \"workerID\": \"no-such-worker\", \"cause\": \"user\"}"
-pause_node false
-wait_for 120 "Tdarr long encode again" worker_encodes
-pause_node true
-cancel_worker >/dev/null
-timeline cancel_without_requeue 45 never
 
 rec_post files.json cruddb '{"collection": "FileJSONDB", "mode": "getAll"}'
 rec_post statistics.json cruddb '{"collection": "StatisticsJSONDB", "mode": "getAll"}'
@@ -101,6 +134,28 @@ fact tdarr first_failed_job "${job:-null}"
 if [ -n "$job" ]; then
   rec_post job-report.json read-job-file "$(jq -c '{footprintId, jobId: (.job.jobId // .jobId // ._id), jobFileId: (.job.fileId // .jobFileId // .fileId // "")}' <<<"$job")"
 fi
+rec_post read-job-file-unknown.json read-job-file '{"footprintId": "none", "jobId": "none", "jobFileId": "none"}'
+
+# Which calls work without a key, when there is a login?
+fact tdarr status_without_key "$(while read -r method path body; do
+  code=$(curl -s -m 20 -o /dev/null -w '%{http_code}' -X "$method" "${json_type[@]}" ${body:+--data "$body"} "$TDARR/api/v2/$path")
+  jq -nc --arg call "$method $path" --argjson code "$code" '{($call): $code}'
+done <<'LIST' | jq -s add
+GET status
+GET get-nodes
+GET get-server-log
+GET auth-status
+GET public/api-docs
+GET download-plugins
+POST cruddb {"data": {"collection": "FileJSONDB", "mode": "getAll"}}
+POST client/jobs {"data": {"start": 0, "pageSize": 1, "filters": [], "sorts": [], "opts": {}}}
+POST get-time-now {}
+POST get-res-stats {}
+POST stats/get-pies {"data": {"libraryId": ""}}
+POST cancel-worker-item {"data": {"nodeID": "none", "workerID": "none", "cause": "user"}}
+POST update-node {"data": {"nodeID": "none", "nodeUpdates": {}}}
+LIST
+)"
 rec tdarr server-log.txt GET /api/v2/get-server-log
 tail -n 40 "$RAW/tdarr/server-log.txt" >"$WORK/tail.txt" && mv "$WORK/tail.txt" "$RAW/tdarr/server-log.txt"
 fact tdarr utc_now "\"$(date -u +%FT%TZ)\""
