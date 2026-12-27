@@ -44,7 +44,7 @@ The answer of `init` lists in `missing` what is still needed, and where to find 
 
 For the last one, `discover` shows the files in `local_keys`. **Ask the user before you use `--local-keys`.** mediactl then reads the key from that file each time, so there is no copy, and a key that changes keeps working.
 
-The fields are `api_key` (Radarr, Sonarr, Jackett, Tdarr), `token` (Plex), `username` and `password` (Transmission) and `admin_password` (Jackett, optional). FlareSolverr needs none. Tdarr and Transmission need theirs only when their login is on.
+The fields are `api_key` (Radarr, Sonarr, Jackett, Tdarr), `token` (Plex), `username` and `password` (Transmission) and `admin_password` (Jackett, only for its version and its management API). FlareSolverr needs none. Tdarr and Transmission need theirs only when their login is on. `discover` then shows them as `required`.
 
 ## 4. Test
 

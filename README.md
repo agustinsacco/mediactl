@@ -43,13 +43,13 @@ When something does not work, `mediactl doctor` says what is wrong and how to fi
 | `mediactl secret set`, `mediactl secret list`, `mediactl secret rm` | Manages the stored secrets |
 | `mediactl api <service> <path>` | Calls any endpoint of an app, with the credential added |
 | `mediactl schema` | Describes every command as JSON |
-| `mediactl completions <shell>` | Prints a completion script |
+| `mediactl completions <shell>` | Prints a completion script. For bash: `source <(mediactl completions bash)` |
 
 Every command has `--help`.
 
 ## Agents and scripts
 
-In a pipe, the output is JSON. Errors are JSON too, with a stable `kind` and exit code, and a hint. `mediactl schema` says for each command whether it changes something. It follows [The CLI Spec](https://clispec.dev).
+In a pipe, the output is JSON, except for texts such as the skill and the completions. Errors are JSON too, with a stable `kind` and exit code, and a hint. `mediactl schema` says for each command whether it changes something. It follows [The CLI Spec](https://clispec.dev).
 
 Give your agent the skill:
 
