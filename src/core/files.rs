@@ -252,7 +252,14 @@ impl ConfigLock {
 
 /// An exclusive lock on one file. The kernel drops it when the process ends, however it ends.
 pub struct FileLock {
-    _file: File,
+    file: File,
+}
+
+impl Drop for FileLock {
+    fn drop(&mut self) {
+        // Closing is not enough: a program that another thread starts right now has a copy of the file until its exec.
+        let _ = self.file.unlock();
+    }
 }
 
 impl FileLock {
@@ -273,7 +280,7 @@ impl FileLock {
         let deadline = Instant::now() + wait;
         loop {
             match file.try_lock() {
-                Ok(()) => return Ok(Some(Self { _file: file })),
+                Ok(()) => return Ok(Some(Self { file })),
                 Err(TryLockError::WouldBlock) if Instant::now() < deadline => {
                     std::thread::sleep(Duration::from_millis(20));
                 }
@@ -397,8 +404,13 @@ mod tests {
         assert!(first.is_some());
         let wait = Duration::from_millis(30);
         assert!(FileLock::acquire(&path, wait).unwrap().is_none());
+        let copy = first.as_ref().unwrap().file.try_clone().unwrap();
         drop(first);
-        assert!(FileLock::acquire(&path, Duration::ZERO).unwrap().is_some());
+        assert!(
+            FileLock::acquire(&path, Duration::ZERO).unwrap().is_some(),
+            "a copy in another program does not keep it"
+        );
+        drop(copy);
         fs::set_permissions(directory_of(&path), fs::Permissions::from_mode(0o777)).unwrap();
         let open = FileLock::acquire(&path, Duration::ZERO).err().unwrap();
         assert_eq!(open.kind, ErrorKind::InsecureConfig);
