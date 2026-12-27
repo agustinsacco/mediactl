@@ -110,14 +110,14 @@ impl Redactor {
             return;
         }
         let mut state = self.state.write().unwrap_or_else(PoisonError::into_inner);
-        let forms = forms(secret);
-        if secret.chars().count() < STRONG_SECRET_CHARS {
-            state.short.extend(forms);
-            state.short_pattern = pattern(&state.short, any_encoding, "^(?:", ")$");
-        } else {
-            state.long.extend(forms);
-            state.long_pattern = pattern(&state.long, any_encoding, "", "");
-        }
+        // By the length of each form: control characters are not shown, so a long secret can have a short form.
+        let is_strong =
+            |form: &String| secret.chars().count().min(form.chars().count()) >= STRONG_SECRET_CHARS;
+        let (long, short): (Vec<_>, Vec<_>) = forms(secret).into_iter().partition(is_strong);
+        state.short.extend(short);
+        state.short_pattern = pattern(&state.short, any_encoding, "^(?:", ")$");
+        state.long.extend(long);
+        state.long_pattern = pattern(&state.long, any_encoding, "", "");
     }
 
     /// Words of mediactl's own that stay readable, even when a secret is equal to one of them.
@@ -449,6 +449,13 @@ mod tests {
     }
 
     #[test]
+    fn a_short_visible_form_is_hidden_only_as_a_whole_value() {
+        let redactor = with(&["x\u{1}\u{1}\u{1}\u{1}\u{1}"]);
+        assert_eq!(redactor.text("six boxes"), "six boxes");
+        assert_eq!(redactor.value(&json!(["x", "box"])), json!([MASK, "box"]));
+    }
+
+    #[test]
     fn hides_known_values_secret_fields_and_named_pairs() {
         let redactor = with(&["s3cret+value/1"]);
         assert_eq!(
@@ -699,6 +706,10 @@ mod tests {
             prop_assume!(!OWN_WORDS.iter().any(|word| word.contains(&secret)));
             prop_assume!(!MASK.contains(&secret));
             for form in forms(&secret) {
+                if form.chars().count() < STRONG_SECRET_CHARS {
+                    prop_assert_eq!(redactor.value(&json!([form])), json!([MASK]));
+                    continue;
+                }
                 let text = format!("{before}{form}{after}");
                 prop_assert!(!redactor.text(&text).contains(&form), "{form:?} in {text:?}");
                 let value = redactor.value(&json!({"a": [text]}));

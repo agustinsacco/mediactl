@@ -194,7 +194,7 @@ fn reject_torznab_error(name: &str, xml: &str) -> Result<()> {
     })
 }
 
-/// Everything in the API except the search results, which take the key.
+/// Everything in the API except the search results, which take the key in each of their formats.
 fn is_management_path(path: &str) -> bool {
     let path = path
         .split('?')
@@ -203,7 +203,7 @@ fn is_management_path(path: &str) -> bool {
         .to_ascii_lowercase();
     let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
     match parts.as_slice() {
-        ["api", "v2.0", "indexers", _, "results", "torznab", ..] => false,
+        ["api", "v2.0", "indexers", _, "results", ..] => false,
         ["api", "v2.0", ..] => true,
         _ => false,
     }
@@ -352,13 +352,13 @@ mod tests {
             "api/v2.0/server/config",
             "/API/v2.0/Indexers",
             "/api/v2.0/indexers/one/config?x=/results/torznab",
-            "/api/v2.0/indexers/all/results?query=x",
         ] {
             assert!(is_management_path(path), "{path}");
         }
         for path in [
             "/api/v2.0/indexers/all/results/torznab/api?t=caps",
             "api/v2.0/indexers/one/results/torznab",
+            "/api/v2.0/indexers/all/results?query=x",
             "/UI/Login",
             "/dl/one/",
         ] {

@@ -34,6 +34,20 @@ fn each_app_gets_its_path_and_its_credential() {
             ("x-api-key", RADARR_KEY),
         ),
         (
+            "radarr",
+            format!("api_key = \"{RADARR_KEY}\""),
+            "calendar?start=2026-01-01T00:00:00Z",
+            "GET /api/v3/calendar?start=2026-01-01T00:00:00Z",
+            ("x-api-key", RADARR_KEY),
+        ),
+        (
+            "tdarr",
+            format!("api_key = \"{TDARR_KEY}\""),
+            "x?a=b:c",
+            "GET /api/v2/x?a=b:c",
+            ("x-api-key", TDARR_KEY),
+        ),
+        (
             "sonarr",
             format!("api_key = \"{RADARR_KEY}\""),
             "/api/v3/series",

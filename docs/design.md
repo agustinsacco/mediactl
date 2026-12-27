@@ -332,7 +332,7 @@ An indexer, download client or connection whose test fails is saved disabled and
 
 - `api` is always `mutating`: a GET on a Plex refresh path starts a scan. The method is GET, or POST with `-d`.
 - `path` for each app. Radarr and Sonarr: below `/api/v3/`, unless it starts with `api/`, `ping` or `feed`. Tdarr: below `/api/v2/`, unless it starts with `api/`. Plex, Jackett, FlareSolverr: below the service URL.
-- Jackett gets its key added, except on the management API: every path below `api/v2.0/` but the search results (`indexers/<id>/results/torznab`). That one gets the login cookie. It needs `admin_password` when Jackett has a password; without it the call is `not_configured`.
+- Jackett gets its key added, except on the management API: every path below `api/v2.0/` but the search results (`indexers/<id>/results`). That one gets the login cookie. It needs `admin_password` when Jackett has a password; without it the call is `not_configured`.
 - Transmission: the RPC method, `-d` is its arguments, and `-X` is `usage`.
 - A JSON answer is returned as it is, apart from redaction. Any other body is `{"body","content_type"}`. A `-d` body that contains `<redacted>` is refused with `usage`, because sending it would overwrite a real secret.
 - A body that holds a credential goes through `-d -` or `-d @file`. The skill says so.

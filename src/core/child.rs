@@ -116,8 +116,13 @@ pub fn run_streaming(
     };
     // Dropping the receiver ends a reader whose pipe is still held open by a process that left the group.
     drop(receiver);
-    if pipes_closed && let Some(status) = group.wait_until(deadline) {
-        output.exit = exit_of(status);
+    if pipes_closed {
+        let is_interrupted = || interrupt::exit_code().is_some();
+        match group.wait_until(deadline, is_interrupted) {
+            Some(status) => output.exit = exit_of(status),
+            None if is_interrupted() => return Err(interrupted()),
+            None => {}
+        }
     }
     output.duration = started.elapsed();
     Ok(output)
@@ -191,7 +196,7 @@ impl Group {
         Ok(())
     }
 
-    fn wait_until(&mut self, deadline: Instant) -> Option<ExitStatus> {
+    fn wait_until(&mut self, deadline: Instant, give_up: impl Fn() -> bool) -> Option<ExitStatus> {
         let mut pause = Duration::from_millis(1);
         loop {
             if let Ok(Some(status)) = self.child.try_wait() {
@@ -199,7 +204,7 @@ impl Group {
                 return Some(status);
             }
             let left = deadline.saturating_duration_since(Instant::now());
-            if left.is_zero() {
+            if left.is_zero() || give_up() {
                 return None;
             }
             thread::sleep(pause.min(left));
@@ -219,7 +224,7 @@ impl Drop for Group {
             let _ = killpg(Pid::from_raw(id), Signal::SIGKILL);
         }
         // Bounded, because a process that hangs in the kernel does not end at once.
-        self.wait_until(Instant::now() + Duration::from_secs(1));
+        self.wait_until(Instant::now() + Duration::from_secs(1), || false);
     }
 }
 

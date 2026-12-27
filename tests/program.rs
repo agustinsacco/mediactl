@@ -181,12 +181,12 @@ fn a_panic_prints_no_data() {
 }
 
 /// Starts the program with a secret command that never ends, and waits until that command runs.
-fn start_with_hanging_secret(home: &Home) -> (std::process::Child, i32) {
+fn start_with_hanging_secret(home: &Home, hang: &str) -> (std::process::Child, i32) {
     let marker = home.directory.path().join("child");
     home.add_program(
         "hang",
         &format!(
-            "echo $$ > '{0}.new'; mv '{0}.new' '{0}'; sleep 25",
+            "echo $$ > '{0}.new'; mv '{0}.new' '{0}'; {hang}",
             marker.display()
         ),
     );
@@ -210,9 +210,18 @@ fn start_with_hanging_secret(home: &Home) -> (std::process::Child, i32) {
 
 #[test]
 fn a_signal_stops_the_child_and_then_the_program() {
-    for (signal, code) in [(Signal::SIGINT, 130), (Signal::SIGTERM, 143)] {
+    // The last one closes its pipes and still runs.
+    for (signal, code, hang) in [
+        (Signal::SIGINT, 130, "sleep 25"),
+        (Signal::SIGTERM, 143, "sleep 25"),
+        (Signal::SIGINT, 130, "exec >&- 2>&-; sleep 25"),
+    ] {
         let home = Home::new();
-        let (program, child) = start_with_hanging_secret(&home);
+        let (program, child) = start_with_hanging_secret(&home, hang);
+        if hang.starts_with("exec") {
+            // Long enough to see the closed pipes and to wait for the end of the child.
+            std::thread::sleep(Duration::from_millis(500));
+        }
         let sent = Instant::now();
         kill(Pid::from_raw(program.id().cast_signed()), signal).unwrap();
         let output = program.wait_with_output().unwrap();

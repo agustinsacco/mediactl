@@ -838,7 +838,7 @@ pub fn check_path(path: &str) -> Result<()> {
     // A scheme starts with a letter. Paths of Plex start with a colon, for example `:/prefs`.
     let has_scheme = path.starts_with(|first: char| first.is_ascii_alphabetic())
         && path
-            .split('/')
+            .split(['/', '?'])
             .next()
             .is_some_and(|first| first.contains(':'));
     if has_scheme || path.starts_with("//") {
