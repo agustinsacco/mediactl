@@ -319,12 +319,97 @@ fn errors_shows_files_in_error_first_and_keeps_to_the_time_and_the_limit() {
     );
     assert_eq!(
         ids(&["encode", "errors", "--since", "10m"]),
-        Vec::<String>::new()
+        ["eGNdaFR/YcZ90Sr"],
+        "only the file that is still in error"
     );
     assert_eq!(
         run(&home, &["encode", "errors", "--since", "soon"]).kind(),
         "usage"
     );
+}
+
+#[test]
+fn a_file_still_in_error_is_listed_whatever_its_age() {
+    for version in VERSIONS {
+        let tdarr = FakeTdarr::new(version);
+        let home = home(&tdarr);
+        // The recorded failure is some hours old.
+        let result = run(&home, &["encode", "errors", "--since", "1m"]).json;
+        assert_eq!(result["total"], 1, "{version}");
+        let item = &result["items"][0];
+        assert_eq!(
+            (&item["file"], &item["file_in_error"]),
+            (&json!("/media/tdarr/broken.mkv"), &json!(true))
+        );
+        assert_eq!(item["cause"], "encoder not available on this node");
+        let id = item["id"].as_str().unwrap();
+        assert_eq!(run(&home, &["encode", "job", id]).code, 0, "{id}");
+
+        // The report of all errors asks for what is new.
+        home.with_runtime(|runtime| {
+            let service = runtime.config().unwrap().services().next().unwrap();
+            let since = |time: &str| {
+                let since: Timestamp = time.parse().unwrap();
+                failed_since(runtime, service, since, &Limit { limit: None })
+                    .unwrap()
+                    .1
+            };
+            assert_eq!((since("2026-12-27T00:00:00Z"), since(NOW)), (1, 0));
+        });
+    }
+}
+
+#[test]
+fn a_newer_health_check_does_not_hide_the_failed_transcode() {
+    let tdarr = FakeTdarr::new("oldest");
+    let transcode = tdarr.state().reports[0].clone();
+    let check = transcode
+        .replace("()transcode()", "()healthcheck()")
+        .replace("0OYUzWD0njb", "a-check")
+        .replace("1798406746342", "1798406999999");
+    assert_eq!(check.split("()").count(), 5);
+    tdarr.state().reports.push(check);
+    let item = run(&home(&tdarr), &["encode", "errors"]).json["items"][0].clone();
+    assert_eq!(item["id"], job_id("oldest"));
+    assert_eq!(item["cause"], "encoder not available on this node");
+}
+
+#[test]
+fn the_job_of_a_worker_can_be_shown_once_it_has_a_report() {
+    for version in VERSIONS {
+        let tdarr = FakeTdarr::new(version);
+        let report = tdarr.state().reports[0].clone();
+        let parts: Vec<&str> = report.split("()").collect();
+        let id = tdarr.node_id();
+        for worker in tdarr.state().nodes[&id]["workers"]
+            .as_object_mut()
+            .unwrap()
+            .values_mut()
+        {
+            worker["job"]["footprintId"] = parts[0].into();
+            worker["job"]["jobId"] = parts[3].into();
+            worker["job"]["fileId"] = report.as_str().into();
+        }
+        let home = home(&tdarr);
+        let status = run(&home, &["encode", "status"]).json;
+        let job = status["nodes"][0]["workers"][0]["job"].as_str().unwrap();
+        let shown = run(&home, &["encode", "job", job]);
+        assert_eq!(shown.code, 0, "{version} {job}: {}", shown.err);
+    }
+}
+
+#[test]
+fn the_schema_says_that_the_guard_takes_no_service() {
+    let schema = run(&Home::new(), &["schema"]).json;
+    let commands = schema["commands"].as_array().unwrap();
+    for command in commands {
+        let name = command["name"].as_str().unwrap();
+        if name.starts_with("encode ") {
+            let args = command["args"].as_array().unwrap();
+            let takes_service = args.iter().any(|arg| arg["name"] == "--service");
+            assert_eq!(takes_service, !command["scope"].is_null(), "{name}");
+        }
+    }
 }
 
 #[test]

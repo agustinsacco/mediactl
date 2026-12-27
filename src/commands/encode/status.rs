@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use super::{Field, field, guard};
 use crate::adapters::tdarr::TdarrClient;
 use crate::adapters::tdarr::encode::{
-    EncodeNode, JobRecord, Library, LibraryStats, QUEUED, Worker,
+    EncodeNode, JobRecord, JobRef, Library, LibraryStats, QUEUED, Worker,
 };
 use crate::commands::{problem, problem_text};
 use crate::core::config::Service;
@@ -22,7 +22,7 @@ pub const OUTPUT: &[Field] = &[
     field(
         "nodes",
         "array",
-        "Each connected node: node, id, paused, and workers with worker, type, file, job, progress (0 to 1), fps, eta",
+        "Each connected node: node, id, paused, and workers with worker, type, file, job (for encode job, once Tdarr has its report), progress (0 to 1), fps, eta (Tdarr's own text, not a duration)",
     ),
     field(
         "libraries",
@@ -47,7 +47,7 @@ pub const OUTPUT: &[Field] = &[
     field(
         "guard",
         "object",
-        "hold (null, or node, reason, since, is_confirmed), last_busy_at, requeue_pending, and problem when its state can't be read",
+        "hold (null, or node, reason, since, is_confirmed), last_busy_at (also a pass that held the node and could not see counts as busy), requeue_pending, and problem when its state can't be read",
     ),
 ];
 
@@ -129,7 +129,7 @@ fn worker_value(worker: &Worker) -> Value {
         "worker": worker.id,
         "type": worker.kind,
         "file": worker.original_file.as_ref().or(worker.file.as_ref()),
-        "job": worker.job.as_ref().map(|job| &job.job_id),
+        "job": worker.job.as_ref().map(JobRef::id_with_footprint),
         "progress": worker.progress,
         "fps": worker.fps,
         "eta": worker.eta,

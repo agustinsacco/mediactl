@@ -108,10 +108,21 @@ pub fn failed_since(
     since: Timestamp,
     limit: &Limit,
 ) -> Result<(Vec<FailedEncode>, usize)> {
+    failures(runtime, service, since, Some(since), limit)
+}
+
+/// `files_since` is for files that still are in error. `None` is all of them.
+fn failures(
+    runtime: &Runtime,
+    service: &Service,
+    since: Timestamp,
+    files_since: Option<Timestamp>,
+    limit: &Limit,
+) -> Result<(Vec<FailedEncode>, usize)> {
     let tdarr = TdarrClient::new(runtime, service)?;
     let jobs = tdarr.failed_jobs(since)?;
     let files = tdarr.files_in_error()?;
-    let (found, total) = limit.cut(merge(jobs, &files, since), DEFAULT_LIMIT);
+    let (found, total) = limit.cut(merge(jobs, &files, files_since), DEFAULT_LIMIT);
     let causes = &runtime.config()?.encode_causes;
     let failed = found
         .chunks(REPORTS_AT_ONCE)
@@ -129,11 +140,12 @@ struct Found {
 }
 
 /// One entry for each failed job, and one for each file in error that has none: an old Tdarr has no list of jobs.
-fn merge(jobs: Vec<JobRecord>, files: &[FileInError], since: Timestamp) -> Vec<Found> {
+fn merge(jobs: Vec<JobRecord>, files: &[FileInError], since: Option<Timestamp>) -> Vec<Found> {
     let known: BTreeSet<&str> = jobs.iter().map(|job| job.file.as_str()).collect();
     let mut without_job: Vec<Found> = Vec::new();
     for file in files {
-        if !known.contains(file.file.as_str()) && file.at.is_none_or(|time| time >= since) {
+        let is_old = file.at.is_some_and(|time| Some(time) < since);
+        if !known.contains(file.file.as_str()) && !is_old {
             without_job.push(Found {
                 job: None,
                 footprint_id: file.footprint_id.clone(),
@@ -188,14 +200,17 @@ fn with_cause(tdarr: &TdarrClient, found: &Found, causes: &[EncodeCause]) -> Fai
         let job = match (&found.job, &found.footprint_id) {
             (Some(job), _) => Some(job.clone()),
             (None, Some(footprint)) => {
-                let newest = tdarr.reports_of(footprint)?.into_iter().next();
-                newest.map(|(job, _)| job)
+                // A health check of the same file also has a report.
+                let mut reports = tdarr.reports_of(footprint)?.into_iter();
+                reports
+                    .find(|(job, _)| job.kind == "transcode")
+                    .map(|(job, _)| job)
             }
             (None, None) => None,
         };
         let Some(job) = job else { return Ok(None) };
         if failed.id.is_none() {
-            failed.id = Some(format!("{}/{}", job.footprint_id, job.job_id));
+            failed.id = Some(job.id_with_footprint());
         }
         tdarr.report_text(&job)
     })();
@@ -210,7 +225,7 @@ fn with_cause(tdarr: &TdarrClient, found: &Found, causes: &[EncodeCause]) -> Fai
 
 pub fn run(runtime: &Runtime, service: &Service, since: &str, limit: &Limit) -> Result<Outcome> {
     let since = parse_since(since, runtime.now(), &runtime.time_zone)?;
-    let (failed, total) = failed_since(runtime, service, since, limit)?;
+    let (failed, total) = failures(runtime, service, since, None, limit)?;
     let text = if failed.is_empty() {
         "no failed encodes".to_owned()
     } else {
@@ -261,7 +276,7 @@ fn item_text(failed: &FailedEncode) -> String {
     }
 }
 
-/// `id` is the ID of a job, or `<footprint>/<job>` for a Tdarr without a list of jobs. It travels in a JSON body.
+/// `id` is the ID of a job, or `<footprint>/<job>`, which also works without Tdarr's list of jobs. It travels in a JSON body.
 pub fn show_job(
     tdarr: &TdarrClient,
     runtime: &Runtime,

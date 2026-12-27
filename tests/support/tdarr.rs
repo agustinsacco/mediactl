@@ -72,6 +72,8 @@ pub struct TdarrState {
     pub staged: Vec<Value>,
     pub files: Vec<Value>,
     pub jobs: Vec<Value>,
+    /// The names of all reports. Only the recorded one has a text.
+    pub reports: Vec<String>,
     pub libraries: Value,
     pub statistics: Value,
     pub killer: Option<Arc<Killer>>,
@@ -119,6 +121,8 @@ impl FakeTdarr {
                 .as_array()
                 .unwrap()
                 .clone(),
+            reports: serde_json::from_value(fixture("tdarr", version, "reports-of-file.json"))
+                .unwrap(),
             libraries: fixture("tdarr", version, "libraries.json"),
             statistics: fixture("tdarr", version, "statistics.json"),
             killer: None,
@@ -271,24 +275,28 @@ impl TdarrState {
                 table(&files, &data)
             }
             "client/jobs" => {
+                // Checked on a real 3.14.00 with 6789 jobs, beside the recordings: a filter of `status` finds a part of
+                // the text, one of `_id` finds exactly that job, and the sort works in both directions.
                 let filter = &data["filters"][0];
-                let (key, wanted) = (
-                    filter["id"].as_str().unwrap(),
-                    filter["value"].as_str().unwrap(),
-                );
+                let wanted = filter["value"].as_str().unwrap();
                 let mut jobs = self.jobs.clone();
-                jobs.retain(|job| job[key].as_str().unwrap().contains(wanted));
-                assert_eq!(data["sorts"], json!([{ "id": "start", "desc": true }]));
-                jobs.sort_by_key(|job| std::cmp::Reverse(job["start"].as_i64()));
+                jobs.retain(|job| match filter["id"].as_str().unwrap() {
+                    "status" => job["status"].as_str().unwrap().contains(wanted),
+                    "_id" => job["_id"] == wanted,
+                    other => panic!("nobody checked a filter of {other}"),
+                });
+                assert_eq!(data["sorts"][0]["id"], "start");
+                jobs.sort_by_key(|job| job["start"].as_i64());
+                if data["sorts"][0]["desc"] == true {
+                    jobs.reverse();
+                }
                 table(&jobs, &data)
             }
             "list-footprintId-reports" => {
-                let reports = fixture("tdarr", self.version, "reports-of-file.json");
-                let is_known = reports[0]
-                    .as_str()
-                    .unwrap()
-                    .starts_with(data["footprintId"].as_str().unwrap());
-                Reply::json(&if is_known { reports } else { json!([]) })
+                let start = format!("{}()", data["footprintId"].as_str().unwrap());
+                let mut reports = self.reports.clone();
+                reports.retain(|name| name.starts_with(&start));
+                Reply::json(&json!(reports))
             }
             "read-job-file" => {
                 let reports = fixture("tdarr", self.version, "reports-of-file.json");

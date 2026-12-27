@@ -57,6 +57,11 @@ pub struct JobRef {
 }
 
 impl JobRef {
+    /// Enough to find the report also in an old Tdarr, which has no list of jobs.
+    pub fn id_with_footprint(&self) -> String {
+        format!("{}/{}", self.footprint_id, self.job_id)
+    }
+
     /// A report is named `footprint()version()type()job()start.txt`. Checked.
     fn from_report_name(name: &str) -> Option<(Self, Option<Timestamp>)> {
         let parts: Vec<&str> = name.split("()").collect();

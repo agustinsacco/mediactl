@@ -46,7 +46,7 @@ pub const METADATA: &[CommandMeta] = &[
     },
     CommandMeta {
         name: "encode errors",
-        description: "List failed encodes with a one-line cause: first those whose file is still in error, then the others. An old Tdarr has no list of jobs, and then only files in error are here",
+        description: "List failed encodes with a one-line cause: first every file that is still in error, whatever its age, then the other failed jobs since --since. An old Tdarr has no list of jobs, and then only files in error are here",
         mutating: false,
         scope: TDARR,
         output: Output::List {
@@ -65,9 +65,10 @@ pub const METADATA: &[CommandMeta] = &[
     },
     CommandMeta {
         name: "encode guard",
-        description: "Keep one Tdarr node idle while Plex transcodes: one pass, or a loop with --watch. It controls only the node in [guard], and never undoes a pause that it did not make. Without --watch, run it every minute",
+        description: "Keep one Tdarr node idle while Plex transcodes: one pass, or a loop with --watch. [guard] in the config names the services and the node. It controls only that node, and never undoes a pause that it did not make. Without --watch, run it every minute",
         mutating: true,
-        scope: TDARR,
+        // It has no --service.
+        scope: Scope::None,
         output: Output::Object(guard::OUTPUT),
         example: &[],
     },
@@ -92,7 +93,7 @@ enum EncodeCommand {
 
 #[derive(Debug, clap::Args)]
 struct ErrorsArgs {
-    /// Only jobs that started after this: 30m, 24h, 7d, a date, or an RFC 3339 time
+    /// Leave out jobs that started before this: 30m, 24h, 7d, a date, or an RFC 3339 time. A file that is still in error is always listed
     #[arg(long, value_name = "TIME", default_value = "7d")]
     since: String,
     #[command(flatten)]
