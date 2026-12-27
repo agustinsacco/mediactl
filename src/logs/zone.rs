@@ -39,8 +39,10 @@ impl ZoneSource {
 /// How the times of one log are read.
 #[derive(Debug, Clone)]
 pub enum Clock {
-    /// They have their zone.
-    Zoned,
+    /// They have their zone. A line that has none is in `local`, if that is known.
+    Zoned {
+        local: Option<TimeZone>,
+    },
     Local {
         zone: TimeZone,
         source: ZoneSource,
@@ -61,7 +63,11 @@ impl Clock {
     ) -> Self {
         let local = match newest {
             None => return Self::Timeless,
-            Some(Stamp::Zoned(_)) => return Self::Zoned,
+            Some(Stamp::Zoned(_)) => {
+                return Self::Zoned {
+                    local: configured.cloned(),
+                };
+            }
             Some(Stamp::Local(local)) => local,
         };
         if let Some(zone) = configured {
@@ -82,7 +88,7 @@ impl Clock {
     #[must_use]
     pub fn zone_source(&self) -> Option<ZoneSource> {
         match self {
-            Self::Zoned => Some(ZoneSource::Source),
+            Self::Zoned { .. } => Some(ZoneSource::Source),
             Self::Local { source, .. } => Some(*source),
             Self::UnknownZone | Self::Timeless => None,
         }
@@ -92,12 +98,13 @@ impl Clock {
     /// a clock shows twice when daylight saving time ends.
     #[must_use]
     pub fn resolve(&self, stamp: Stamp, previous: Option<Timestamp>) -> Option<Timestamp> {
-        let local = match (stamp, self) {
-            (Stamp::Zoned(time), _) => return Some(time),
-            (Stamp::Local(local), Self::Local { zone, .. }) => (local, zone),
-            (Stamp::Local(_), _) => return None,
+        let local = match stamp {
+            Stamp::Zoned(time) => return Some(time),
+            Stamp::Local(local) => local,
         };
-        let (local, zone) = local;
+        let (Self::Local { zone, .. } | Self::Zoned { local: Some(zone) }) = self else {
+            return None;
+        };
         let times = zone.to_ambiguous_timestamp(local);
         let first = times.compatible().ok()?;
         // Lines of two threads can be a moment out of order, so a small step back means nothing.

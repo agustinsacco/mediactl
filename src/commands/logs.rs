@@ -108,7 +108,7 @@ pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
             lines.len()
         ));
     }
-    text.extend(coverage.note());
+    text.extend(coverage.notes());
 
     let mut data = list(lines.iter().map(item).collect(), total);
     data["name"] = target.name.into();

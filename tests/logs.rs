@@ -4,6 +4,7 @@ mod support;
 
 use std::fmt::Write as _;
 use std::fs;
+use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
 use mediactl::core::error::ErrorKind;
@@ -15,7 +16,10 @@ use support::logs::{
     arr_config, arr_with_files, arr_with_table, jackett, jackett_config, recorded_arr, tdarr,
     tdarr_config,
 };
-use support::plex::{VERSIONS, bundle, config as plex_config, fixture_text, recorded, with_log};
+use support::plex::{
+    OWN_REQUEST, VERSIONS, bundle, config as plex_config, fixture_text, recorded, with_log,
+    with_mark,
+};
 use support::{Clock, FakeApp, Home, Input, Reply, Run};
 
 const NOON: &str = "Mon, 15 Jun 2026 12:00:00 GMT";
@@ -208,7 +212,7 @@ fn plex_log(lines: &[&str]) -> String {
 /// The line that Plex writes when it gets the request for its logs.
 fn own_request(time: &str) -> String {
     format!(
-        "{time} [1400] DEBUG - Request: [192.0.2.1:5 (Subnet)] GET /diagnostics/logs (2 live) #1 Token (Ann)\n"
+        "{time} [1400] DEBUG - Request: [192.0.2.1:5 (Subnet)] GET {OWN_REQUEST} (2 live) #1 Token (Ann)\n"
     )
 }
 
@@ -239,12 +243,17 @@ fn the_recorded_bundle_of_plex_is_read() {
         let lines = fixture_text("plex", version, "log-lines.txt")
             .lines()
             .count();
-        assert_eq!(run.json["total"], lines);
+        assert_eq!(run.json["total"], lines - 1, "all but our own request");
         assert!(
             !run.out.contains("not the server"),
             "another log is in the bundle"
         );
-        assert_eq!(app.lines(), ["GET /diagnostics/logs"]);
+        let seen = app.seen();
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0].path(), "/diagnostics/logs");
+        let mark = seen[0].query("mediactl").unwrap();
+        assert!(mark.len() == 16 && mark.bytes().all(|byte| byte.is_ascii_hexdigit()));
+        assert!(!run.out.contains(&mark), "{}", run.out);
 
         // Known noise is dropped, and what is left is real.
         let errors = run_at(&home, "2026-12-27T21:30:00Z", &["logs", "plex", "--errors"]);
@@ -271,7 +280,7 @@ fn a_zone_with_three_quarters_of_an_hour_is_derived() {
     assert_eq!(times(&run)[0], "2026-06-15T11:01:00Z");
     assert_eq!(
         (run.json["total"].clone(), coverage(&run)[2].clone()),
-        (json!(2), json!(true))
+        (json!(1), json!(true))
     );
 }
 
@@ -285,12 +294,12 @@ fn a_clock_that_is_seven_minutes_wrong_gives_no_zone() {
         coverage(&run),
         [json!(null), json!(false), json!(null), json!(null)]
     );
-    assert_eq!(run.json["total"], 2, "nothing is dropped");
+    assert_eq!(run.json["total"], 1, "the old line is not dropped");
     let (home, _app) = plex_home(&log, "timezone = \"Etc/UTC\"\n");
     let run = home.run(&["logs", "plex"]);
     assert_eq!(
         (run.json["total"].clone(), coverage(&run)[0].clone()),
-        (json!(1), json!("config"))
+        (json!(0), json!("config"))
     );
 }
 
@@ -345,12 +354,12 @@ fn a_log_that_crosses_new_year_keeps_its_order() {
 
 #[test]
 fn rotated_plex_files_are_one_log() {
-    let app = FakeApp::start(|_| {
+    let app = FakeApp::start(|request| {
         let newest = plex_log(&["Jun 15, 2026 11:58:00 - three"])
             + &own_request("Jun 15, 2026 12:00:00.000");
         bundle(
             &[
-                ("Plex Media Server.log", &newest),
+                ("Plex Media Server.log", &with_mark(&newest, request)),
                 (
                     "../../Plex Media Server.1.log",
                     "Jun 15, 2026 11:57:00.000 [1400] INFO - two",
@@ -755,7 +764,7 @@ fn docker_gives_both_of_its_streams_as_one_log() {
     let home = program_home(
         "docker = \"trans-mission\"",
         "docker",
-        "echo '2026-06-01T00:00:00.5Z first'; sleep 20",
+        "echo '2026-06-01T00:00:00.5Z first'; yes '2026-06-02T00:00:00Z more'",
         "echo '2026-06-15T11:10:00.000000001Z out one'
          echo '2026-06-15T11:30:00Z out three'
          echo '2026-06-15T11:20:00Z [2026-06-15 13:20:00.123] ERR rpc.cc:1 err two' >&2
@@ -943,6 +952,7 @@ fn a_name_that_is_an_option_is_refused_and_nothing_runs() {
 struct Grouped {
     groups: Vec<(u64, String, String)>,
     reaches_since: Option<bool>,
+    oldest_at: Option<String>,
     problem: Option<ErrorKind>,
 }
 
@@ -959,6 +969,10 @@ fn grouped(home: &Home, name: &str, since: &str) -> Grouped {
                 .map(|group| (group.count, group.level.as_str().to_owned(), group.message))
                 .collect(),
             reaches_since: report.coverage.and_then(|coverage| coverage.reaches_since),
+            oldest_at: report
+                .coverage
+                .and_then(|coverage| coverage.oldest_at)
+                .map(|time| time.to_string()),
             problem: report.problem.map(|problem| problem.kind),
         }
     })
@@ -1135,4 +1149,179 @@ fn the_log_of_jackett_fails_with_the_right_kind() {
     }
     let down = Home::with_config(&jackett_config("http://127.0.0.1:1")).run(&["logs", "jackett"]);
     assert_eq!(down.kind(), "unreachable");
+}
+
+// Findings of the review
+
+#[test]
+fn an_old_request_of_our_own_does_not_give_a_zone() {
+    // Debug logging was on for one run and is off now, so the log has only the request of that run.
+    let old = own_request("Jun 15, 2026 09:00:00.000").replace("THIS-ONE", "0123456789abcdef");
+    let later = "Jun 15, 2026 09:00:01.000 [1] INFO - last\n";
+    for log in [old.clone(), old + later] {
+        let (home, _app) = plex_home(&log, "");
+        let run = home.run(&["logs", "plex"]);
+        assert_eq!(
+            coverage(&run),
+            [json!(null), json!(false), json!(null), json!(null)],
+            "{log}"
+        );
+    }
+}
+
+#[test]
+fn a_derived_zone_is_one_hour_off_before_a_change_and_says_so() {
+    let log = plex_log(&[
+        "Mar 29, 2026 01:30:00 - winter",
+        "Mar 29, 2026 11:00:00 - summer",
+    ]) + &own_request("Mar 29, 2026 12:00:00.000");
+    let app = with_log(&log, "Sun, 29 Mar 2026 10:00:00 GMT");
+    let home = Home::with_config(&plex_config(&app.url));
+    let argv = ["logs", "plex", "--since", "11h"];
+    let run = run_at(&home, "2026-03-29T10:00:00Z", &argv);
+    assert_eq!(coverage(&run)[0], "derived");
+    // It was really written at 00:30Z.
+    assert_eq!(times(&run)[0], "2026-03-28T23:30:00Z");
+    let text = run_at(
+        &home,
+        "2026-03-29T10:00:00Z",
+        &[&argv[..], &["-o", "text"]].concat(),
+    )
+    .out;
+    assert!(
+        text.contains("daylight saving") && text.contains("timezone"),
+        "{text}"
+    );
+}
+
+#[test]
+fn one_line_with_a_zone_does_not_switch_since_off() {
+    let log = "2026-06-01 10:00:00 ERROR old\n2026-06-15T11:59:00Z fine\n";
+    let home = file_home(log, "2026-06-15T12:00:00Z");
+    let run = home.run(&["logs", "nas"]);
+    assert_eq!(run.json["total"], 2);
+    assert_eq!(coverage(&run)[1..3], [json!(false), json!(null)]);
+    let text = home.run(&["logs", "nas", "-o", "text"]).out;
+    assert!(text.contains("! --since was not applied"), "{text}");
+
+    // With a zone in the config nothing is unknown.
+    let home = Home::with_config(&format!(
+        "{}timezone = \"Europe/Amsterdam\"\nlogs = {{ file = \"radarr.log\" }}\n",
+        arr_config("radarr", "http://127.0.0.1:1")
+    ));
+    fs::write(home.config_dir().join("radarr.log"), log).unwrap();
+    let run = home.run(&["logs", "radarr"]);
+    assert_eq!(texts(&run), ["fine"]);
+    assert_eq!(coverage(&run)[1..3], [json!(true), json!(true)]);
+}
+
+#[test]
+fn a_search_for_the_oldest_line_that_fails_leaves_it_open() {
+    let home = program_home(
+        "docker = \"app\"",
+        "docker",
+        "echo 'No such container' >&2; exit 1",
+        "echo '2026-06-15T11:30:00Z x'",
+    );
+    let run = home.run(&["logs", "app"]);
+    assert_eq!(texts(&run), ["x"]);
+    assert_eq!(coverage(&run)[2], json!(null));
+}
+
+#[test]
+fn the_oldest_line_of_docker_can_be_on_either_stream() {
+    let home = program_home(
+        "docker = \"app\"",
+        "docker",
+        "echo '2026-06-15T11:20:00Z newer' >&2; sleep 0.5; echo '2026-06-01T00:00:00Z oldest'",
+        "echo '2026-06-15T11:30:00Z x'",
+    );
+    let run = home.run(&["logs", "app"]);
+    assert_eq!(
+        coverage(&run)[2..],
+        [json!(true), json!("2026-06-01T00:00:00Z")]
+    );
+}
+
+#[test]
+fn an_indented_line_of_a_container_is_an_entry_unless_it_comes_at_once() {
+    let home = program_home(
+        "docker = \"app\"",
+        "docker",
+        "echo '2026-06-01T00:00:00Z first'",
+        "echo '2026-06-15T11:10:00.000Z  * Running on port 5000'
+         echo '2026-06-15T11:20:00.000Z   ERROR indented'
+         echo '2026-06-15T11:20:00.001Z    at Some.Method()'
+         echo '2026-06-15T11:30:00.000Z   fine'",
+    );
+    assert_eq!(
+        texts(&home.run(&["logs", "app"])),
+        [
+            " * Running on port 5000",
+            "  ERROR indented\n   at Some.Method()",
+            "  fine"
+        ]
+    );
+    let errors = home.run(&["logs", "app", "--errors"]);
+    assert_eq!(errors.json["total"], 1);
+}
+
+#[test]
+fn a_plex_that_refuses_the_mark_still_gives_its_log() {
+    for status in [400, 404] {
+        // It logs the call that it refuses, and that line has the mark.
+        let log = Mutex::new("Jun 15, 2026 12:00:00.000 [1] INFO - last\n".to_owned());
+        let app = FakeApp::start(move |request| {
+            let mut log = log.lock().unwrap();
+            if request.query("mediactl").is_some() {
+                log.push_str(&with_mark(
+                    &own_request("Jun 15, 2026 12:00:00.000"),
+                    request,
+                ));
+                return Reply::text(status, "");
+            }
+            bundle(&[("Plex Media Server.log", &log)], NOON)
+        });
+        let run = Home::with_config(&plex_config(&app.url)).run(&["logs", "plex"]);
+        assert_eq!(texts(&run), ["Jun 15, 2026 12:00:00.000 [1] INFO - last"]);
+        assert_eq!(coverage(&run)[..2], [json!(null), json!(false)]);
+        let lines = app.lines();
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[1], "GET /diagnostics/logs");
+    }
+    // Only for these two. Any other failure is the answer.
+    let app = FakeApp::start(|_| Reply::text(401, ""));
+    let run = Home::with_config(&plex_config(&app.url)).run(&["logs", "plex"]);
+    assert_eq!((run.kind().as_str(), app.lines().len()), ("auth", 1));
+}
+
+#[test]
+fn a_time_with_a_zone_inside_a_message_does_not_decide_for_the_log() {
+    let log = "2026-06-15 10:00:00.0|Error|X|old\n2026-06-15 13:59:00.0|Error|X|new\n2026-06-15T11:00:00Z from a stranger\n";
+    let fake = arr_with_files(vec![("radarr.txt", "2026-06-15T11:59:00Z", log.to_owned())]);
+    let run = Home::with_config(&arr_config("radarr", &fake.url)).run(&["logs", "radarr"]);
+    assert_eq!(texts(&run), ["from a stranger", "Error|X|new"]);
+    assert_eq!(coverage(&run)[..2], [json!("derived"), json!(true)]);
+}
+
+#[test]
+fn warnings_that_were_not_read_are_not_hidden() {
+    // A table that never ends: one warning for each second before noon.
+    let fake = FakeApp::start(|request| {
+        let number = |name| request.query(name).unwrap().parse::<i64>().unwrap();
+        let (page, size) = (number("page"), number("pageSize"));
+        let noon: jiff::Timestamp = "2026-06-15T12:00:00Z".parse().unwrap();
+        let records: Vec<Value> = ((page - 1) * size..page * size)
+            .map(|second| {
+                let time = noon - jiff::SignedDuration::from_secs(second);
+                record(&time.to_string(), "warn", "again")
+            })
+            .collect();
+        Reply::json(&json!({"records": records}))
+    });
+    let home = Home::with_config(&arr_config("radarr", &fake.url));
+    let found = grouped(&home, "radarr", "2026-06-01T00:00:00Z");
+    assert_eq!(found.groups[0].0, 50_000);
+    assert_eq!(found.reaches_since, Some(false));
+    assert_eq!(found.oldest_at.as_deref(), Some("2026-06-14T22:06:41Z"));
 }

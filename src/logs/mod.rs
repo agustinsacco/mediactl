@@ -7,9 +7,9 @@ mod source;
 mod zone;
 
 pub use group::ErrorGroup;
-pub use line::Level;
+pub use line::{Level, clean};
 pub use reader::LogLine;
-pub use source::{Coverage, Target, append_tail, read, read_plex};
+pub use source::{Coverage, Target, append_tail, last_lines, read, read_plex};
 pub use zone::ZoneSource;
 
 use jiff::Timestamp;
@@ -78,7 +78,9 @@ fn arr_errors(
     let client = ArrClient::new(runtime, service)?;
     let target = Target::of_service(service);
     let mut groups = group::Groups::default();
-    for record in client.logged_warnings(since)? {
+    let warnings = client.logged_warnings(since)?;
+    let oldest_read = warnings.records.last().map(|record| record.time);
+    for record in warnings.records {
         let text = format!("{}: {}", record.logger, record.message);
         let line = LogLine {
             time: Some(record.time),
@@ -97,11 +99,17 @@ fn arr_errors(
             );
         }
     }
-    let oldest = client.oldest_record()?;
+    // Warnings that were not read are like a log that starts later: nobody counted them.
+    let (oldest, reaches_since) = if warnings.is_complete {
+        let oldest = client.oldest_record()?;
+        (oldest, oldest.map(|oldest| oldest <= since))
+    } else {
+        (oldest_read, Some(false))
+    };
     let coverage = Coverage {
         zone_source: Some(ZoneSource::Source),
         since_applied: true,
-        reaches_since: oldest.map(|oldest| oldest <= since),
+        reaches_since,
         oldest_at: oldest,
     };
     Ok((groups.sorted(), coverage))

@@ -53,7 +53,10 @@ pub fn recorded_reply(version: &str, request: &Seen) -> Reply {
         }
         ("GET", "/library/metadata/1") => json("metadata.json"),
         ("GET", "/diagnostics/logs") => {
-            let lines = fixture_text("plex", version, "log-lines.txt");
+            // The recorded request had no mark.
+            let lines = fixture_text("plex", version, "log-lines.txt")
+                .replace("GET /diagnostics/logs (", &format!("GET {OWN_REQUEST} ("));
+            let lines = with_mark(&lines, request);
             let entries = fixture("plex", version, "log-bundle-entries.json");
             let files: Vec<(&str, &str)> = entries
                 .as_array()
@@ -87,6 +90,14 @@ pub fn unauthorized() -> Reply {
     .header("Content-Type", "text/html")
 }
 
+/// In a log, it stands for the request that the fake gets.
+pub const OWN_REQUEST: &str = "/diagnostics/logs?mediactl=THIS-ONE";
+
+/// Plex logs the request for its logs before it packs them.
+pub fn with_mark(log: &str, request: &Seen) -> String {
+    log.replace(OWN_REQUEST, &request.target)
+}
+
 /// The answer of `/diagnostics/logs`.
 pub fn bundle(files: &[(&str, &str)], date: &str) -> Reply {
     let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
@@ -110,7 +121,10 @@ pub fn bundle(files: &[(&str, &str)], date: &str) -> Reply {
 pub fn with_log(log: &str, date: &'static str) -> FakeApp {
     let log = log.to_owned();
     FakeApp::start(move |request| match request.path() {
-        "/diagnostics/logs" => bundle(&[("Plex Media Server.log", &log)], date),
+        "/diagnostics/logs" => bundle(
+            &[("Plex Media Server.log", &with_mark(&log, request))],
+            date,
+        ),
         _ => recorded_reply("latest", request),
     })
 }

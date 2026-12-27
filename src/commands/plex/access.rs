@@ -112,7 +112,13 @@ pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
     let since = parse_since(&args.since, runtime.now(), &runtime.time_zone)?;
     let (service, client) = connect(runtime, args.scope.service.as_deref())?;
     let mut tally = Tally::default();
-    let coverage = read_plex(runtime, service, since, &mut |line| tally.add(&line))?;
+    let coverage = read_plex(runtime, service, since, &mut |line, is_from_mediactl| {
+        if is_from_mediactl {
+            tally.leave_out(&line);
+        } else {
+            tally.add(&line);
+        }
+    })?;
     let mut visitors: Vec<(Option<String>, Visitor)> = tally
         .visitors
         .into_iter()
@@ -139,7 +145,7 @@ pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
     }
     text.push(format!("relay_connections={}", tally.relay_connections));
     text.push(format!("denied={denied_total}{}", pairs(&denied, "status")));
-    text.extend(coverage.note());
+    text.extend(coverage.notes());
     if let Some(error) = &titles.problem {
         text.push(problem_text(error));
     }
@@ -163,6 +169,8 @@ struct Tally {
     denied: HashMap<(Option<IpAddr>, u16), u64>,
     /// The address that a proxy named, by the request or the thread that logged it, until the request is known.
     forwarded: HashMap<String, Forwarded>,
+    /// By thread: the address that was counted when the thread named the user, until its request is known.
+    counted: HashMap<String, Forwarded>,
 }
 
 #[derive(Default)]
@@ -176,11 +184,12 @@ struct Visitor {
     playing: HashMap<String, Playing>,
 }
 
-/// An address that a proxy named, and whether it was counted for a user.
-#[derive(Clone, Copy)]
+/// An address that a proxy named.
 struct Forwarded {
     address: IpAddr,
     is_counted: bool,
+    /// The visitor that it was counted for.
+    user: Option<String>,
 }
 
 #[derive(Default)]
@@ -340,13 +349,16 @@ impl Tally {
         } else if let Some(parts) = AUTHENTICATED.captures(message.text) {
             let user = Some(parts[1].trim().to_owned());
             self.count_forwarded(&message.key, user);
-            self.forget_thread(&message.key);
+            if let Some(forwarded) = self.forget_thread(&message.key) {
+                self.counted.insert(message.key, forwarded);
+            }
         } else if let Some(parts) = FORWARDED.captures(message.text) {
             // The first one is the client. Each proxy adds its own at the end.
             if let Some(address) = address_of(&parts[1]) {
                 let forwarded = Forwarded {
                     address,
                     is_counted: false,
+                    user: None,
                 };
                 self.forwarded.insert(message.key, forwarded);
             }
@@ -356,9 +368,45 @@ impl Tally {
     }
 
     /// A thread takes the next request at once, and that one is of somebody else.
-    fn forget_thread(&mut self, key: &str) {
-        if key.starts_with("thread ") {
-            self.forwarded.remove(key);
+    fn forget_thread(&mut self, key: &str) -> Option<Forwarded> {
+        key.starts_with("thread ")
+            .then(|| self.forwarded.remove(key))
+            .flatten()
+    }
+
+    /// Takes the line about the request of mediactl for this log. Reading the log is no use of the server, so an
+    /// address that an earlier line named for it does not count either.
+    fn leave_out(&mut self, line: &LogLine) {
+        let Some(message) = Message::parse(&line.text) else {
+            return;
+        };
+        let Some(request) = Request::parse(message.text) else {
+            return;
+        };
+        let by_number = request
+            .number
+            .and_then(|number| self.forwarded.remove(&request_key(number)));
+        let by_thread = [
+            self.forwarded.remove(&message.key),
+            self.counted.remove(&message.key),
+        ];
+        for forwarded in by_thread.into_iter().chain([by_number]).flatten() {
+            if forwarded.is_counted {
+                self.discount(&forwarded);
+            }
+        }
+    }
+
+    fn discount(&mut self, forwarded: &Forwarded) {
+        let Some(visitor) = self.visitors.get_mut(&forwarded.user) else {
+            return;
+        };
+        if let Some(count) = visitor.forwarded.get_mut(&forwarded.address) {
+            *count -= 1;
+        }
+        visitor.forwarded.retain(|_, count| *count > 0);
+        if visitor.requests == 0 && visitor.forwarded.is_empty() {
+            self.visitors.remove(&forwarded.user);
         }
     }
 
@@ -366,6 +414,7 @@ impl Tally {
     fn count_forwarded(&mut self, key: &str, user: Option<String>) {
         if let Some(forwarded) = self.forwarded.get_mut(key).filter(|it| !it.is_counted) {
             forwarded.is_counted = true;
+            forwarded.user.clone_from(&user);
             let visitor = self.visitors.entry(user).or_default();
             *visitor.forwarded.entry(forwarded.address).or_default() += 1;
         }
@@ -376,6 +425,7 @@ impl Tally {
         let key = request
             .number
             .map_or_else(|| thread.to_owned(), request_key);
+        self.counted.remove(thread);
         if let Some(forwarded) = self.forwarded.remove(thread) {
             self.forwarded.insert(key.clone(), forwarded);
         }
@@ -738,6 +788,49 @@ mod tests {
         );
         assert!(user(&found, "Cy").forwarded.is_empty());
         assert_eq!(user(&found, "Cy").addresses, [(ip("192.0.2.44"), 1)].into());
+    }
+
+    #[test]
+    fn the_request_for_the_log_leaves_nothing_behind() {
+        let time: Timestamp = "2026-06-15T10:00:00Z".parse().unwrap();
+        let line = |text: &str| LogLine {
+            time: Some(time),
+            order: time,
+            level: None,
+            text: text.to_owned(),
+            is_cut: false,
+        };
+        let forwarded = "[1] DEBUG - X-Forwarded-For: 203.0.113.5";
+        let numbered = "[1] DEBUG - [Req#b1] X-Forwarded-For: 203.0.113.5";
+        let user = "[1] DEBUG - Auth: authenticated user 7 as Ann";
+        let numbered_user = "[1] DEBUG - [Req#b1] Auth: authenticated user 7 as Ann";
+        let own = "[1] DEBUG - Request: [192.0.2.1:5 (WAN)] GET /diagnostics/logs?mediactl=1 (2 live) #b1 Token (Ann)";
+        for (before, after) in [
+            (&[][..], &[][..]),
+            (&[forwarded], &[numbered_user]),
+            (&[forwarded, user], &[]),
+            (&[numbered], &[numbered_user]),
+            (&[numbered, numbered_user], &[]),
+        ] {
+            let mut tally = Tally::default();
+            for text in before {
+                tally.add(&line(text));
+            }
+            tally.leave_out(&line(own));
+            for text in after {
+                tally.add(&line(text));
+            }
+            assert_eq!(tally.visitors.len(), 0, "{before:?} {after:?}");
+        }
+        // The same address and user in another request stay.
+        let mut tally = Tally::default();
+        let other = own.replace("b1", "b2");
+        for text in [forwarded, user, &other, forwarded, user] {
+            tally.add(&line(text));
+        }
+        tally.leave_out(&line(own));
+        let ann = &tally.visitors[&Some("Ann".to_owned())];
+        assert_eq!((ann.requests, ann.forwarded[&ip("203.0.113.5")]), (1, 1));
     }
 
     #[test]

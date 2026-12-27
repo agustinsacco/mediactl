@@ -6,7 +6,9 @@ use std::fmt::Write as _;
 
 use serde_json::{Value, json};
 use support::apps::PLEX_TOKEN;
-use support::plex::{VERSIONS, config, fixture, recorded, recorded_reply, with_log};
+use support::plex::{
+    OWN_REQUEST, VERSIONS, config, fixture, recorded, recorded_reply, with_log, with_mark,
+};
 use support::{Clock, FakeApp, Home, Input, Reply};
 
 /// A moment after the answers were recorded.
@@ -478,7 +480,7 @@ Jun 15, 2026 13:32:00.000 [2] DEBUG - Request: [192.0.2.30:9 (Subnet)] GET /:/ti
 Jun 15, 2026 13:32:30.000 [2] DEBUG - Request: [192.0.2.30:9 (Subnet)] GET /:/timeline?ratingKey=404&state=playing&time=30000 (2 live) #e Token (Bob)
 Jun 15, 2026 13:33:00.000 [3] DEBUG - Completed: [198.51.100.9:9] 401 GET /library (2 live) #f 0ms 100 bytes
 Jun 15, 2026 13:33:01.000 [3] INFO - [PlexRelay] Allocated port 21456 for remote forward
-Jun 15, 2026 13:59:59.000 [4] DEBUG - Request: [127.0.0.1:9 (Loopback)] GET /diagnostics/logs (2 live) #10 Token (Ann)
+Jun 15, 2026 13:59:59.000 [4] DEBUG - Request: [127.0.0.1:9 (Loopback)] GET /diagnostics/logs?mediactl=THIS-ONE (2 live) #10 Token (Ann)
 ";
 
 #[test]
@@ -492,15 +494,14 @@ fn access_shows_who_played_what_from_where() {
         json!({
             "items": [
                 {
-                    "user": "Ann", "requests": 4,
-                    "first_at": "2026-06-15T11:30:00.001Z", "last_at": "2026-06-15T11:59:59Z",
-                    "routes": {"lan": 0, "wan": 3, "loopback": 1, "other": 0},
+                    "user": "Ann", "requests": 3,
+                    "first_at": "2026-06-15T11:30:00.001Z", "last_at": "2026-06-15T11:31:30Z",
+                    "routes": {"lan": 0, "wan": 3, "loopback": 0, "other": 0},
                     "addresses": [
                         {"address": "2001:db8::7", "requests": 2},
-                        {"address": "127.0.0.1", "requests": 1},
                         {"address": "192.0.2.1", "requests": 1}
                     ],
-                    "address_count": 3,
+                    "address_count": 2,
                     "forwarded_addresses": [{"address": "203.0.113.5", "requests": 1}],
                     "forwarded_address_count": 1,
                     "played": [{"title": TITLE, "rating_key": "1", "minutes": 1.5}],
@@ -533,15 +534,35 @@ fn access_shows_who_played_what_from_where() {
         .out;
     assert_eq!(
         text,
-        "Ann  requests=4  first=2026-06-15T11:30:00.001Z  last=2026-06-15T11:59:59Z
-    routes: loopback=1 wan=3
-    addresses: 2001:db8::7 (2), 127.0.0.1 (1), 192.0.2.1 (1)
+        "Ann  requests=3  first=2026-06-15T11:30:00.001Z  last=2026-06-15T11:31:30Z
+    routes: wan=3
+    addresses: 2001:db8::7 (2), 192.0.2.1 (1)
     forwarded for: 203.0.113.5 (1)
     played Lab Test Film (2020)  1.5 min
 relay_connections=1
 denied=1: 198.51.100.9 401 (1)
+! The time zone is derived from the newest line. Times from before a change of daylight saving time are one hour off. Set timezone on the service
 "
     );
+}
+
+#[test]
+fn reading_the_log_is_no_use_of_the_server() {
+    // Somebody who uses only this command, behind a proxy, and the request of an earlier run.
+    let earlier = OWN_REQUEST.replace("THIS-ONE", "0123456789abcdef");
+    let log = format!(
+        "Jun 15, 2026 11:00:00.000 [1] DEBUG - Request: [192.0.2.1:9 (WAN)] GET {earlier} (2 live) #a Token (Ann)
+Jun 15, 2026 12:00:00.000 [2] DEBUG - X-Forwarded-For: 203.0.113.5
+Jun 15, 2026 12:00:00.000 [2] DEBUG - Request: [192.0.2.1:9 (WAN)] GET {OWN_REQUEST} (2 live) #b Token (Bob)
+Jun 15, 2026 12:00:00.001 [2] DEBUG - [Req#b] Auth: authenticated user 7 as Bob
+Jun 15, 2026 12:00:00.002 [2] DEBUG - [Req#b] Diagnostics: Building logfile zip
+"
+    );
+    let app = with_log(&log, "Mon, 15 Jun 2026 12:00:00 GMT");
+    let run = Home::with_config(&config(&app.url)).run(&["plex", "access"]);
+    assert_eq!(run.json["time_zone_source"], "derived", "{}", run.err);
+    assert_eq!(run.json["total"], 1, "{}", run.out);
+    assert_eq!(run.json["items"][0]["user"], "Ann");
 }
 
 #[test]
@@ -549,7 +570,7 @@ fn a_title_that_cannot_be_read_is_a_problem() {
     let app = FakeApp::start(|request| match request.path() {
         path if path.starts_with("/library/metadata/") => Reply::html(),
         "/diagnostics/logs" => support::plex::bundle(
-            &[("Plex Media Server.log", BUSY_LOG)],
+            &[("Plex Media Server.log", &with_mark(BUSY_LOG, request))],
             "Mon, 15 Jun 2026 12:00:00 GMT",
         ),
         _ => recorded_reply("latest", request),
@@ -568,7 +589,7 @@ fn a_very_long_list_of_addresses_is_cut_and_counted() {
     for host in 0..30 {
         writeln!(log, "Jun 15, 2026 11:{host:02}:00.000 [1] DEBUG - Request: [198.51.100.{host}:1 (WAN)] GET /x (2 live) #1 Token (Ann)").unwrap();
     }
-    log.push_str("Jun 15, 2026 12:00:00.000 [1] DEBUG - Request: [198.51.100.1:1 (WAN)] GET /diagnostics/logs (2 live) #1 Token (Ann)\n");
+    log.push_str("Jun 15, 2026 12:00:00.000 [1] DEBUG - Request: [198.51.100.1:1 (WAN)] GET /diagnostics/logs?mediactl=THIS-ONE (2 live) #1 Token (Ann)\n");
     let app = with_log(&log, "Mon, 15 Jun 2026 12:00:00 GMT");
     let home = Home::with_config(&config(&app.url));
     let item = home.run(&["plex", "access"]).json["items"][0].clone();

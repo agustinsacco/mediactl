@@ -1,7 +1,7 @@
 //! Turns the raw text of a log into `LogLine`s since a time: joins the lines of a stack trace, hides secrets, and
 //! notes how far back the log goes.
 
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 
 use super::line::{self, Level, LineSplitter, Stamp};
 use super::zone::Clock;
@@ -12,6 +12,8 @@ use crate::core::redact::Redactor;
 const CUT_MARGIN_BYTES: usize = 4 << 10;
 /// More lines of one stack trace than this are dropped.
 const MAX_ENTRY_BYTES: usize = 16 << 10;
+/// A program writes the lines of one message at once.
+const SAME_MOMENT: SignedDuration = SignedDuration::from_millis(10);
 
 /// One entry of a log, with the lines that belong to it. Its secrets are already hidden.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,6 +27,14 @@ pub struct LogLine {
     pub text: String,
     /// The line was too long, and its end is not in `text`.
     pub is_cut: bool,
+}
+
+/// What a reader has seen, also of lines before `since`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Extent {
+    pub oldest: Option<Timestamp>,
+    /// A line has a time whose zone is not known. It was given out, however old it is.
+    pub has_unknown_zone: bool,
 }
 
 pub type OnLine<'a> = dyn FnMut(LogLine) + 'a;
@@ -47,7 +57,7 @@ struct Entries {
     /// The line above is older than `since`, so the lines that belong to it are not wanted either.
     is_skipping: bool,
     previous: Option<Timestamp>,
-    oldest: Option<Timestamp>,
+    extent: Extent,
 }
 
 impl<'a> Reader<'a> {
@@ -76,12 +86,12 @@ impl<'a> Reader<'a> {
         self.splitter = splitter;
     }
 
-    /// Gives the last entry. Returns the time of the oldest line, also of one before `since`.
-    pub fn finish(mut self, on_line: &mut OnLine<'_>) -> Option<Timestamp> {
+    /// Gives the last entry.
+    pub fn finish(mut self, on_line: &mut OnLine<'_>) -> Extent {
         let mut splitter = std::mem::take(&mut self.splitter);
         splitter.finish(&mut |raw, is_cut| self.line(raw, is_cut, on_line));
         self.entries.flush(on_line);
-        self.entries.oldest
+        self.entries.extent
     }
 
     fn line(&mut self, raw: &[u8], is_cut: bool, on_line: &mut OnLine<'_>) {
@@ -90,7 +100,10 @@ impl<'a> Reader<'a> {
             return;
         }
         match line::split_stamp(&text, self.now) {
-            Some((_, rest)) if self.has_time_on_each_line && continues(rest) => {
+            Some((Stamp::Zoned(time), rest))
+                if self.has_time_on_each_line && self.entries.is_continued_by(time, rest) =>
+            {
+                self.entries.previous = Some(time);
                 self.belongs_above(rest, is_cut);
             }
             Some((stamp, rest)) => {
@@ -146,10 +159,9 @@ impl<'a> Reader<'a> {
             Stamp::Local(local) => line::as_utc(local),
         });
         self.entries.previous = Some(order);
-        self.entries.oldest = match (self.entries.oldest, time) {
-            (Some(oldest), Some(time)) => Some(oldest.min(time)),
-            (oldest, time) => oldest.or(time),
-        };
+        let extent = &mut self.entries.extent;
+        extent.oldest = extent.oldest.into_iter().chain(time).min();
+        extent.has_unknown_zone |= time.is_none();
         self.entries.is_skipping = time.is_some_and(|time| time < self.since);
         if self.entries.is_skipping {
             return;
@@ -197,11 +209,18 @@ impl Entries {
             on_line(entry);
         }
     }
-}
 
-/// Whether the text is a further line of a stack trace.
-fn continues(text: &str) -> bool {
-    text.starts_with([' ', '\t']) || text.starts_with("--- End of ")
+    /// Whether a line with this time and text is a further line of the message above, such as a stack trace. Some
+    /// programs indent every line, so the start of a line alone does not tell it.
+    fn is_continued_by(&self, time: Timestamp, text: &str) -> bool {
+        let Some(previous) = self.previous else {
+            return false;
+        };
+        let is_indented = text.starts_with([' ', '\t']);
+        let is_at_once = time.duration_since(previous).abs() <= SAME_MOMENT;
+        text.starts_with("--- End of ")
+            || (is_indented && (is_at_once || text.trim_start().starts_with("at ")))
+    }
 }
 
 /// Behind the time of Docker, the line of the app often has one more.
@@ -280,7 +299,12 @@ mod tests {
         let mut log = b"2026-06-15T11:59:00Z ".to_vec();
         log.resize(line::MAX_LINE_BYTES - 10, b'x');
         log.extend_from_slice(b" s3cret-0123456789 and more\n");
-        let lines = read(&Clock::Zoned, "2026-06-15T11:00:00Z", &log, &redactor);
+        let lines = read(
+            &Clock::Zoned { local: None },
+            "2026-06-15T11:00:00Z",
+            &log,
+            &redactor,
+        );
         assert!(lines[0].is_cut);
         assert!(!lines[0].text.contains("s3c"), "{}", lines[0].text);
         assert!(lines[0].text.len() > 8000);
@@ -293,7 +317,7 @@ mod tests {
             log.extend_from_slice(b"   at Some.Method()\n");
         }
         let lines = read(
-            &Clock::Zoned,
+            &Clock::Zoned { local: None },
             "2026-06-15T11:00:00Z",
             &log,
             &Redactor::new(),
@@ -308,7 +332,7 @@ mod tests {
         redactor.add("s3cret-0123456789");
         let log = "2026-06-15T11:59:00Z key s3cret\u{202e}-01234\u{7}56789\n";
         let lines = read(
-            &Clock::Zoned,
+            &Clock::Zoned { local: None },
             "2026-06-15T11:00:00Z",
             log.as_bytes(),
             &redactor,

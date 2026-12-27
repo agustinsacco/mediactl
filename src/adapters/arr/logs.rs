@@ -63,6 +63,14 @@ struct Page {
     records: Vec<LogRecord>,
 }
 
+/// The warnings and errors since a time.
+pub struct Warnings {
+    /// The newest first.
+    pub records: Vec<LogRecord>,
+    /// False when there are more than anybody reads. Then the oldest ones are missing.
+    pub is_complete: bool,
+}
+
 impl ArrClient {
     /// The oldest first.
     pub fn log_files(&self) -> Result<Vec<LogFile>> {
@@ -82,8 +90,7 @@ impl ArrClient {
         self.read(&file.path()).stream()
     }
 
-    /// The warnings and errors since a time, the newest first.
-    pub fn logged_warnings(&self, since: Timestamp) -> Result<Vec<LogRecord>> {
+    pub fn logged_warnings(&self, since: Timestamp) -> Result<Warnings> {
         let mut found = Vec::new();
         for page in 1..=MAX_PAGES {
             let records = self.log_page(page, PAGE_SIZE, "descending", Some("warn"))?;
@@ -91,10 +98,16 @@ impl ArrClient {
                 records.len() >= PAGE_SIZE && records.iter().all(|record| record.time >= since);
             found.extend(records.into_iter().filter(|record| record.time >= since));
             if !may_have_more {
-                break;
+                return Ok(Warnings {
+                    records: found,
+                    is_complete: true,
+                });
             }
         }
-        Ok(found)
+        Ok(Warnings {
+            records: found,
+            is_complete: false,
+        })
     }
 
     /// The time of the oldest line in the table.

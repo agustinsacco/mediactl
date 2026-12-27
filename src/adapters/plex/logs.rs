@@ -1,6 +1,8 @@
 //! The log bundle of Plex: one ZIP with every log file of the server. The files are inflated here and never written to
 //! a disk, and their names are only compared.
 
+use std::collections::hash_map::RandomState;
+use std::hash::{BuildHasher as _, Hasher as _};
 use std::io::{Cursor, Read as _};
 
 use jiff::Timestamp;
@@ -11,6 +13,8 @@ use crate::core::error::{Error, ErrorKind, Result};
 
 const MAX_BUNDLE_BYTES: u64 = 256 << 20;
 const MAX_ENTRIES: usize = 64;
+/// How a Plex would answer that does not take a parameter it does not know.
+const REFUSED: [u16; 2] = [400, 404];
 const MAX_INFLATED_BYTES: u64 = 512 << 20;
 /// Enough for the lines that Plex writes while it makes the bundle.
 const TAIL_BYTES: usize = 256 << 10;
@@ -24,32 +28,40 @@ pub struct LogBundle {
     left: u64,
     /// When Plex answered, by its own clock.
     pub answered_at: Option<Timestamp>,
+    /// In the request for this bundle, and so in the line that Plex logs about it. No other request has it.
+    pub mark: String,
+    /// False when Plex refused the mark and gave the bundle without it.
+    pub is_marked: bool,
 }
 
 impl PlexClient {
     pub fn log_bundle(&self) -> Result<LogBundle> {
-        let answer = self
-            .read("/diagnostics/logs")
-            .body_limit(MAX_BUNDLE_BYTES)
+        let request = || self.read("/diagnostics/logs").body_limit(MAX_BUNDLE_BYTES);
+        let mark = random_mark();
+        let marked = request()
+            .query("mediactl", &mark)
+            .accept_status(&REFUSED)
             .send()?;
+        let is_marked = !REFUSED.contains(&marked.status);
+        let answer = if is_marked { marked } else { request().send()? };
         answer.reject_web_page("its logs")?;
         let answered_at = answer.date();
-        LogBundle::open(
-            self.http.name(),
-            answer.body,
-            answered_at,
-            MAX_INFLATED_BYTES,
-        )
+        let mut bundle = LogBundle::open(self.http.name(), answer.body, MAX_INFLATED_BYTES)?;
+        bundle.answered_at = answered_at;
+        bundle.mark = mark;
+        bundle.is_marked = is_marked;
+        Ok(bundle)
     }
 }
 
+/// It is no secret. It only has to differ from the marks of other runs.
+fn random_mark() -> String {
+    // The standard library seeds it with random bytes of the system.
+    format!("{:016x}", RandomState::new().build_hasher().finish())
+}
+
 impl LogBundle {
-    fn open(
-        name: &str,
-        zip: Vec<u8>,
-        answered_at: Option<Timestamp>,
-        max_inflated: u64,
-    ) -> Result<Self> {
+    fn open(name: &str, zip: Vec<u8>, max_inflated: u64) -> Result<Self> {
         let archive = ZipArchive::new(Cursor::new(zip)).map_err(|_| broken(name))?;
         let mut files: Vec<(u32, usize)> = (0..archive.len())
             .filter_map(|index| {
@@ -69,7 +81,9 @@ impl LogBundle {
             archive,
             files: files.into_iter().map(|(_, index)| index).collect(),
             left: max_inflated,
-            answered_at,
+            answered_at: None,
+            mark: String::new(),
+            is_marked: false,
         })
     }
 
@@ -160,7 +174,7 @@ mod tests {
     }
 
     fn read_with(zip: Vec<u8>, max: u64) -> Result<String> {
-        let mut bundle = LogBundle::open("plex", zip, None, max)?;
+        let mut bundle = LogBundle::open("plex", zip, max)?;
         let mut all = Vec::new();
         bundle.read(&mut |bytes| all.extend_from_slice(bytes))?;
         Ok(String::from_utf8_lossy(&all).into_owned())
@@ -257,7 +271,7 @@ mod tests {
             ("Plex Media Server.log", &long),
             ("Plex Media Server.1.log", b"old"),
         ]);
-        let mut bundle = LogBundle::open("plex", zip, None, 10 << 20).unwrap();
+        let mut bundle = LogBundle::open("plex", zip, 10 << 20).unwrap();
         let tail = bundle.tail().unwrap();
         assert!(tail.ends_with(b"xend") && tail.len() <= 2 * TAIL_BYTES);
     }
