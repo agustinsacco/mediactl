@@ -10,7 +10,7 @@ use crate::core::error::{EXIT_PROBLEMS_FOUND, Error, ErrorKind, Result};
 use crate::core::files::directory_of;
 use crate::core::output::{Outcome, list, printable};
 use crate::core::runtime::{Runtime, in_parallel};
-use crate::logs::append_tail;
+use crate::logs::{append_tail, clean, last_lines};
 
 const MAX_OUTPUT_BYTES: usize = 64 << 10;
 
@@ -153,14 +153,14 @@ fn exit_code(exit: Exit, check: &Check) -> Result<i32> {
     }
 }
 
-/// The end of the output. The first line of a cut output can start inside a secret, which nothing would recognize.
+/// The end of the output, without colours and control characters: one of them can split a secret, which nothing would
+/// recognize then.
 fn last_part(output: &[u8], is_cut: bool) -> String {
-    let mut part = &output[output.len().saturating_sub(MAX_OUTPUT_BYTES)..];
-    if is_cut {
-        let end = part.iter().position(|byte| *byte == b'\n');
-        part = end.map_or(&[][..], |end| &part[end + 1..]);
-    }
-    String::from_utf8_lossy(part).trim_end().to_owned()
+    let lines: Vec<String> = last_lines(output, is_cut, MAX_OUTPUT_BYTES)
+        .split(|byte| *byte == b'\n')
+        .map(clean)
+        .collect();
+    lines.join("\n").trim_end().to_owned()
 }
 
 fn item(result: &CheckResult) -> Value {

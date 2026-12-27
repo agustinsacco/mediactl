@@ -145,6 +145,20 @@ fn the_output_is_cut_and_has_no_secret() {
 }
 
 #[test]
+fn a_secret_with_a_colour_in_its_middle_is_hidden() {
+    let home = Home::with_config(&format!(
+        "[services.radarr]\nurl = \"http://127.0.0.1:1\"\napi_key = \"{RADARR_KEY}\"\n[checks.leak]\ncommand = [\"leak\"]\n"
+    ));
+    let (start, end) = RADARR_KEY.split_at(10);
+    home.add_program(
+        "leak",
+        &format!("printf 'key {start}\\033[1m{end}\\033[0m\\n  next\\n'"),
+    );
+    let run = home.run(&["check"]);
+    assert_eq!(check(&run, "leak")["output"], "key <redacted>\n  next");
+}
+
+#[test]
 fn a_check_does_not_see_the_secrets_of_mediactl() {
     let mut home = Home::with_config("[checks.env]\ncommand = [\"show-env\"]\n");
     home.set_env("MEDIACTL_RADARR_API_KEY", "from-the-environment");
