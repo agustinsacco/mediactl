@@ -7,7 +7,9 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use super::directory::is_file_id;
-use super::value::{compare, hidden, is_empty, is_marker, is_private_name, marker, normal, same};
+use super::value::{
+    compare, hidden, is_empty, is_marker, is_private_name, marker, normal, plain_secret, same,
+};
 use super::{
     Action, Change, Exported, Files, INDEXERS, Plan, Reason, STATE_COMMAND, Sent, Target,
     after_write, bad_file, object, only_in_app, unknown_settings,
@@ -33,13 +35,22 @@ const NOT_SETTINGS: &[&str] = &[
 ];
 
 /// The settings that decide where a secret goes, and the secrets that go there.
-const ADDRESSES: [(&[&str], &[&str]); 2] = [
+const ADDRESSES: [(&[&str], &[&str]); 3] = [
+    // The links of a search begin with it and carry the key.
+    (&["baseurloverride"], &["api_key"]),
     (
         &["proxy_type", "proxy_url", "proxy_port"],
         &["proxy_username", "proxy_password"],
     ),
     (&["omdburl"], &["omdbkey"]),
 ];
+
+/// Jackett sends the requests of its indexers through these, with their logins.
+const INDEXER_ROUTE: [&str; 4] = ["proxy_type", "proxy_url", "proxy_port", "flaresolverrurl"];
+
+/// The texts of an indexer that are known to hold no login. Everything else counts as a secret, because Jackett has the
+/// same type for a password, and each site has its own words.
+const OPEN_TEXTS: [&str; 1] = ["sitelink"];
 
 /// The restart after a change takes about a second.
 const RESTART_STEP: Duration = Duration::from_secs(1);
@@ -156,10 +167,12 @@ impl Indexer {
                 continue;
             };
             // A kind that is new in Jackett can be anything.
-            let is_open = matches!(
-                kind,
-                "inputstring" | "inputbool" | "inputselect" | "inputtags" | "inputcheckbox"
-            ) && !is_private_name(id);
+            let is_open = !is_private_name(id)
+                && match kind {
+                    "inputstring" => OPEN_TEXTS.contains(&id),
+                    "inputbool" | "inputselect" | "inputtags" | "inputcheckbox" => true,
+                    _ => false,
+                };
             let value = &item["value"];
             let value = if is_empty(value) || value.is_boolean() {
                 value.clone()
@@ -173,6 +186,33 @@ impl Indexer {
         shown
     }
 
+    /// The settings that are hidden only because nobody can say what they are.
+    fn unknown_texts(&self) -> Vec<String> {
+        let shown = self.shown().into_iter();
+        shown
+            .filter(|(id, value)| {
+                is_marker(value) && !is_private_name(id) && !OPEN_TEXTS.contains(&id.as_str())
+            })
+            .map(|(id, _)| id)
+            .collect()
+    }
+
+    /// Whether the file has a text that `shown` would hide.
+    fn plain_secret<'f>(&self, file: &'f Fields) -> Option<&'f str> {
+        let is_text = |id: &str| {
+            let mut items = self.items.iter();
+            items.any(|item| item["id"] == id && item["type"] == "inputstring")
+        };
+        let mut settings = file.iter();
+        let found = settings.find(|(id, value)| {
+            is_text(id)
+                && !OPEN_TEXTS.contains(&id.as_str())
+                && !is_empty(value)
+                && !is_marker(value)
+        });
+        found.map(|(id, _)| id.as_str())
+    }
+
     /// Jackett logs in again when it saves an indexer, and it does not tell about a stored cookie.
     fn has_credentials(&self) -> bool {
         self.is_configured && (!self.is_public || self.shown().values().any(is_marker))
@@ -181,6 +221,7 @@ impl Indexer {
 
 impl JackettLive {
     fn export(&self) -> Exported {
+        let mut warnings = Vec::new();
         let mut files = Files::from([(
             "server".to_owned(),
             Value::Object(shown_server(&self.server)),
@@ -191,11 +232,15 @@ impl JackettLive {
             .filter(|(_, indexer)| indexer.is_configured)
         {
             files.insert(format!("{INDEXERS}/{id}"), Value::Object(indexer.shown()));
+            let unknown = indexer.unknown_texts();
+            if !unknown.is_empty() {
+                warnings.push(format!(
+                    "{INDEXERS}/{id}: mediactl does not know whether {} is private, so it is treated as a secret",
+                    unknown.join(", ")
+                ));
+            }
         }
-        Exported {
-            files,
-            warnings: Vec::new(),
-        }
+        Exported { files, warnings }
     }
 
     fn plan(&self, files: &Files) -> Result<Plan> {
@@ -256,10 +301,46 @@ impl JackettLive {
             );
             plan.changes.push(change);
         }
+        let route = self.plan_route(&mut found.changed, plan);
         if !found.changed.is_empty() {
-            plan.changes.push(Change::update(AREA, AREA, found.changed));
+            let mut change = Change::update(AREA, AREA, found.changed);
+            change.warnings.extend(route);
+            plan.changes.push(change);
         }
         Ok(())
+    }
+
+    /// Holds a new route for the requests of the indexers back while one of them has a login. Gives the warning for a
+    /// route that stays in `changed`.
+    fn plan_route(&self, changed: &mut Fields, plan: &mut Plan) -> Option<String> {
+        const AREA: &str = "server";
+        // Without FlareSolverr no request goes to it.
+        let is_new = |name: &&str| {
+            let value = changed.get(*name);
+            value.is_some_and(|value| *name != "flaresolverrurl" || !is_empty(value))
+        };
+        let moved: Vec<&str> = INDEXER_ROUTE.into_iter().filter(is_new).collect();
+        if moved.is_empty() {
+            return None;
+        }
+        let indexers = self.indexers.values();
+        let count = indexers.filter(|indexer| indexer.has_credentials()).count();
+        if count == 0 {
+            return Some(format!(
+                "Jackett sends the requests of its indexers through {}",
+                moved.join(", ")
+            ));
+        }
+        let mut change = Change::new(AREA, AREA, Action::Skip).skipped(Reason::StoredCredentials);
+        for name in moved {
+            changed.remove(name);
+            change.fields.push(name.to_owned());
+        }
+        change.warn(format!(
+            "The logins of {count} indexers would go through the new address. Change this in Jackett"
+        ));
+        plan.changes.push(change);
+        None
     }
 
     fn plan_indexer(&self, area: &str, id: &str, file: &Fields, plan: &mut Plan) -> Result<()> {
@@ -268,6 +349,9 @@ impl JackettLive {
                 .push(Change::new(area, id, Action::Skip).skipped(Reason::UnknownItem));
             return Ok(());
         };
+        if let Some(name) = indexer.plain_secret(file) {
+            return Err(bad_file(area, &plain_secret(name)));
+        }
         let found = compare(file, &indexer.shown()).map_err(|problem| bad_file(area, &problem))?;
         plan.warnings.extend(unknown_settings(area, &found.unknown));
         if !indexer.is_configured {
@@ -380,7 +464,15 @@ impl JackettSettings {
             .send()?;
         indexer.items = after_write(self.client.read(&path).json())?;
         indexer.is_configured = true;
-        Ok(())
+        let now = indexer.shown();
+        let mut wanted = change.wanted.iter();
+        if wanted.all(|(name, value)| now.get(name).is_some_and(|now| same(now, value))) {
+            return Ok(());
+        }
+        Err(Error::new(
+            ErrorKind::Rejected,
+            "Jackett did not take the new settings of the indexer",
+        ))
     }
 }
 
