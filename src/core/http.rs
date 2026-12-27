@@ -830,7 +830,8 @@ pub fn build_url(base: &Url, path: &str, query: &[(Cow<'static, str>, String)]) 
     Ok(url)
 }
 
-fn check_path(path: &str) -> Result<()> {
+/// Refuses a path that names another server or a directory above, also in encoded form.
+pub fn check_path(path: &str) -> Result<()> {
     let has_scheme = path
         .split(['/', '?'])
         .next()

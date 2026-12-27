@@ -1,6 +1,9 @@
 //! Shared by all integration tests. Each test program uses only a part of it.
 #![allow(dead_code, unused_imports)]
 
+pub mod apps;
+pub mod home;
 pub mod server;
 
+pub use home::Home;
 pub use server::{FakeApp, Reply, Seen};
