@@ -322,12 +322,12 @@ impl NextSearch {
                 episode,
                 ..
             } => {
-                let numbers: String = season
-                    .iter()
-                    .chain(episode.iter().filter(|_| season.is_some()))
-                    .map(|number| format!(" {number}"))
-                    .collect();
-                format!("mediactl show search {show_id}{numbers} --service {service}")
+                let place = match (season, episode) {
+                    (Some(season), Some(episode)) => format!("{show_id} {season} {episode}"),
+                    (Some(season), None) => format!("{show_id} {season}"),
+                    (None, _) => show_id.to_string(),
+                };
+                format!("mediactl show search {place} --service {service}")
             }
         }
     }
