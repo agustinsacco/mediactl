@@ -1,0 +1,22 @@
+[package]
+name = "mediactl"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.95"
+description = "One CLI for a self-hosted media stack: Radarr, Sonarr, Transmission, Jackett, FlareSolverr, Plex and Tdarr"
+license = "MIT"
+repository = "https://github.com/agustinsacco/mediactl"
+publish = false
+
+[dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
