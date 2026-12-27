@@ -90,6 +90,10 @@ make_configs() {
 <?xml version="1.0" encoding="utf-8"?>
 <Preferences AcceptedEULA="1" FriendlyName="lab" allowedNetworks="172.30.99.1/255.255.255.255" sendCrashReports="0" PublishServerOnPlexOnlineKey="0" ManualPortMappingMode="1"/>
 XML
+}
+
+# The containers run as other users. They may read media and pages, but not the credentials.
+open_to_containers() {
   chmod -R a+rX "$WORK/www" "$WORK/media" "$WORK/data"
   chmod 755 "$WORK"
   chmod 644 "$WORK/nginx.conf"
@@ -100,5 +104,6 @@ make_headers
 make_configs
 log "generating media"
 make_media
+open_to_containers
 log "starting the stack ($E2E_VERSION)"
 compose up -d --quiet-pull --wait --wait-timeout 420
