@@ -51,6 +51,7 @@ pub struct GuardState {
     version: u64,
     #[serde(deserialize_with = "must_be_there")]
     pub hold: Option<Hold>,
+    /// The last pass that was busy, or that held the node and could not see. Quiet counts from here.
     #[serde(deserialize_with = "must_be_there")]
     pub last_busy_at: Option<Time>,
     /// The files whose job was cancelled, until they are queued again for sure.
@@ -167,10 +168,10 @@ impl GuardState {
         }
     }
 
-    fn parse(text: &str, path: &Path) -> Result<Self> {
-        let value: Option<Value> = serde_json::from_str(text).ok();
-        let version = value.as_ref().and_then(|value| value["version"].as_u64());
-        if version.is_some_and(|version| version > VERSION) {
+    /// The bytes can be anything: a file that is cut can end inside a character.
+    fn parse(bytes: &[u8], path: &Path) -> Result<Self> {
+        let value: Option<Value> = serde_json::from_slice(bytes).ok();
+        if is_newer(value.as_ref()) {
             return Err(Error::new(
                 ErrorKind::Conflict,
                 format!("{} is from a newer mediactl", path.display()),
@@ -186,6 +187,10 @@ impl GuardState {
                 )
             })
     }
+}
+
+fn is_newer(value: Option<&Value>) -> bool {
+    value.and_then(|value| value["version"].as_u64()) > Some(VERSION)
 }
 
 /// Where the state is, and the lock that belongs to it.
@@ -206,8 +211,8 @@ impl Store {
 
     /// A guard that never ran has an empty state.
     pub fn load(&self) -> Result<GuardState> {
-        match files::read_trusted(&self.path)? {
-            Some(file) => GuardState::parse(&file.text, &self.path),
+        match files::read_trusted_bytes(&self.path)? {
+            Some(bytes) => GuardState::parse(&bytes, &self.path),
             None => Ok(GuardState::default()),
         }
     }
@@ -219,32 +224,35 @@ impl Store {
         files::write_atomic(&self.path, &text)
     }
 
-    /// For a person who starts again after damage. The old file is kept for a look. Returns its new place.
-    ///
-    /// A file from a newer mediactl stays where it is.
-    pub fn load_or_put_aside(&self) -> Result<(GuardState, Option<PathBuf>)> {
-        let Some(file) = files::read_trusted(&self.path)? else {
-            return Ok((GuardState::default(), None));
+    /// `None` when the file is damaged. A file from a newer mediactl is an error.
+    pub fn load_unless_damaged(&self) -> Result<Option<GuardState>> {
+        let Some(bytes) = files::read_trusted_bytes(&self.path)? else {
+            return Ok(Some(GuardState::default()));
         };
-        let is_newer = |text: &str| {
-            serde_json::from_str::<Value>(text)
-                .is_ok_and(|value| value["version"].as_u64() > Some(VERSION))
-        };
-        match GuardState::parse(&file.text, &self.path) {
-            Ok(state) => Ok((state, None)),
-            Err(error) if is_newer(&file.text) => Err(error),
-            Err(_) => {
-                let aside = self.path.with_file_name("guard.json.damaged");
-                files::write_atomic(&aside, file.text.as_bytes())?;
-                Ok((GuardState::default(), Some(aside)))
-            }
+        match GuardState::parse(&bytes, &self.path) {
+            Err(error) if is_newer(serde_json::from_slice(&bytes).ok().as_ref()) => Err(error),
+            state => Ok(state.ok()),
         }
+    }
+
+    /// Starts with an empty state, and keeps the old file for a look. Returns its new place. The caller holds the lock.
+    pub fn put_aside(&self) -> Result<PathBuf> {
+        let aside = self.path.with_file_name("guard.json.damaged");
+        if let Some(bytes) = files::read_trusted_bytes(&self.path)? {
+            files::write_atomic(&aside, &bytes)?;
+        }
+        self.save(&GuardState::default())?;
+        Ok(aside)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn parse(text: &str) -> Result<GuardState> {
+        GuardState::parse(text.as_bytes(), Path::new("/s"))
+    }
 
     fn at(text: &str) -> Timestamp {
         text.parse().unwrap()
@@ -262,7 +270,7 @@ mod tests {
             }),
             last_busy_at: Some(time),
             requeue: vec![Cancelled {
-                file: "/a.mkv".into(),
+                file: "/Amélie.mkv".into(),
                 job: "j1".into(),
                 since: time,
                 confirmed: false,
@@ -281,7 +289,7 @@ mod tests {
     fn a_state_survives_the_file() {
         for state in [full(), GuardState::default()] {
             let text = serde_json::to_string(&state).unwrap();
-            assert_eq!(GuardState::parse(&text, Path::new("/s")).unwrap(), state);
+            assert_eq!(parse(&text).unwrap(), state);
         }
     }
 
@@ -289,20 +297,21 @@ mod tests {
     fn a_file_that_lost_anything_is_damaged_and_never_an_empty_state() {
         let text = serde_json::to_string(&full()).unwrap();
         for length in 0..text.len() {
-            assert!(GuardState::parse(&text[..length], Path::new("/s")).is_err());
+            let error = GuardState::parse(&text.as_bytes()[..length], Path::new("/s")).unwrap_err();
+            assert!(error.message.contains("damaged"), "{length}");
         }
         let value: Value = serde_json::from_str(&text).unwrap();
         for key in value.as_object().unwrap().keys() {
             let mut cut = value.clone();
             cut.as_object_mut().unwrap().remove(key);
-            let error = GuardState::parse(&cut.to_string(), Path::new("/s")).unwrap_err();
+            let error = parse(&cut.to_string()).unwrap_err();
             assert_eq!(error.kind, ErrorKind::Conflict, "{key}");
             assert!(error.message.contains("damaged"), "{key}");
         }
         let mut newer = value;
         newer["version"] = 2.into();
         newer["new_field"] = 1.into();
-        let error = GuardState::parse(&newer.to_string(), Path::new("/s")).unwrap_err();
+        let error = parse(&newer.to_string()).unwrap_err();
         assert!(error.message.contains("newer"), "{}", error.message);
     }
 

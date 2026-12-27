@@ -5,6 +5,7 @@ mod state;
 mod step;
 #[cfg(test)]
 mod tests;
+mod view;
 
 use std::time::Duration;
 
@@ -12,13 +13,11 @@ use jiff::Timestamp;
 use serde_json::{Value, json};
 
 use self::pass::{Done, Report, World, pass};
-use self::state::{GuardState, LogKind, Phase, Store};
-use self::step::{
-    Action, Activity, CancelledView, CpuLimits, Job, NodeView, Rules, Skip, TdarrView,
-};
+use self::state::{GuardState, Hold, LogKind, Phase, Store};
+use self::step::{Action, Activity, CancelledView, CpuLimits, Rules, Skip, TdarrView};
+use self::view::{has_transcodes, node_view, our_node};
 use crate::adapters::plex::PlexClient;
 use crate::adapters::tdarr::TdarrClient;
-use crate::adapters::tdarr::encode::{EncodeNode, Staged, Worker};
 use crate::commands::meta::{CHANGED, Field, field};
 use crate::commands::problem_text;
 use crate::core::app::App;
@@ -124,11 +123,41 @@ fn service<'c>(config: &'c Config, app: App, name: Option<&str>) -> Result<&'c S
     })
 }
 
+fn tdarr_of_guard(config: &Config) -> Result<&Service> {
+    service(config, App::Tdarr, config.guard.tdarr.as_deref())
+}
+
+fn tdarr_names(config: &Config) -> Vec<String> {
+    let tdarrs = config
+        .services()
+        .filter(|service| service.app == App::Tdarr);
+    tdarrs.map(|service| service.name.clone()).collect()
+}
+
+/// Whether `encode resume` for this service ends the hold. After a rename nothing has the old name any more, and then
+/// the Tdarr of the guard is the one.
+fn is_hold_of(config: &Config, hold: &Hold, service: &Service) -> bool {
+    hold.service == service.name
+        || (!tdarr_names(config).contains(&hold.service)
+            && tdarr_of_guard(config).is_ok_and(|ours| ours.name == service.name))
+}
+
+fn cpu_limits(max: f64, resume: Option<f64>) -> Result<CpuLimits> {
+    let resume = resume.unwrap_or(max);
+    if resume <= 0.0 {
+        return Err(Error::not_configured(
+            "With these limits the guard would never resume the node: the use of the CPU is never below 0%",
+        )
+        .with_hint("Set guard.resume_cpu_percent above 0. Without it, guard.max_cpu_percent counts."));
+    }
+    Ok(CpuLimits { max, resume })
+}
+
 impl<'r, 'h> Guard<'r, 'h> {
     fn new(runtime: &'r Runtime<'h>) -> Result<Self> {
         let config = runtime.config()?;
         let guard = &config.guard;
-        let tdarr_service = service(config, App::Tdarr, guard.tdarr.as_deref())?;
+        let tdarr_service = tdarr_of_guard(config)?;
         let plex_service = service(config, App::Plex, guard.plex.as_deref())?;
         let tdarr = TdarrClient::new(runtime, tdarr_service)?;
         let Some(node) = &guard.node else {
@@ -136,10 +165,7 @@ impl<'r, 'h> Guard<'r, 'h> {
         };
         let cpu = match (&guard.cpu_command, guard.max_cpu_percent) {
             (None, _) => None,
-            (Some(_), Some(max)) => Some(CpuLimits {
-                max,
-                resume: guard.resume_cpu_percent.unwrap_or(max),
-            }),
+            (Some(_), Some(max)) => Some(cpu_limits(max, guard.resume_cpu_percent)?),
             (Some(_), None) => {
                 return Err(Error::not_configured(
                     "guard.cpu_command needs guard.max_cpu_percent",
@@ -153,6 +179,7 @@ impl<'r, 'h> Guard<'r, 'h> {
             tdarr,
             rules: Rules {
                 service: tdarr_service.name.clone(),
+                known_services: tdarr_names(config),
                 node: node.clone(),
                 quiet_seconds: whole_seconds(guard.quiet),
                 cancel_running: guard.cancel_running,
@@ -216,10 +243,8 @@ impl<'r, 'h> Guard<'r, 'h> {
 
     fn view(&self, state: &GuardState) -> Result<TdarrView> {
         let is_globally_paused = self.tdarr.global_pause()?;
-        let node = self.node()?;
-        let has_jobs = node
-            .as_ref()
-            .is_some_and(|node| jobs(node).next().is_some());
+        let node = our_node(self.tdarr.encode_nodes()?, &self.rules.node)?;
+        let has_jobs = node.as_ref().is_some_and(has_transcodes);
         let needs_staged = !state.requeue.is_empty() || (self.rules.cancel_running && has_jobs);
         let staged = if needs_staged {
             self.tdarr.staged()?
@@ -228,13 +253,7 @@ impl<'r, 'h> Guard<'r, 'h> {
         };
         let mut view = TdarrView {
             is_globally_paused,
-            node: node.map(|node| NodeView {
-                jobs: jobs(&node)
-                    .filter_map(|(worker, id)| job(worker, id, &staged))
-                    .collect(),
-                id: node.id,
-                is_paused: node.is_paused,
-            }),
+            node: node.map(|node| node_view(node, &staged)),
             ..TdarrView::default()
         };
         for file in &state.requeue {
@@ -248,22 +267,6 @@ impl<'r, 'h> Guard<'r, 'h> {
             view.cancelled.insert(file.job.clone(), cancelled);
         }
         Ok(view)
-    }
-
-    fn node(&self) -> Result<Option<EncodeNode>> {
-        let mut nodes = self.tdarr.encode_nodes()?;
-        nodes.retain(|node| node.name == self.rules.node);
-        if nodes.len() > 1 {
-            return Err(Error::new(
-                ErrorKind::Conflict,
-                format!(
-                    "Tdarr has more than one node with the name {}",
-                    self.rules.node
-                ),
-            )
-            .with_hint("Give each node its own name. The guard changed nothing."));
-        }
-        Ok(nodes.pop())
     }
 
     fn cpu_percent(&self, argv: &[String]) -> Result<f64> {
@@ -289,31 +292,6 @@ impl<'r, 'h> Guard<'r, 'h> {
                 .with_hint("Run the command yourself. It must print only the number and end with the exit code 0.")
             })
     }
-}
-
-/// The transcodes of a node. Health checks are short and change no file, so the guard lets them end.
-fn jobs(node: &EncodeNode) -> impl Iterator<Item = (&Worker, &str)> {
-    node.workers.iter().filter_map(|worker| {
-        let job = worker.job.as_ref()?;
-        (job.kind == "transcode").then_some((worker, job.job_id.as_str()))
-    })
-}
-
-fn job(worker: &Worker, id: &str, staged: &[Staged]) -> Option<Job> {
-    let item = staged
-        .iter()
-        .find(|item| item.job_id.as_deref() == Some(id));
-    // The staging section and `original_file` name the file in the library. `file` can be one in the cache.
-    let file = worker
-        .original_file
-        .as_ref()
-        .or(item.map(|item| &item.file))
-        .or(worker.file.as_ref())?;
-    Some(Job {
-        id: id.to_owned(),
-        worker: worker.id.clone(),
-        file: file.clone(),
-    })
 }
 
 fn no_node(tdarr: &TdarrClient) -> Error {
@@ -412,7 +390,8 @@ fn text(report: &Report, skipped: Option<&str>, is_held: Option<bool>, node: &st
 /// What `encode status` shows of the guard, for this Tdarr.
 pub fn status(runtime: &Runtime, service: &Service) -> Result<Value> {
     let state = Store::new(runtime)?.load()?;
-    let hold = state.hold.filter(|hold| hold.service == service.name);
+    let config = runtime.config()?;
+    let hold = state.hold.filter(|hold| is_hold_of(config, hold, service));
     Ok(json!({
         "hold": hold.map(|hold| json!({
             "node": hold.node,
@@ -426,14 +405,17 @@ pub fn status(runtime: &Runtime, service: &Service) -> Result<Value> {
 }
 
 /// `encode pause` and `encode resume` hold it, so that no pass undoes half of their work.
-pub struct Takeover {
+pub struct Takeover<'r, 'h> {
+    runtime: &'r Runtime<'h>,
+    service: &'r Service,
     store: Store,
-    state: GuardState,
+    /// `None` when the file is damaged. It stays in its place until `end`, so that the guard goes on to fail.
+    state: Option<GuardState>,
     _lock: FileLock,
 }
 
-impl Takeover {
-    pub fn begin(runtime: &Runtime) -> Result<Self> {
+impl<'r, 'h> Takeover<'r, 'h> {
+    pub fn begin(runtime: &'r Runtime<'h>, service: &'r Service) -> Result<Self> {
         let store = Store::new(runtime)?;
         let Some(lock) = store.lock(LOCK_WAIT)? else {
             return Err(Error::new(
@@ -441,32 +423,59 @@ impl Takeover {
                 "The guard is still in the middle of a pass",
             ));
         };
-        let (state, aside) = store.load_or_put_aside()?;
-        if let Some(path) = aside {
-            store.save(&state)?;
-            runtime.note(&format!(
-                "The state of the guard was damaged and is now in {}. Files that the guard cancelled may need a requeue in Tdarr.",
-                path.display()
-            ));
-        }
         Ok(Self {
+            runtime,
+            service,
+            state: store.load_unless_damaged()?,
             store,
-            state,
             _lock: lock,
         })
     }
 
     /// Forgets the guard's pause of a node of this service. Returns whether there was one.
-    pub fn clear_hold(&mut self, now: Timestamp, service: &Service, command: &str) -> Result<bool> {
-        let is_here = |hold: &state::Hold| hold.service == service.name;
-        if !self.state.hold.as_ref().is_some_and(is_here) {
+    pub fn clear_hold(&mut self, command: &str) -> Result<bool> {
+        let config = self.runtime.config()?;
+        let Some(state) = &mut self.state else {
+            return Ok(false);
+        };
+        let is_here = |hold: &Hold| is_hold_of(config, hold, self.service);
+        if !state.hold.as_ref().is_some_and(is_here) {
             return Ok(false);
         }
-        self.state.hold = None;
-        self.state
-            .log_action(now, format!("{command} ended the pause of the guard"));
-        self.store.save(&self.state)?;
+        state.hold = None;
+        state.log_action(
+            self.runtime.now(),
+            format!("{command} ended the pause of the guard"),
+        );
+        self.store.save(state)?;
         Ok(true)
+    }
+
+    /// Every node now is as the person wants, so what a damaged state knew is not needed any more. Returns whether it
+    /// was put aside.
+    pub fn end(self) -> Result<bool> {
+        if self.state.is_some() {
+            return Ok(false);
+        }
+        // Its hold can only be on the Tdarr of the guard, and this command may have been for another one.
+        let next = match tdarr_of_guard(self.runtime.config()?) {
+            Ok(ours) if ours.name == self.service.name => {
+                let aside = self.store.put_aside()?;
+                self.runtime.note(&format!(
+                    "The state of the guard was damaged and is now in {}. Files that the guard cancelled may need a requeue in Tdarr.",
+                    aside.display()
+                ));
+                return Ok(true);
+            }
+            Ok(ours) => format!("Run also: mediactl encode resume --service {}", ours.name),
+            Err(_) => {
+                "Set tdarr below [guard] in the config, then run this again for it.".to_owned()
+            }
+        };
+        self.runtime.note(&format!(
+            "The state of the guard is damaged and was left as it is, because it can be about another Tdarr. {next}"
+        ));
+        Ok(false)
     }
 }
 

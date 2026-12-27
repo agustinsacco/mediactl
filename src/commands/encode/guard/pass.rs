@@ -4,7 +4,7 @@
 use jiff::Timestamp;
 
 use super::state::{GuardState, PlexRefresh, Time};
-use super::step::{Action, Activity, Rules, Skip, TdarrView, after, step};
+use super::step::{Action, Activity, Rules, Skip, TdarrView, after, blind, step};
 use crate::core::error::{Error, ErrorKind, Result};
 
 /// Pause, then cancel what still runs, then queue the files again. Each needs a new look at Tdarr.
@@ -70,8 +70,18 @@ fn guard_node(
     report: &mut Report,
 ) -> Result<()> {
     check_hold(state, rules)?;
-    let mut tdarr = world.tdarr(state)?;
-    let activity = world.activity()?;
+    // Tdarr comes last: Plex and the CPU command can take long, and a person can pause the node in that time.
+    let (activity, mut tdarr) = match (world.activity(), world.tdarr(state)) {
+        (Ok(activity), Ok(tdarr)) => (activity, tdarr),
+        (Err(error), tdarr) => {
+            remember_blind(world, state, tdarr.as_ref().ok(), rules);
+            return Err(error);
+        }
+        (Ok(_), Err(error)) => {
+            remember_blind(world, state, None, rules);
+            return Err(error);
+        }
+    };
     for round in 1..=ROUNDS {
         let decision = step(state.clone(), activity, &tdarr, world.now(), rules);
         report.is_busy = Some(decision.busy.is_some());
@@ -111,6 +121,20 @@ fn guard_node(
     Ok(())
 }
 
+fn remember_blind(
+    world: &mut impl World,
+    state: &mut GuardState,
+    tdarr: Option<&TdarrView>,
+    rules: &Rules,
+) {
+    let next = blind(state.clone(), tdarr, world.now(), rules);
+    if next != *state {
+        // The error of the app matters more. The caller writes the state again, and says when that fails.
+        let _ = world.save(&next);
+        *state = next;
+    }
+}
+
 /// The config can name another node than the one that the guard holds. Neither of them is touched then.
 fn check_hold(state: &GuardState, rules: &Rules) -> Result<()> {
     match &state.hold {
@@ -123,7 +147,11 @@ fn check_hold(state: &GuardState, rules: &Rules) -> Result<()> {
         )
         .with_hint(format!(
             "Start the old node again: mediactl encode resume --service {}",
-            hold.service
+            if rules.known_services.contains(&hold.service) {
+                &hold.service
+            } else {
+                &rules.service
+            }
         ))),
         _ => Ok(()),
     }

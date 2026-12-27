@@ -416,6 +416,111 @@ fn a_state_that_cannot_be_read_stops_the_guard_and_keeps_the_hold() {
 }
 
 #[test]
+fn a_damaged_state_stays_until_pause_or_resume_is_done() {
+    for command in ["pause", "resume"] {
+        for (path, reply) in [
+            ("cruddb", Reply::text(503, "")),
+            ("get-nodes", Reply::text(503, "")),
+            ("update-node", Reply::text(400, "no")),
+        ] {
+            let lab = Lab::cancelling("latest");
+            lab.set_transcoding(true);
+            lab.pass();
+            fs::write(lab.state_file(), "{").unwrap();
+            lab.tdarr.state().broken = vec![(path, reply)];
+            let run = lab.run(&["encode", command]);
+            assert_ne!(run.code, 0, "{command} {path}");
+            lab.tdarr.state().broken.clear();
+            assert_eq!(
+                fs::read_to_string(lab.state_file()).unwrap(),
+                "{",
+                "{command} {path}"
+            );
+            assert_eq!(lab.pass().kind(), "conflict", "{command} {path}");
+            assert_eq!(lab.run(&["encode", command]).code, 0, "{command} {path}");
+            assert_eq!(lab.tdarr.is_paused(NODE), command == "pause");
+            assert_eq!(lab.pass().code, 0, "{command} {path}");
+        }
+    }
+}
+
+#[test]
+fn a_damaged_state_waits_for_the_tdarr_of_the_guard() {
+    let lab = Lab::cancelling("latest");
+    let other = FakeTdarr::new("latest");
+    let text = lab.home.config_text();
+    lab.home.write_config(&format!(
+        "{text}tdarr = \"tdarr\"\n[services.tdarr-b]\nurl = \"{}\"\napi_key = \"{TDARR_KEY}\"\n",
+        other.app.url
+    ));
+    lab.set_transcoding(true);
+    assert_eq!(lab.pass().code, 0);
+    lab.set_transcoding(false);
+    fs::write(lab.state_file(), "{").unwrap();
+    let run = lab.run(&["encode", "resume", "--service", "tdarr-b"]);
+    assert_eq!(run.code, 0, "{}", run.err);
+    assert!(run.err.contains("--service tdarr\n"), "{}", run.err);
+    assert_eq!(fs::read_to_string(lab.state_file()).unwrap(), "{");
+    assert_eq!(lab.pass().kind(), "conflict");
+    assert_eq!(lab.run(&["encode", "resume", "--service", "tdarr"]).code, 0);
+    assert_eq!((lab.tdarr.is_paused(NODE), lab.pass().code), (false, 0));
+}
+
+#[test]
+fn a_state_cut_inside_a_character_is_damaged_too() {
+    let lab = Lab::cancelling("latest");
+    lab.set_transcoding(true);
+    lab.pass();
+    let good = fs::read_to_string(lab.state_file()).unwrap();
+    let text = good.replace("long.mkv", "Am\u{e9}lie.mkv");
+    let cut = &text.as_bytes()[..=text.find('\u{e9}').unwrap()];
+    assert!(std::str::from_utf8(cut).is_err());
+    fs::write(lab.state_file(), cut).unwrap();
+    let run = lab.pass();
+    assert_eq!(run.kind(), "conflict", "{}", run.err);
+    assert!(run.hint().contains("encode resume"), "{}", run.hint());
+    let resumed = lab.run(&["encode", "resume"]);
+    assert_eq!(resumed.code, 0, "{}", resumed.err);
+    assert!(!lab.tdarr.is_paused(NODE));
+    let aside = lab.state_file().with_file_name("guard.json.damaged");
+    assert_eq!(fs::read(aside).unwrap(), cut);
+    assert_eq!(lab.pass().code, 0);
+}
+
+#[test]
+fn a_hold_of_a_service_that_was_renamed_can_be_ended() {
+    let lab = Lab::cancelling("latest");
+    let other = FakeTdarr::new("latest");
+    lab.set_transcoding(true);
+    lab.pass();
+    lab.set_transcoding(false);
+    let text = lab
+        .home
+        .config_text()
+        .replace("[services.tdarr]", "[services.tdarr-main]");
+    lab.home.write_config(&format!(
+        "{text}tdarr = \"tdarr-main\"\n[services.tdarr-b]\nurl = \"{}\"\napi_key = \"{TDARR_KEY}\"\n",
+        other.app.url
+    ));
+    let run = lab.pass();
+    assert_eq!(run.kind(), "conflict");
+    assert!(
+        run.hint()
+            .ends_with("mediactl encode resume --service tdarr-main"),
+        "{}",
+        run.hint()
+    );
+    let status = lab.run(&["encode", "status", "--service", "tdarr-main"]);
+    assert_eq!(status.json["guard"]["hold"]["node"], NODE);
+    // The held node is not on this one.
+    let wrong = lab.run(&["encode", "resume", "--service", "tdarr-b"]);
+    assert_eq!(wrong.json["hold_cleared"], false);
+    let resumed = lab.run(&["encode", "resume", "--service", "tdarr-main"]);
+    assert_eq!(resumed.json["hold_cleared"], true);
+    assert_eq!((lab.tdarr.is_paused(NODE), lab.pass().code), (false, 0));
+}
+
+#[test]
 fn a_person_who_uses_encode_pause_or_resume_ends_the_hold() {
     let lab = Lab::cancelling("latest");
     lab.set_transcoding(true);
@@ -551,6 +656,20 @@ fn the_cpu_command_counts_only_when_it_gives_a_number() {
         &format!("node = \"{NODE}\"\ncpu_command = [\"cpu\"]"),
     );
     assert_eq!(lab.pass().kind(), "not_configured");
+    // The use is never below 0, so a held node would never resume.
+    for limits in [
+        "max_cpu_percent = 50\nresume_cpu_percent = 0",
+        "max_cpu_percent = 0",
+    ] {
+        let lab = Lab::new(
+            "latest",
+            &format!("node = \"{NODE}\"\n{limits}\ncpu_command = [\"cpu\"]"),
+        );
+        lab.home.add_program("cpu", "echo 0");
+        let run = lab.pass();
+        assert_eq!(run.kind(), "not_configured", "{limits}");
+        assert!(run.hint().contains("resume_cpu_percent"), "{}", run.hint());
+    }
 }
 
 #[test]

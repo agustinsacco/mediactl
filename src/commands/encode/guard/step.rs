@@ -19,6 +19,8 @@ const GIVE_UP_SECONDS: i64 = 3600;
 #[derive(Debug, Clone)]
 pub struct Rules {
     pub service: String,
+    /// Every Tdarr in the config, to tell a hold on another one from a hold on one that is gone.
+    pub known_services: Vec<String>,
     pub node: String,
     pub quiet_seconds: i64,
     pub cancel_running: bool,
@@ -115,6 +117,24 @@ pub struct Decision {
     pub busy: Option<String>,
 }
 
+/// Rule 2: Plex or Tdarr could not be read. Nothing is sent, and quiet counts again from here. `tdarr` is there when
+/// only Plex could not be read.
+pub fn blind(
+    mut state: GuardState,
+    tdarr: Option<&TdarrView>,
+    now: Timestamp,
+    rules: &Rules,
+) -> GuardState {
+    follow_clock(&mut state, now);
+    if let Some(tdarr) = tdarr {
+        forget_ended_hold(&mut state, tdarr, now, rules);
+    }
+    if state.hold.is_some() {
+        state.last_busy_at = Some(Time(now));
+    }
+    state
+}
+
 /// Rules 3 to 7. The lock and the reads, rules 1 and 2, come before.
 pub fn step(
     mut state: GuardState,
@@ -125,9 +145,34 @@ pub fn step(
 ) -> Decision {
     follow_clock(&mut state, now);
     let requeue = requeue(&mut state, tdarr, now);
-    let node = tdarr.node.as_ref();
-    // Rule 5 comes first here because it also decides which CPU limit counts. It is about a node that runs.
-    let is_running = node.is_some_and(|node| !node.is_paused);
+    // This comes first because it also decides which CPU limit counts.
+    forget_ended_hold(&mut state, tdarr, now, rules);
+    let busy = busy_reason(activity, state.hold.is_some(), rules);
+    if busy.is_some() {
+        state.last_busy_at = Some(Time(now));
+    }
+    let mut decision = Decision {
+        state,
+        actions: Vec::new(),
+        skipped: None,
+        busy,
+    };
+    if tdarr.is_globally_paused {
+        decision.skipped = Some(Skip::GlobalPause);
+    } else if let Some(node) = &tdarr.node {
+        control(&mut decision, node, now, rules);
+    } else {
+        decision.skipped = Some(Skip::NodeNotConnected);
+        let text = format!("the node {} is not connected", rules.node);
+        decision.state.log_warning(now, &text);
+    }
+    decision.actions.extend(requeue);
+    decision
+}
+
+/// Rule 5: a node that runs is not held any more, whoever resumed it.
+fn forget_ended_hold(state: &mut GuardState, tdarr: &TdarrView, now: Timestamp, rules: &Rules) {
+    let is_running = tdarr.node.as_ref().is_some_and(|node| !node.is_paused);
     if is_running
         && !tdarr.is_globally_paused
         && let Some(hold) = state.hold.take()
@@ -141,27 +186,6 @@ pub fn step(
             ),
         );
     }
-    let busy = busy_reason(activity, state.hold.is_some(), rules);
-    if busy.is_some() {
-        state.last_busy_at = Some(Time(now));
-    }
-    let mut decision = Decision {
-        state,
-        actions: Vec::new(),
-        skipped: None,
-        busy,
-    };
-    if tdarr.is_globally_paused {
-        decision.skipped = Some(Skip::GlobalPause);
-    } else if let Some(node) = node {
-        control(&mut decision, node, now, rules);
-    } else {
-        decision.skipped = Some(Skip::NodeNotConnected);
-        let text = format!("the node {} is not connected", rules.node);
-        decision.state.log_warning(now, &text);
-    }
-    decision.actions.extend(requeue);
-    decision
 }
 
 /// Rules 4, 6 and 7.

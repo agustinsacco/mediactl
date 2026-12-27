@@ -32,7 +32,7 @@ pub const OUTPUT: &[Field] = &[
 /// Sends only what is not yet as it should be. A node that is not connected now can't be changed.
 pub fn run(runtime: &Runtime, service: &Service, is_pause: bool) -> Result<Outcome> {
     let tdarr = TdarrClient::new(runtime, service)?;
-    let mut guard = Takeover::begin(runtime)?;
+    let mut guard = Takeover::begin(runtime, service)?;
     let was_paused = tdarr.global_pause()?;
     let nodes = tdarr.encode_nodes()?;
 
@@ -43,7 +43,7 @@ pub fn run(runtime: &Runtime, service: &Service, is_pause: bool) -> Result<Outco
     // a resume it goes last: ended in between, the guard still knows its pause and undoes it.
     let mut hold_cleared = false;
     if is_pause {
-        hold_cleared = guard.clear_hold(runtime.now(), service, "encode pause")?;
+        hold_cleared = guard.clear_hold("encode pause")?;
     }
     let results: Vec<Result<bool>> = nodes
         .iter()
@@ -56,8 +56,10 @@ pub fn run(runtime: &Runtime, service: &Service, is_pause: bool) -> Result<Outco
         .collect();
     let has_failed = results.iter().any(Result::is_err);
     if !is_pause && !has_failed {
-        hold_cleared = guard.clear_hold(runtime.now(), service, "encode resume")?;
+        hold_cleared = guard.clear_hold("encode resume")?;
     }
+    // Before this point the damaged file must stay, or a node that is still paused would be forgotten.
+    let was_put_aside = !has_failed && guard.end()?;
 
     let changed = was_paused != is_pause || results.contains(&Ok(true));
     let items: Vec<Value> = nodes
@@ -66,7 +68,7 @@ pub fn run(runtime: &Runtime, service: &Service, is_pause: bool) -> Result<Outco
         .map(|(node, result)| node_value(node, result))
         .collect();
     let data = json!({
-        "changed": changed || hold_cleared,
+        "changed": changed || hold_cleared || was_put_aside,
         "global_pause": is_pause,
         "nodes": items,
         "hold_cleared": hold_cleared,

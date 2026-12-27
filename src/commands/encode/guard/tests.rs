@@ -11,11 +11,15 @@ use super::state::GuardState;
 use super::step::{
     Action, Activity, CancelledView, CpuLimits, Job, NodeView, Rules, Skip, TdarrView,
 };
+use super::view::{node_view, our_node};
+use crate::adapters::tdarr::encode::{EncodeNode, JobRef, Worker};
 use crate::core::error::{Error, ErrorKind, Result};
 
 const QUIET: i64 = 300;
 const OURS: &str = "node-ours";
 const OTHER: &str = "node-other";
+const OUR_NAME: &str = "gpu";
+const OTHER_NAME: &str = "cpu";
 /// How long a cancelled worker lives on. The recording says 2 to 5 seconds.
 const LATE: i64 = 3;
 
@@ -61,6 +65,10 @@ struct Sim {
     is_plex_down: bool,
     is_tdarr_down: bool,
     is_globally_paused: bool,
+    /// A person pauses the node while the guard asks Plex.
+    is_paused_during_look: bool,
+    /// The end of the last whole pass that saw something busy, or could not see. Quiet can only count from here.
+    not_quiet_at: Option<Timestamp>,
     nodes: BTreeMap<&'static str, SimNode>,
     files: BTreeMap<String, String>,
     staged: Vec<SimStaged>,
@@ -89,6 +97,8 @@ impl Sim {
             is_plex_down: false,
             is_tdarr_down: false,
             is_globally_paused: false,
+            is_paused_during_look: false,
+            not_quiet_at: None,
             nodes: BTreeMap::from([(OURS, SimNode::default()), (OTHER, SimNode::default())]),
             files: (0..8)
                 .map(|number| (format!("/m/{number}.mkv"), "Queued".to_owned()))
@@ -170,6 +180,7 @@ impl Sim {
     fn jump_back(&mut self, seconds: i64) {
         let back = SignedDuration::from_secs(seconds);
         self.now -= back;
+        self.not_quiet_at = self.not_quiet_at.min(Some(self.now));
         // The app has a clock of its own, and time goes on for a worker.
         for running in self.nodes.values_mut().flat_map(|node| &mut node.jobs) {
             running.cancelled_at = running.cancelled_at.map(|time| time - back);
@@ -192,13 +203,41 @@ impl Sim {
         self.start_jobs();
     }
 
+    /// As the adapter gives them: all nodes.
+    fn encode_nodes(&self) -> Vec<EncodeNode> {
+        let worker = |running: &Running| Worker {
+            id: running.job.worker.clone(),
+            kind: "transcodecpu".into(),
+            file: Some(running.job.file.clone()),
+            original_file: None,
+            job: Some(JobRef {
+                job_id: running.job.id.clone(),
+                footprint_id: String::new(),
+                file_id: String::new(),
+                kind: "transcode".into(),
+            }),
+            progress: None,
+            fps: None,
+            eta: None,
+        };
+        let nodes = self.nodes.iter();
+        nodes
+            .map(|(id, node)| EncodeNode {
+                id: (*id).to_owned(),
+                name: if *id == OURS { OUR_NAME } else { OTHER_NAME }.to_owned(),
+                is_paused: node.paused_by.is_some(),
+                workers: node.jobs.iter().map(worker).collect(),
+            })
+            .collect()
+    }
+
     fn ours(&self) -> &SimNode {
         &self.nodes[OURS]
     }
 
     fn person_pauses(&mut self) {
-        // The guard can't tell this pause from its own: a hold is on the disk, and the node runs because a pass was
-        // killed or a person resumed the node since the last pass. `encode pause` is the way that is always clear.
+        // The limit that the design states: while a hold is on the disk, the guard can't tell this pause from its own.
+        // `check_a_whole_pass` proves that a hold does not outlive a pass that saw the node running.
         let is_ambiguous = self.disk.hold.is_some();
         let node = self.nodes.get_mut(OURS).unwrap();
         if node.paused_by.is_none() && !is_ambiguous {
@@ -218,7 +257,22 @@ impl Sim {
     fn pass_with(&mut self, rules: &Rules) -> (Report, Result<()>) {
         let mut state = self.disk.clone();
         self.effects = 0;
-        pass(self, rules, Some(3600), &mut state)
+        let (report, result) = pass(self, rules, Some(3600), &mut state);
+        if self.effects_left.is_none() {
+            self.check_a_whole_pass(&report);
+        }
+        (report, result)
+    }
+
+    /// For a pass that was not killed.
+    fn check_a_whole_pass(&mut self, report: &Report) {
+        if report.is_busy != Some(false) {
+            self.not_quiet_at = Some(self.now);
+        }
+        let is_running = self.ours().paused_by.is_none();
+        if is_running && !self.is_tdarr_down && !self.is_globally_paused {
+            assert_eq!(self.disk.hold, None, "the hold of a node that runs");
+        }
     }
 
     /// The process dies when it wants to make this effect, counted from 0.
@@ -283,6 +337,9 @@ impl World for Sim {
         if self.is_plex_down || self.is_dead() {
             return Err(Error::new(ErrorKind::Unreachable, "Plex is down"));
         }
+        if self.is_paused_during_look {
+            self.person_pauses();
+        }
         Ok(Activity {
             transcodes: self.transcodes,
             cpu_percent: None,
@@ -293,7 +350,7 @@ impl World for Sim {
         if self.is_tdarr_down || self.is_dead() {
             return Err(Error::new(ErrorKind::Unreachable, "Tdarr is down"));
         }
-        let ours = self.ours();
+        let node = our_node(self.encode_nodes(), OUR_NAME)?;
         let view = |job: &str, file: &str| CancelledView {
             file_status: self.files.get(file).cloned(),
             staged: self
@@ -304,15 +361,7 @@ impl World for Sim {
         };
         Ok(TdarrView {
             is_globally_paused: self.is_globally_paused,
-            node: Some(NodeView {
-                id: OURS.into(),
-                is_paused: ours.paused_by.is_some(),
-                jobs: ours
-                    .jobs
-                    .iter()
-                    .map(|running| running.job.clone())
-                    .collect(),
-            }),
+            node: node.map(|node| node_view(node, &[])),
             cancelled: state
                 .requeue
                 .iter()
@@ -338,7 +387,7 @@ impl World for Sim {
                 assert_eq!(node_id, OURS, "another node was touched");
                 let node = self.nodes.get_mut(OURS).unwrap();
                 assert_eq!(node.paused_by, None, "it was paused already");
-                assert_eq!(self.disk.hold.as_ref().unwrap().node, OURS, "no intent");
+                assert_eq!(self.disk.hold.as_ref().unwrap().node, OUR_NAME, "no intent");
                 node.paused_by = Some(Owner::Guard);
             }
             Action::Resume { node_id } => {
@@ -349,6 +398,13 @@ impl World for Sim {
                     Some(Owner::Person),
                     "undid the pause of a person"
                 );
+                let quiet = self
+                    .not_quiet_at
+                    .map(|time| self.now.duration_since(time).as_secs());
+                assert!(
+                    quiet.is_none_or(|seconds| seconds >= QUIET),
+                    "resumed after {quiet:?} quiet seconds"
+                );
                 node.paused_by = None;
                 self.start_jobs();
             }
@@ -356,6 +412,11 @@ impl World for Sim {
                 assert_eq!(node_id, OURS, "a job on another node was cancelled");
                 let is_known = self.disk.requeue.iter().any(|known| known.job == job.id);
                 assert!(is_known, "no intent");
+                let is_foreign = |running: &Running| running.job.id == job.id;
+                assert!(
+                    !self.nodes[OTHER].jobs.iter().any(is_foreign),
+                    "the job of another node was cancelled"
+                );
                 let now = self.now;
                 for running in &mut self.nodes.get_mut(OURS).unwrap().jobs {
                     if running.job == *job {
@@ -389,7 +450,8 @@ impl World for Sim {
 fn rules() -> Rules {
     Rules {
         service: "tdarr".into(),
-        node: OURS.into(),
+        known_services: vec!["tdarr".into()],
+        node: OUR_NAME.into(),
         quiet_seconds: QUIET,
         cancel_running: true,
         cpu: None,
@@ -520,6 +582,9 @@ fn a_pass_killed_at_any_step_is_repaired_by_the_next() {
                         );
                     }
                     sim.check_it_recovers();
+                    if *name == "refresh" {
+                        assert!(sim.refreshes >= 1, "{effect}: the refresh is lost");
+                    }
                 }
             }
         }
@@ -535,7 +600,7 @@ fn what_cannot_be_read_changes_nothing_and_quiet_does_not_advance() {
     sim.wait(60);
     sim.pass().1.unwrap();
     sim.transcodes = 0;
-    let before = (sim.disk.clone(), sim.sent.len());
+    let before = (sim.disk.hold.clone(), sim.sent.len());
     for break_it in [
         (|sim: &mut Sim| sim.is_plex_down = true) as fn(&mut Sim),
         |sim| {
@@ -548,16 +613,51 @@ fn what_cannot_be_read_changes_nothing_and_quiet_does_not_advance() {
         let (report, result) = sim.pass();
         assert_eq!(result.unwrap_err().kind, ErrorKind::Unreachable);
         assert_eq!((report.is_busy, report.done.len()), (None, 0));
-        assert_eq!((sim.disk.clone(), sim.sent.len()), before);
+        assert_eq!((sim.disk.hold.clone(), sim.sent.len()), before);
     }
-    // Plex transcoded behind the back of the guard, so the first pass that sees it again starts the time again.
+    // Plex may have transcoded all the time, so quiet counts from the last pass that could not see.
     sim.is_tdarr_down = false;
+    for (seconds, owner) in [
+        (0, Some(Owner::Guard)),
+        (QUIET - 1, Some(Owner::Guard)),
+        (1, None),
+    ] {
+        sim.wait(seconds);
+        sim.pass().1.unwrap();
+        assert_eq!(sim.ours().paused_by, owner, "{seconds}");
+    }
+}
+
+#[test]
+fn a_hold_that_a_person_ended_is_forgotten_also_when_plex_cannot_be_read() {
+    let mut sim = Sim::new(Library::Classic);
     sim.transcodes = 1;
     sim.pass().1.unwrap();
     sim.transcodes = 0;
-    sim.wait(QUIET - 1);
-    sim.pass().1.unwrap();
-    assert_eq!(sim.ours().paused_by, Some(Owner::Guard));
+    sim.is_plex_down = true;
+    sim.person_resumes();
+    let before = sim.sent.len();
+    sim.pass().1.unwrap_err();
+    assert_eq!((&sim.disk.hold, sim.sent.len()), (&None, before));
+    sim.person_pauses();
+    assert_eq!(sim.ours().paused_by, Some(Owner::Person));
+    sim.is_plex_down = false;
+    for _ in 0..3 {
+        sim.wait(QUIET);
+        sim.pass().1.unwrap();
+    }
+    assert_eq!(sim.ours().paused_by, Some(Owner::Person));
+}
+
+#[test]
+fn a_person_can_pause_while_the_guard_asks_plex() {
+    let mut sim = Sim::new(Library::Classic);
+    sim.transcodes = 1;
+    sim.is_paused_during_look = true;
+    let (report, result) = sim.pass();
+    result.unwrap();
+    assert_eq!(report.skipped, Some(Skip::PausedBySomeoneElse));
+    assert_eq!((&sim.disk.hold, sim.sent.len()), (&None, 0));
 }
 
 #[test]
@@ -702,7 +802,7 @@ fn a_hold_on_another_node_stops_the_guard_with_a_clear_error() {
     sim.pass().1.unwrap();
     let (sent, state) = (sim.sent.len(), sim.disk.clone());
     let moved = Rules {
-        node: OTHER.into(),
+        node: OTHER_NAME.into(),
         ..rules()
     };
     let error = sim.pass_with(&moved).1.unwrap_err();
