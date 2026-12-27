@@ -15,6 +15,7 @@ use nix::unistd::Pid;
 
 use super::error::{Error, Result};
 use super::files::Env;
+use super::interrupt::{self, Hold};
 
 pub const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(5);
 pub const SECRET_TIMEOUT: Duration = Duration::from_secs(30);
@@ -26,7 +27,7 @@ pub struct ChildSpec<'a> {
     /// `./script` in a config means a file beside the config, never one in the current directory.
     pub config_dir: &'a Path,
     pub timeout: Duration,
-    /// More output than this is read and dropped.
+    /// For `run`: more output than this is read and dropped. `run_streaming` keeps none.
     pub max_output_bytes: usize,
 }
 
@@ -54,28 +55,36 @@ impl ChildOutput {
     }
 }
 
-#[derive(Clone, Copy)]
-enum Stream {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stream {
     Stdout,
     Stderr,
 }
 
 /// Runs a program and collects its output.
 pub fn run(spec: &ChildSpec<'_>) -> Result<ChildOutput> {
-    let mut stdout = Vec::new();
-    let mut dropped = false;
-    let mut output = run_streaming(spec, &mut |chunk| {
-        dropped |= append(&mut stdout, chunk, spec.max_output_bytes);
+    let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+    let mut truncated = false;
+    let output = run_streaming(spec, &mut |stream, chunk| {
+        let buffer = match stream {
+            Stream::Stdout => &mut stdout,
+            Stream::Stderr => &mut stderr,
+        };
+        truncated |= append(buffer, chunk, spec.max_output_bytes);
     })?;
-    output.stdout = stdout;
-    output.truncated |= dropped;
-    Ok(output)
+    Ok(ChildOutput {
+        stdout,
+        stderr,
+        truncated,
+        ..output
+    })
 }
 
-/// Runs a program and gives each piece of stdout to `on_stdout` as it arrives. `stdout` of the result is empty.
+/// Runs a program and gives each piece of output to `on_output` as it arrives. The result holds no output. A piece can
+/// end inside a line, and the two streams have no common order.
 pub fn run_streaming(
     spec: &ChildSpec<'_>,
-    on_stdout: &mut dyn FnMut(&[u8]),
+    on_output: &mut dyn FnMut(Stream, &[u8]),
 ) -> Result<ChildOutput> {
     let started = Instant::now();
     let deadline = started + spec.timeout;
@@ -92,13 +101,16 @@ pub fn run_streaming(
     // The channel closes when both readers reach the end of their pipe.
     drop(sender);
     let pipes_closed = loop {
-        match receiver.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-            Ok(_) if Instant::now() >= deadline => break false,
-            Ok((Stream::Stdout, chunk)) => on_stdout(&chunk),
-            Ok((Stream::Stderr, chunk)) => {
-                output.truncated |= append(&mut output.stderr, &chunk, spec.max_output_bytes);
-            }
-            Err(RecvTimeoutError::Timeout) => break false,
+        if interrupt::exit_code().is_some() {
+            return Err(interrupted());
+        }
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            break false;
+        }
+        match receiver.recv_timeout(left.min(interrupt::POLL)) {
+            Ok((stream, chunk)) => on_output(stream, &chunk),
+            Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break true,
         }
     };
@@ -124,10 +136,16 @@ fn exit_of(status: ExitStatus) -> Exit {
     }
 }
 
+fn interrupted() -> Error {
+    Error::internal("A signal ended mediactl")
+}
+
 /// The child and everything that it starts. Dropping it before the child has ended kills the whole group.
 struct Group {
     child: Child,
     ended: bool,
+    /// Dropped after the group was killed, and only then does a signal end mediactl.
+    _hold: Hold,
 }
 
 impl Group {
@@ -148,12 +166,18 @@ impl Group {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .process_group(0);
+        // Before the start, so that no signal comes in between.
+        let hold = Hold::acquire();
+        if interrupt::exit_code().is_some() {
+            return Err(interrupted());
+        }
         let child = command.spawn().map_err(|error| {
             Error::not_configured(format!("Cannot start {program} ({})", error.kind()))
         })?;
         Ok(Self {
             child,
             ended: false,
+            _hold: hold,
         })
     }
 
@@ -267,6 +291,31 @@ mod tests {
             (b"out\n".to_vec(), b"err\n".to_vec())
         );
         assert_eq!(sh("kill -9 $$", 5000, 100).exit, Exit::Signal(9));
+    }
+
+    #[test]
+    fn a_stream_gives_both_outputs_as_they_come() {
+        let argv = ["/bin/sh", "-c", "echo out; echo err >&2; echo late >&2"].map(String::from);
+        let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+        let output = run_streaming(
+            &ChildSpec {
+                argv: &argv,
+                env: &Env::default(),
+                config_dir: Path::new("/"),
+                timeout: Duration::from_secs(5),
+                max_output_bytes: 0,
+            },
+            &mut |stream, chunk| match stream {
+                Stream::Stdout => stdout.extend_from_slice(chunk),
+                Stream::Stderr => stderr.extend_from_slice(chunk),
+            },
+        )
+        .unwrap();
+        assert!(output.succeeded() && !output.truncated);
+        assert_eq!(
+            (stdout, stderr),
+            (b"out\n".to_vec(), b"err\nlate\n".to_vec())
+        );
     }
 
     #[test]

@@ -7,6 +7,7 @@ pub mod config_edit;
 pub mod error;
 pub mod files;
 pub mod http;
+pub mod interrupt;
 pub mod output;
 pub mod redact;
 pub mod runtime;

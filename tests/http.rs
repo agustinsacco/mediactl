@@ -363,3 +363,17 @@ fn a_secret_that_is_not_a_header_value_is_not_repeated() {
     assert_eq!(error.kind, ErrorKind::NotConfigured);
     assert!(!format!("{error:?}").contains("hunter2"));
 }
+
+#[test]
+fn a_stream_has_the_status_and_the_headers() {
+    let app = FakeApp::start(|_| {
+        Reply::text(404, "a line\n").header("Date", "Mon, 15 Jun 2026 12:00:00 GMT")
+    });
+    let client = client(&app.url);
+    let mut stream = client.read("/log").accept_status(&[404]).stream().unwrap();
+    assert_eq!(stream.status, 404);
+    assert_eq!(stream.headers["date"], "Mon, 15 Jun 2026 12:00:00 GMT");
+    let mut body = String::new();
+    std::io::Read::read_to_string(&mut stream, &mut body).unwrap();
+    assert_eq!(body, "a line\n");
+}

@@ -7,6 +7,10 @@ use std::os::unix::process::ExitStatusExt as _;
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
+use mediactl::core::interrupt;
+use nix::errno::Errno;
+use nix::sys::signal::{Signal, kill, killpg};
+use nix::unistd::Pid;
 use serde_json::{Value, json};
 use support::apps::{self, RADARR_KEY};
 use support::{FakeApp, Home, Reply, feed};
@@ -146,21 +150,26 @@ fn a_reader_that_stops_early_is_not_an_error() {
     assert_eq!(text(&output.stderr), "");
 }
 
-/// The body runs in a second process, because the panic hook belongs to the whole process.
+const INSIDE: &str = "MEDIACTL_TEST_INSIDE";
+
+/// Runs one test of this file again, in a process of its own. The panic hook and signals belong to a whole process.
+fn run_inside(test: &str) -> Output {
+    Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", test, "--nocapture"])
+        .env(INSIDE, "1")
+        .output()
+        .unwrap()
+}
+
 #[test]
 fn a_panic_prints_no_data() {
-    const INSIDE: &str = "MEDIACTL_TEST_PANIC";
     if std::env::var_os(INSIDE).is_some() {
         let secret = "hunter2-long";
         std::process::exit(i32::from(mediactl::guarded(|| {
             panic!("the key is {secret}")
         })));
     }
-    let output = Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "a_panic_prints_no_data", "--nocapture"])
-        .env(INSIDE, "1")
-        .output()
-        .unwrap();
+    let output = run_inside("a_panic_prints_no_data");
     assert_eq!(output.status.code(), Some(1));
     let err = text(&output.stderr);
     assert!(
@@ -169,4 +178,101 @@ fn a_panic_prints_no_data() {
     );
     assert_eq!(err.lines().count(), 1, "{err}");
     assert!(!text(&output.stdout).contains("hunter2"));
+}
+
+/// Starts the program with a secret command that never ends, and waits until that command runs.
+fn start_with_hanging_secret(home: &Home) -> (std::process::Child, i32) {
+    let marker = home.directory.path().join("child");
+    home.add_program(
+        "hang",
+        &format!(
+            "echo $$ > '{0}.new'; mv '{0}.new' '{0}'; sleep 25",
+            marker.display()
+        ),
+    );
+    home.write_config("version = 1\n[services.radarr]\nurl = \"http://127.0.0.1:1\"\napi_key = { command = [\"hang\"] }\n");
+    let program = home.program(&["status"]).spawn().unwrap();
+    let started = Instant::now();
+    while !marker.exists() {
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "the command did not start"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let child = std::fs::read_to_string(&marker)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    (program, child)
+}
+
+#[test]
+fn a_signal_stops_the_child_and_then_the_program() {
+    for (signal, code) in [(Signal::SIGINT, 130), (Signal::SIGTERM, 143)] {
+        let home = Home::new();
+        let (program, child) = start_with_hanging_secret(&home);
+        let sent = Instant::now();
+        kill(Pid::from_raw(program.id().cast_signed()), signal).unwrap();
+        let output = program.wait_with_output().unwrap();
+        assert_eq!(output.status.code(), Some(code), "{:?}", output.status);
+        assert!(
+            sent.elapsed() < Duration::from_secs(3),
+            "{:?}",
+            sent.elapsed()
+        );
+        assert_eq!(text(&output.stdout), "");
+        // The group of the child is gone, with the `sleep` that it started.
+        while killpg(Pid::from_raw(child), None) != Err(Errno::ESRCH) {
+            assert!(
+                sent.elapsed() < Duration::from_secs(5),
+                "the child still runs"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+}
+
+#[test]
+fn a_signal_during_a_request_ends_the_program_at_once() {
+    let app = FakeApp::start(|_| Reply::slow());
+    let mut home = radarr(&app);
+    home.set_env("KEY", RADARR_KEY);
+    let program = home.program(&["status"]).spawn().unwrap();
+    let started = Instant::now();
+    while app.seen().is_empty() {
+        assert!(started.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let sent = Instant::now();
+    kill(Pid::from_raw(program.id().cast_signed()), Signal::SIGTERM).unwrap();
+    let output = program.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(143));
+    assert!(
+        sent.elapsed() < Duration::from_secs(1),
+        "{:?}",
+        sent.elapsed()
+    );
+}
+
+#[test]
+fn a_signal_ends_a_pause_early_and_the_caller_can_finish() {
+    if std::env::var_os(INSIDE).is_some() {
+        interrupt::listen().unwrap();
+        assert!(interrupt::pause(Duration::from_millis(1)));
+        let sender = std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_millis(200));
+            kill(Pid::this(), Signal::SIGTERM).unwrap();
+        });
+        let started = Instant::now();
+        assert!(!interrupt::pause(Duration::from_secs(20)));
+        assert!(started.elapsed() < Duration::from_secs(5));
+        sender.join().unwrap();
+        println!("finished");
+        std::process::exit(interrupt::exit_code().unwrap().into());
+    }
+    let output = run_inside("a_signal_ends_a_pause_early_and_the_caller_can_finish");
+    assert_eq!(output.status.code(), Some(143), "{}", text(&output.stderr));
+    assert!(text(&output.stdout).contains("finished"));
 }

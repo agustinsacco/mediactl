@@ -310,14 +310,14 @@ impl Request<'_> {
     pub fn send(self) -> Result<Response> {
         self.attempt(|request, head| {
             let mut bytes = Vec::new();
-            let mut stream = request.body_stream(head.body);
+            let mut stream = request.body_stream(head);
             stream
                 .read_to_end(&mut bytes)
                 .map_err(|_| stream.failure())?;
             Ok(Response {
                 name: request.client.name.clone(),
-                status: head.status,
-                headers: head.headers,
+                status: stream.status,
+                headers: stream.headers,
                 body: bytes,
             })
         })
@@ -330,12 +330,14 @@ impl Request<'_> {
 
     /// Sends the request and gives the body as it arrives. The limits of time and size still hold.
     pub fn stream(self) -> Result<BodyStream> {
-        self.attempt(|request, head| Ok(request.body_stream(head.body)))
+        self.attempt(|request, head| Ok(request.body_stream(head)))
     }
 
-    fn body_stream(&self, body: Body) -> BodyStream {
+    fn body_stream(&self, head: Head) -> BodyStream {
         BodyStream {
-            reader: Box::new(body.into_with_config().limit(self.body_limit).reader()),
+            status: head.status,
+            headers: head.headers,
+            reader: Box::new(head.body.into_with_config().limit(self.body_limit).reader()),
             context: self.context(),
             failure: None,
         }
@@ -714,6 +716,8 @@ impl Response {
 
 /// The body of an answer as it arrives. After a read error, `failure` has the reason.
 pub struct BodyStream {
+    pub status: u16,
+    pub headers: HeaderMap,
     reader: Box<dyn Read + Send>,
     context: FailureContext,
     failure: Option<ureq::Error>,
