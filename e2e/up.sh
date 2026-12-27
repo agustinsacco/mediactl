@@ -78,7 +78,9 @@ make_configs() {
   arr_config radarr 7878 "$RADARR_KEY"
   arr_config sonarr 8989 "$SONARR_KEY"
   # No DHT, no peer exchange, no port mapping: the lab talks to nobody but its own web seed.
-  jq -n '{"download-dir": "/data/torrents", "incomplete-dir-enabled": false, "dht-enabled": false,
+  # The login is written here too: the oldest image sets it only when the keys are already in the file.
+  jq -n '{"rpc-authentication-required": true, "rpc-username": env.TRANSMISSION_USER, "rpc-password": env.TRANSMISSION_PASS,
+    "download-dir": "/data/torrents", "incomplete-dir-enabled": false, "dht-enabled": false,
     "pex-enabled": false, "lpd-enabled": false, "utp-enabled": false, "port-forwarding-enabled": false,
     "watch-dir-enabled": false, "rpc-enabled": true, "rpc-bind-address": "0.0.0.0", "rpc-port": 9091,
     "rpc-whitelist-enabled": false, "rpc-host-whitelist-enabled": true, "rpc-host-whitelist": "transmission",

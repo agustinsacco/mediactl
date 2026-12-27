@@ -22,6 +22,11 @@ rec() {
   meta=$(curl -sS -m 150 -X "$method" "${auth[@]}" "$@" -o "$dir/$name" -D "$WORK/answer-headers" \
     -w '%{http_code} %{time_total}' "${!base}$path") || meta="000 0"
   [ -f "$dir/$name" ] || : >"$dir/$name"
+  # An empty or non-JSON body under a .json name is a fact worth seeing, not a crash.
+  if [[ $name == *.json ]] && ! jq -e 'true' "$dir/$name" >/dev/null 2>&1; then
+    mv "$dir/$name" "$dir/${name%.json}.txt"
+    name=${name%.json}.txt
+  fi
   jq -n -c --arg name "${name/.keep[0-9]*.json/.json}" --arg method "$method" --arg path "$path" \
     --argjson status "$((10#${meta%% *}))" --arg seconds "${meta##* }" --rawfile headers "$WORK/answer-headers" '
       ($headers | split("\r\n") | map(capture("^(?<k>[^:]+): (?<v>.*)$")? // empty)
@@ -30,10 +35,6 @@ rec() {
          content_type: $h["content-type"], location: $h.location,
          headers: ($h | with_entries(select(.key | test("^(x-transmission|www-authenticate|date$)"))))}
       | with_entries(select(.value != null and .value != {}))' >>"$dir/index.jsonl"
-  # An empty or non-JSON body under a .json name is a fact worth seeing, not a crash.
-  if [[ $name == *.json ]] && ! jq -e 'true' "$dir/$name" >/dev/null 2>&1; then
-    mv "$dir/$name" "$dir/${name%.json}.txt"
-  fi
   LAST_STATUS=$((10#${meta%% *}))
   log "$app $method $path -> $LAST_STATUS"
 }

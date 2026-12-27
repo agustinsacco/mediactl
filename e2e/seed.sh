@@ -118,6 +118,14 @@ tdarr_has_files() {
     jq -e --argjson count "$1" 'length == $count and all(.[]; .TranscodeDecisionMaker == "Queued")'
 }
 
+# A lab without logins would prove nothing about wrong passwords.
+transmission_refuses_a_wrong_password() {
+  local status
+  status=$(curl -sS -o /dev/null -w '%{http_code}' -u labuser:wrong "$TRANSMISSION")
+  [ "$status" = 401 ] || die "Transmission answered $status to a wrong password"
+}
+
+transmission_refuses_a_wrong_password
 seed_jackett
 seed_arr radarr /data/movies movieCategory radarr 2040
 seed_arr sonarr /data/shows tvCategory sonarr 5040

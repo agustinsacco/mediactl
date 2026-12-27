@@ -35,9 +35,10 @@ MADE_UP = [
     (r'"instance_id": ?"([0-9a-f]{40})"', "c" * 40),
     (r"jackett_apikey=([A-Za-z0-9]{20,})", FAKE["JACKETT_KEY"]),
     (r'"authSecretKey": ?"([^"]{8,})"', "fake-auth-secret-key"),
-    (r"[?&]path=(Q2ZESj[A-Za-z0-9_-]+)", "ZmFrZS1wcm90ZWN0ZWQtbGluaw"),
+    (r"[?&;]path=(Q2ZESj[A-Za-z0-9_-]+)", "ZmFrZS1wcm90ZWN0ZWQtbGluaw"),
     (r"(CfDJ8[A-Za-z0-9_-]{40,})", "fake-protected-value"),
     (r'"local_bind_address"[^}]*?"password": ?"([0-9a-f]{10})"', "0" * 10),
+    (r'"AdminPassword": ?"([0-9a-f]{64,})"', "0" * 128),
     (r"X-Plex-Token=([A-Za-z0-9_-]{10,})", "fake-plex-token"),
 ]
 IPV4 = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])")

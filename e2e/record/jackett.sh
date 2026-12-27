@@ -97,6 +97,10 @@ fact jackett log_time "$(jq -n --arg newest "$(curl -sS "${jar[@]}" "$JACKETT$ap
   --arg utc "$(date -u +%FT%TZ)" --arg zone "$LAB_TZ" '{newest: $newest, utc_now: $utc, container_zone: $zone}')"
 
 set_password "" >/dev/null
+# Without an admin password, is the cookie of the login page enough?
+rm -f "$cookies"
+curl -sS -o /dev/null -L -c "$cookies" -b "$cookies" "$JACKETT/UI/Login"
+fact jackett login_page_alone_gives_a_session_without_a_password "$(curl -s -o /dev/null -w '%{http_code}' "${jar[@]}" "$JACKETT$api2/server/config")"
 login ""
 fact jackett access_without_admin_password "$(matrix)"
 set_password "$JACKETT_PASSWORD" >/dev/null

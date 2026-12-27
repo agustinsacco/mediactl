@@ -54,7 +54,7 @@ fact plex transcoder_quality_after_bad_put "$(http plex GET /:/prefs | jq '.Medi
 # Play with a transcode, with plain HTTP calls.
 client='X-Plex-Client-Identifier=lab-client&X-Plex-Product=Lab%20Player&X-Plex-Version=1.0&X-Plex-Platform=Chrome&X-Plex-Device=Linux&X-Plex-Device-Name=Lab%20Device'
 session=lab-session-1
-transcode="path=%2Flibrary%2Fmetadata%2F1&mediaIndex=0&partIndex=0&protocol=hls&fastSeek=1&directPlay=0&directStream=0&directStreamAudio=0&videoQuality=60&videoResolution=640x360&maxVideoBitrate=700&location=lan&session=$session&$client"
+transcode="path=%2Flibrary%2Fmetadata%2F1&mediaIndex=0&partIndex=0&protocol=hls&fastSeek=1&directPlay=0&directStream=0&directStreamAudio=0&hasMDE=1&X-Plex-Session-Identifier=$session&videoQuality=60&videoResolution=640x360&maxVideoBitrate=700&location=lan&session=$session&$client"
 timeline() { curl -sS -o /dev/null -w '%{http_code}' "$PLEX/:/timeline?ratingKey=1&key=%2Flibrary%2Fmetadata%2F1&state=$1&time=$2&duration=300000&X-Plex-Session-Identifier=$session&$client"; }
 rec plex transcode-decision.json GET "/video/:/transcode/universal/decision?$transcode"
 rec plex transcode-start.txt GET "/video/:/transcode/universal/start.m3u8?$transcode"
