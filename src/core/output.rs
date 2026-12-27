@@ -20,8 +20,8 @@ pub struct Outcome {
     pub text: String,
     /// 0, or one of the outcomes that are not errors, such as `EXIT_PROBLEMS_FOUND`.
     pub exit: u8,
-    /// The result is a file for another program, so `auto` means text in a pipe too.
-    pub is_document: bool,
+    /// For a command that changed only some of its items: the result is printed, then this error, which sets the exit.
+    pub error: Option<Error>,
 }
 
 impl Outcome {
@@ -30,7 +30,7 @@ impl Outcome {
             data,
             text: text.into(),
             exit: 0,
-            is_document: false,
+            error: None,
         }
     }
 
@@ -41,8 +41,8 @@ impl Outcome {
     }
 
     #[must_use]
-    pub fn as_document(mut self) -> Self {
-        self.is_document = true;
+    pub fn with_error(mut self, error: Error) -> Self {
+        self.error = Some(error);
         self
     }
 

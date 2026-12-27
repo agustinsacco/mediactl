@@ -44,8 +44,6 @@ pub struct Runtime<'h> {
     pub env: Env,
     pub redactor: Redactor,
     pub format: Format,
-    /// The format came from `auto`, not from a flag or the environment.
-    format_is_auto: bool,
     /// Somebody can answer a question.
     pub interactive: bool,
     pub time_zone: TimeZone,
@@ -93,7 +91,6 @@ impl<'h> Runtime<'h> {
             env: host.env.clone(),
             redactor,
             format: format.unwrap_or(auto),
-            format_is_auto: format.is_none(),
             interactive: host.stdin_is_terminal && host.stderr_is_terminal,
             time_zone: host.time_zone.clone(),
             local_hosts: host.local_hosts.clone(),
@@ -308,12 +305,7 @@ impl<'h> Runtime<'h> {
 
     /// Prints a result. A command that gives a series of results calls it itself.
     pub fn emit(&self, outcome: &Outcome) -> Result<()> {
-        let format = if outcome.is_document && self.format_is_auto {
-            Format::Text
-        } else {
-            self.format
-        };
-        self.print(&outcome.render(format, self.pretty, &self.redactor))
+        self.print(&outcome.render(self.format, self.pretty, &self.redactor))
     }
 
     /// Prints text of mediactl's own, such as the help.
