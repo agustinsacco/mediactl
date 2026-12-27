@@ -1,0 +1,22 @@
+[
+ {
+  "name": "Plex Media Server.log",
+  "size": 598421
+ },
+ {
+  "name": "Plex Media Scanner Analysis.log",
+  "size": 84666
+ },
+ {
+  "name": "Plex Media Scanner Matcher.log",
+  "size": 968
+ },
+ {
+  "name": "Plex Tuner Service.log",
+  "size": 1880
+ },
+ {
+  "name": "Plex Transcoder Statistics.log",
+  "size": 2401
+ }
+]

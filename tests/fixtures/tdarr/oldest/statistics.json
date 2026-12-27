@@ -1,0 +1,163 @@
+[
+ {
+  "_id": "statistics",
+  "totalFileCount": 3,
+  "totalTranscodeCount": 1,
+  "totalHealthCheckCount": 0,
+  "sizeDiff": 9.287707507610321e-05,
+  "DBFetchTime": "1s",
+  "DBLoadStatus": "Stable",
+  "DBQueue": 0,
+  "pies": [
+   [
+    "All",
+    "all",
+    3,
+    1,
+    9.287707507610321e-05,
+    0,
+    [
+     {
+      "name": "Transcode success",
+      "value": 1
+     },
+     {
+      "name": "Transcode error",
+      "value": 1
+     },
+     {
+      "name": "Queued",
+      "value": 1
+     }
+    ],
+    [
+     {
+      "name": "Queued",
+      "value": 3
+     }
+    ],
+    [
+     {
+      "name": "hevc",
+      "value": 1
+     },
+     {
+      "name": "h264",
+      "value": 2
+     }
+    ],
+    [
+     {
+      "name": "mkv",
+      "value": 3
+     }
+    ],
+    [
+     {
+      "name": "480p",
+      "value": 2
+     },
+     {
+      "name": "1080p",
+      "value": 1
+     }
+    ],
+    [],
+    []
+   ],
+   [
+    "Lab Encodes",
+    "lab-library",
+    3,
+    1,
+    9.287707507610321e-05,
+    0,
+    [
+     {
+      "name": "Transcode success",
+      "value": 1
+     },
+     {
+      "name": "Transcode error",
+      "value": 1
+     },
+     {
+      "name": "Queued",
+      "value": 1
+     }
+    ],
+    [
+     {
+      "name": "Queued",
+      "value": 3
+     }
+    ],
+    [
+     {
+      "name": "hevc",
+      "value": 1
+     },
+     {
+      "name": "h264",
+      "value": 2
+     }
+    ],
+    [
+     {
+      "name": "mkv",
+      "value": 3
+     }
+    ],
+    [
+     {
+      "name": "480p",
+      "value": 2
+     },
+     {
+      "name": "1080p",
+      "value": 1
+     }
+    ],
+    [],
+    []
+   ]
+  ],
+  "tdarrScore": "33.33",
+  "healthCheckScore": "0.000",
+  "processWarning": "Disabled libraries:,Library 1 [Lab Encodes] disabled because the Health Checks switch is OFF in the library settings,",
+  "processWarningQueues": true,
+  "table0Count": 0,
+  "table1Count": 1,
+  "table2Count": 1,
+  "table3Count": 1,
+  "table4Count": 3,
+  "table5Count": 0,
+  "table6Count": 0,
+  "table0ViewableCount": 0,
+  "table1ViewableCount": 0,
+  "table2ViewableCount": 1,
+  "table3ViewableCount": 1,
+  "table4ViewableCount": 0,
+  "table5ViewableCount": 0,
+  "table6ViewableCount": 0,
+  "streamStats": {
+   "duration": {
+    "average": null,
+    "highest": 0,
+    "total": 0
+   },
+   "bit_rate": {
+    "average": null,
+    "highest": 0,
+    "total": 0
+   },
+   "nb_frames": {
+    "average": null,
+    "highest": 0,
+    "total": 0
+   }
+  },
+  "avgNumberOfStreamsInVideo": 1,
+  "languages": {}
+ }
+]

@@ -1,0 +1,40 @@
+[2026-12-28T02:48:23.870] [INFO] Tdarr_Server - [Plugin Update] 0 failures during update, writing new commit SHA
+[2026-12-28T02:48:23.900] [INFO] Tdarr_Server - Zipping plugins folder
+[2026-12-28T02:48:24.893] [INFO] Tdarr_Server - zipPluginsFolder took 993ms
+[2026-12-28T02:49:11.433] [INFO] Tdarr_Server - lab-library Prep started
+[2026-12-28T02:49:11.433] [INFO] Tdarr_Server - Commencing file update scan. Deleting non-existent files and adding new files.
+[2026-12-28T02:49:11.447] [INFO] Tdarr_Server - [14ms] lab-library Prep finished
+[2026-12-28T02:49:11.447] [INFO] Tdarr_Server - Scanner lab-library launched
+[2026-12-28T02:49:11.556] [INFO] Tdarr_Server - 0 files sending
+[2026-12-28T02:49:11.556] [INFO] Tdarr_Server - [0ms] 0 files sent
+[2026-12-28T02:49:11.554] [INFO] Tdarr_Server - Online
+[2026-12-28T02:49:11.565] [INFO] Tdarr_Server - Sending 3 files for extraction
+[2026-12-28T02:49:11.804] [INFO] Tdarr_Server - Finished in 251ms
+[2026-12-28T02:49:11.805] [WARN] Tdarr_Server - Exit approved. Closing process.
+[2026-12-28T02:49:11.805] [INFO] Tdarr_Server - Scanner lab-library:Finished
+[2026-12-28T02:49:12.812] [INFO] Tdarr_Server - lab-library File scanner exited
+[2026-12-28T02:55:41.246] [ERROR] Tdarr_Server - TypeError: Cannot read properties of undefined (reading 'nodeName')
+    at getNodeName (/app/Tdarr_Server/srcug/api/nodeRelay/nodeRelay.js:1:4447)
+    at /app/Tdarr_Server/srcug/api/nodeRelay/nodeRelay.js:1:6551
+    at k (/app/Tdarr_Server/srcug/api/nodeRelay/nodeRelay.js:1:2421)
+    at Object.next (/app/Tdarr_Server/srcug/api/nodeRelay/nodeRelay.js:1:1498)
+    at /app/Tdarr_Server/srcug/api/nodeRelay/nodeRelay.js:1:1152
+    at new Promise (<anonymous>)
+    at __awaiter (/app/Tdarr_Server/srcug/api/nodeRelay/nodeRelay.js:1:862)
+    at updateNode (/app/Tdarr_Server/srcug/api/nodeRelay/nodeRelay.js:1:6086)
+    at /app/Tdarr_Server/srcug/api/mainApi.js:1:29942
+    at Layer.handle [as handle_request] (/app/Tdarr_Server/node_modules/express/lib/router/layer.js:95:5)
+[2026-12-28T02:55:41.247] [FATAL] Tdarr_Server - Error in main thread:TypeError: Cannot read properties of undefined (reading 'nodeName')
+[2026-12-28T03:02:10.166] [ERROR] Tdarr_Server - NPbguHP0c:Processing completed but item does not exist in staging section. id:/media/tdarr/long.mkv
+[2026-12-28T03:06:49.891] [ERROR] Tdarr_Server - TypeError: Cannot read properties of undefined (reading 'nodeName')
+    at getNodeName (/app/Tdarr_Server/srcug/api/nodeRelay/nodeRelay.js:1:4447)
+    at /app/Tdarr_Server/srcug/api/nodeRelay/nodeRelay.js:1:6551
+    at k (/app/Tdarr_Server/srcug/api/nodeRelay/nodeRelay.js:1:2421)
+    at Object.next (/app/Tdarr_Server/srcug/api/nodeRelay/nodeRelay.js:1:1498)
+    at /app/Tdarr_Server/srcug/api/nodeRelay/nodeRelay.js:1:1152
+    at new Promise (<anonymous>)
+    at __awaiter (/app/Tdarr_Server/srcug/api/nodeRelay/nodeRelay.js:1:862)
+    at updateNode (/app/Tdarr_Server/srcug/api/nodeRelay/nodeRelay.js:1:6086)
+    at /app/Tdarr_Server/srcug/api/mainApi.js:1:29942
+    at Layer.handle [as handle_request] (/app/Tdarr_Server/node_modules/express/lib/router/layer.js:95:5)
+[2026-12-28T03:06:49.892] [FATAL] Tdarr_Server - Error in main thread:TypeError: Cannot read properties of undefined (reading 'nodeName')

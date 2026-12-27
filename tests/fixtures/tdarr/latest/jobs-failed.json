@@ -1,0 +1,31 @@
+{
+ "array": [
+  {
+   "_id": "YcZ90Sr",
+   "start": 1798406465964,
+   "end": 1798406467345,
+   "duration": 1381,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "eGNdaFR",
+    "jobId": "YcZ90Sr",
+    "start": 1798406465964,
+    "type": "transcode",
+    "fileId": "eGNdaFR()3.14.00()transcode()YcZ90Sr()1798406465964.txt"
+   },
+   "file": "/media/tdarr/broken.mkv",
+   "DB": "lab-library",
+   "nodeID": "L5G9e9o",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "classic",
+   "fileSizeStartGB": 0.00012339744716882706,
+   "fileSizeEndGB": 0,
+   "fileSizeDiffGB": 0,
+   "fileSizeRatio": 0,
+   "status": "Transcode error"
+  }
+ ],
+ "totalCount": 1
+}

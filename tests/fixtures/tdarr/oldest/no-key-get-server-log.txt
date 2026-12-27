@@ -1,0 +1,86 @@
+[2026-12-28T02:48:11.271] [INFO] Tdarr_Server - /app/configs/Tdarr_Server_Config.json
+[2026-12-28T02:48:11.280] [INFO] Tdarr_Server - {
+  serverPort: '8266',
+  webUIPort: '8265',
+  serverIP: '0.0.0.0',
+  handbrakePath: '',
+  ffmpegPath: '',
+  logLevel: 'INFO',
+  mkvpropeditPath: '',
+  ccextractorPath: '',
+  openBrowser: 'false',
+  cronPluginUpdate: '',
+  platform_arch_isdocker: 'linux_x64_docker_true'
+}
+[2026-12-28T02:48:11.465] [INFO] Tdarr_Server - Reading DB:>>>>>>>>>>(100%):0:SettingsGlobalJSONDB::Reading done
+[2026-12-28T02:48:11.469] [INFO] Tdarr_Server - Reading DB:>>>>>>>>>>(100%):0:LibrarySettingsJSONDB::Reading done
+[2026-12-28T02:48:11.470] [INFO] Tdarr_Server - Reading DB:>>>>>>>>>>(100%):0:NodeJSONDB::Reading done
+[2026-12-28T02:48:11.472] [INFO] Tdarr_Server - Reading DB:>>>>>>>>>>(100%):0:StatisticsJSONDB::Reading done
+[2026-12-28T02:48:11.473] [INFO] Tdarr_Server - Reading DB:>>>>>>>>>>(100%):0:VariablesJSONDB::Reading done
+[2026-12-28T02:48:13.977] [INFO] Tdarr_Server - version: 2.17.01
+[2026-12-28T02:48:13.979] [INFO] Tdarr_Server - platform_arch_isdocker: linux_x64_docker_true
+[2026-12-28T02:48:13.982] [INFO] Tdarr_Server - Preparing environment
+[2026-12-28T02:48:13.983] [INFO] Tdarr_Server - Tdarr started.
+[2026-12-28T02:48:13.984] [INFO] Tdarr_Server - Tdarr documents folder:/app/server
+[2026-12-28T02:48:13.987] [INFO] Tdarr_Server - Checking directories
+[2026-12-28T02:48:14.020] [INFO] Tdarr_Server - Tdarr_Server listening at http://0.0.0.0:8266
+[2026-12-28T02:48:14.021] [TRACE] Tdarr_Server - 
+    --------------------------------------------------------------------------
+    --------------------------------------------------------------------------
+    
+    Tdarr_WebUI running at http://localhost:8265/#/
+    
+    --------------------------------------------------------------------------
+    --------------------------------------------------------------------------
+      
+[2026-12-28T02:48:15.012] [INFO] Tdarr_Server - Checking binary paths
+[2026-12-28T02:48:15.060] [INFO] Tdarr_Server - Running binary tests
+[2026-12-28T02:48:15.335] [INFO] Tdarr_Server - ---------------Binary tests start----------------
+[2026-12-28T02:48:15.336] [INFO] Tdarr_Server - handbrakePath:HandBrakeCLI
+[2026-12-28T02:48:15.337] [INFO] Tdarr_Server - ffmpegPath:tdarr-ffmpeg
+[2026-12-28T02:48:15.337] [INFO] Tdarr_Server - mkvpropedit:mkvpropedit
+[2026-12-28T02:48:15.337] [INFO] Tdarr_Server - Binary test 1: handbrakePath working
+[2026-12-28T02:48:15.338] [INFO] Tdarr_Server - Binary test 2: ffmpegPath working
+[2026-12-28T02:48:15.338] [INFO] Tdarr_Server - Binary test 3: mkvpropeditPath working
+[2026-12-28T02:48:15.338] [INFO] Tdarr_Server - ---------------Binary tests end-------------------
+[2026-12-28T02:48:15.338] [INFO] Tdarr_Server - Running scanner tests
+[2026-12-28T02:48:15.340] [INFO] Tdarr_Server - ---------------Scanner tests start----------------
+[2026-12-28T02:48:15.340] [INFO] Tdarr_Server - ffprobePath:/app/Tdarr_Server/node_modules/@ffprobe-installer/linux-x64/ffprobe
+[2026-12-28T02:48:15.340] [INFO] Tdarr_Server - ccextractorPath:ccextractor
+[2026-12-28T02:48:15.340] [INFO] Tdarr_Server - Scanner test: Scanning file start
+[2026-12-28T02:48:17.487] [INFO] Tdarr_Server - Node lab-node [ID=dChUnva_M] [Address=::ffff:172.30.99.10] [PID=200] registered
+[2026-12-28T02:48:18.359] [INFO] Tdarr_Server - Scanner test: Scanning file end
+[2026-12-28T02:48:18.359] [INFO] Tdarr_Server - Scanner test 1: FFprobe working
+[2026-12-28T02:48:18.360] [INFO] Tdarr_Server - Scanner test 2: Exiftool working
+[2026-12-28T02:48:18.360] [INFO] Tdarr_Server - Scanner test 3: Mediainfo working
+[2026-12-28T02:48:18.360] [INFO] Tdarr_Server - Scanner test 4: CCExtractor working
+[2026-12-28T02:48:18.360] [INFO] Tdarr_Server - ---------------Scanner tests end----------------
+[2026-12-28T02:48:18.362] [INFO] Tdarr_Server - Database has finished initialising
+[2026-12-28T02:48:18.417] [INFO] Tdarr_Server - Updating plugins
+[2026-12-28T02:48:18.457] [INFO] Tdarr_Server - Job report history size is within limit. Limit:10240 MiB, Size:0 MiB
+[2026-12-28T02:48:18.458] [INFO] Tdarr_Server - Cleaning empty job report folders
+[2026-12-28T02:48:18.460] [INFO] Tdarr_Server - Finished cleaning empty job report folders
+[2026-12-28T02:48:19.058] [INFO] Tdarr_Server - [Plugin Update] Starting
+[2026-12-28T02:48:19.335] [INFO] Tdarr_Server - [Plugin Update] No /app/server/Tdarr/Plugins/gotCommit.txt found, cloning
+[2026-12-28T02:48:19.426] [INFO] Tdarr_Server - Cache cleaner start
+[2026-12-28T02:48:19.430] [INFO] Tdarr_Server - Cache cleaner end
+[2026-12-28T02:48:19.462] [INFO] Tdarr_Server - [Plugin Update] Finished downloading!
+[2026-12-28T02:48:19.463] [INFO] Tdarr_Server - [Plugin Update] Unzipping
+[2026-12-28T02:48:22.098] [INFO] Tdarr_Server - [Plugin Update] Copying plugins
+[2026-12-28T02:48:23.870] [INFO] Tdarr_Server - [Plugin Update] [4813ms] Finished
+[2026-12-28T02:48:23.870] [INFO] Tdarr_Server - [Plugin Update] Failures during update: 0
+[2026-12-28T02:48:23.870] [INFO] Tdarr_Server - [Plugin Update] 0 failures during update, writing new commit SHA
+[2026-12-28T02:48:23.900] [INFO] Tdarr_Server - Zipping plugins folder
+[2026-12-28T02:48:24.893] [INFO] Tdarr_Server - zipPluginsFolder took 993ms
+[2026-12-28T02:49:11.433] [INFO] Tdarr_Server - lab-library Prep started
+[2026-12-28T02:49:11.433] [INFO] Tdarr_Server - Commencing file update scan. Deleting non-existent files and adding new files.
+[2026-12-28T02:49:11.447] [INFO] Tdarr_Server - [14ms] lab-library Prep finished
+[2026-12-28T02:49:11.447] [INFO] Tdarr_Server - Scanner lab-library launched
+[2026-12-28T02:49:11.556] [INFO] Tdarr_Server - 0 files sending
+[2026-12-28T02:49:11.556] [INFO] Tdarr_Server - [0ms] 0 files sent
+[2026-12-28T02:49:11.554] [INFO] Tdarr_Server - Online
+[2026-12-28T02:49:11.565] [INFO] Tdarr_Server - Sending 3 files for extraction
+[2026-12-28T02:49:11.804] [INFO] Tdarr_Server - Finished in 251ms
+[2026-12-28T02:49:11.805] [WARN] Tdarr_Server - Exit approved. Closing process.
+[2026-12-28T02:49:11.805] [INFO] Tdarr_Server - Scanner lab-library:Finished
+[2026-12-28T02:49:12.812] [INFO] Tdarr_Server - lab-library File scanner exited

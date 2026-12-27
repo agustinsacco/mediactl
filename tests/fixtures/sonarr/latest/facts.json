@@ -1,0 +1,98 @@
+{
+ "schema_privacy": {
+  "fields": 393,
+  "with_privacy": 393,
+  "values": {
+   "apiKey": 25,
+   "normal": 326,
+   "password": 20,
+   "userName": 22
+  },
+  "not_normal": [
+   "accessToken=apiKey",
+   "accessTokenSecret=apiKey",
+   "apiKey=apiKey",
+   "appToken=apiKey",
+   "appToken=password",
+   "authPassword=password",
+   "authToken=apiKey",
+   "authUsername=userName",
+   "botToken=apiKey",
+   "consumerKey=apiKey",
+   "consumerSecret=apiKey",
+   "key=apiKey",
+   "passkey=apiKey",
+   "password=password",
+   "secretToken=password",
+   "senderNumber=apiKey",
+   "userKey=userName",
+   "userName=userName",
+   "username=userName"
+  ]
+ },
+ "indexer_key_after_masked_put_is_kept": true,
+ "queue_values": [
+  {
+   "title": "Pioneer.One.S01E03.1080p.WEB-DL.DD5.1.H264-SHORT",
+   "status": "completed",
+   "trackedDownloadStatus": "warning",
+   "trackedDownloadState": "importPending",
+   "errorMessage": null,
+   "statusMessages": [
+    {
+     "title": "Pioneer.One.S01E03.1080p.WEB-DL.DD5.1.H264-SHORT.mkv",
+     "messages": [
+      "No audio tracks detected",
+      "Sample"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Pioneer.One.S01E03.720p.WEB-DL.DD5.1.H264-STALLED",
+   "status": "downloading",
+   "trackedDownloadStatus": "ok",
+   "trackedDownloadState": "downloading",
+   "errorMessage": null,
+   "statusMessages": []
+  },
+  {
+   "title": "Pioneer.One.S01E01.720p.WEB-DL.DD5.1.H264-SLOW",
+   "status": "downloading",
+   "trackedDownloadStatus": "ok",
+   "trackedDownloadState": "downloading",
+   "errorMessage": null,
+   "statusMessages": []
+  }
+ ],
+ "history_event_numbers": {
+  "0": [],
+  "1": [
+   "grabbed"
+  ],
+  "2": [],
+  "3": [
+   "downloadFolderImported"
+  ],
+  "4": [
+   "downloadFailed"
+  ],
+  "5": [
+   "episodeFileDeleted"
+  ],
+  "6": [
+   "episodeFileRenamed"
+  ],
+  "7": [
+   "downloadIgnored"
+  ],
+  "8": [],
+  "9": []
+ },
+ "log_times": {
+  "newest_line_in_file": "2026-12-28 02:49:58.4",
+  "newest_in_api_log": "2026-12-27T21:19:58Z",
+  "utc_now": "2026-12-27T21:19:58Z",
+  "container_zone": "Asia/Kolkata"
+ }
+}

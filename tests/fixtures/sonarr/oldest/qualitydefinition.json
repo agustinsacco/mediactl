@@ -1,0 +1,44 @@
+[
+ {
+  "quality": {
+   "id": 0,
+   "name": "Unknown",
+   "source": "unknown",
+   "resolution": 0
+  },
+  "title": "Unknown",
+  "weight": 1,
+  "minSize": 1,
+  "maxSize": 199.9,
+  "preferredSize": 95,
+  "id": 1
+ },
+ {
+  "quality": {
+   "id": 1,
+   "name": "SDTV",
+   "source": "television",
+   "resolution": 480
+  },
+  "title": "SDTV",
+  "weight": 2,
+  "minSize": 2,
+  "maxSize": 100,
+  "preferredSize": 95,
+  "id": 2
+ },
+ {
+  "quality": {
+   "id": 12,
+   "name": "WEBRip-480p",
+   "source": "webRip",
+   "resolution": 480
+  },
+  "title": "WEBRip-480p",
+  "weight": 3,
+  "minSize": 2,
+  "maxSize": 100,
+  "preferredSize": 95,
+  "id": 3
+ }
+]

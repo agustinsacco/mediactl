@@ -1,0 +1,31 @@
+{
+ "notices": [
+  "Your version of Jackett v0.21.1594 is very old. Multiple indexers are likely to fail when using an old version. Update to the latest version of Jackett."
+ ],
+ "port": 9117,
+ "external": true,
+ "local_bind_address": "127.0.0.1",
+ "cors": false,
+ "api_key": "33333333333333333333333333333333",
+ "blackholedir": null,
+ "updatedisabled": true,
+ "prerelease": false,
+ "password": "0000000000",
+ "logging": false,
+ "basepathoverride": null,
+ "baseurloverride": null,
+ "cache_enabled": true,
+ "cache_ttl": 2100,
+ "cache_max_results_per_indexer": 1000,
+ "flaresolverrurl": null,
+ "flaresolverr_maxtimeout": 55000,
+ "omdbkey": null,
+ "omdburl": null,
+ "app_version": "v0.21.1594",
+ "can_run_netcore": false,
+ "proxy_type": -1,
+ "proxy_url": null,
+ "proxy_port": null,
+ "proxy_username": null,
+ "proxy_password": null
+}

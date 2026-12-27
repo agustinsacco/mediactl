@@ -1,0 +1,11 @@
+{
+ "error": {
+  "code": -32700,
+  "data": {
+   "error_string": "Couldn't parse JSON at position 1 'his is not json': Invalid value. (3)"
+  },
+  "message": "Parse error"
+ },
+ "id": null,
+ "jsonrpc": "2.0"
+}

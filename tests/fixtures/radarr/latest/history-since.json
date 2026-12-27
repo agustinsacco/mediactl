@@ -1,0 +1,115 @@
+[
+ {
+  "movieId": 1,
+  "sourceTitle": "Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-LAB",
+  "languages": [
+   {
+    "id": 1,
+    "name": "English"
+   }
+  ],
+  "quality": {
+   "quality": {
+    "id": 3,
+    "name": "WEBDL-1080p",
+    "source": "webdl",
+    "resolution": 1080,
+    "modifier": "none"
+   },
+   "revision": {
+    "version": 1,
+    "real": 0,
+    "isRepack": false
+   }
+  },
+  "customFormats": [
+   {
+    "id": 1,
+    "name": "Lab"
+   }
+  ],
+  "customFormatScore": 0,
+  "qualityCutoffNotMet": false,
+  "date": "2026-12-27T21:18:40Z",
+  "downloadId": "A884E0D0EE8CB7D4D79D3CBB593FB65B1EAF906B",
+  "eventType": "grabbed",
+  "data": {
+   "indexer": "Lab",
+   "nzbInfoUrl": "http://indexer/details/Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-LAB",
+   "releaseGroup": "LAB",
+   "age": "2",
+   "ageHours": "48.02158809275",
+   "ageMinutes": "2881.2952856683332",
+   "publishedDate": "2026-12-25T21:17:23Z",
+   "downloadClient": "Transmission",
+   "downloadClientName": "Transmission",
+   "size": "1073741824",
+   "downloadUrl": "http://indexer/torrents/Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-LAB.torrent",
+   "guid": "http://indexer/details/Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-LAB",
+   "tmdbId": "0",
+   "imdbId": "0",
+   "protocol": "2",
+   "customFormatScore": "0",
+   "movieMatchType": "Title",
+   "releaseSource": "InteractiveSearch",
+   "indexerFlags": "0",
+   "indexerId": "1",
+   "torrentInfoHash": "A884E0D0EE8CB7D4D79D3CBB593FB65B1EAF906B"
+  },
+  "id": 1
+ },
+ {
+  "movieId": 1,
+  "sourceTitle": "Big.Buck.Bunny.2008.720p.WEB-DL.DD5.1.H264-SLOW",
+  "languages": [
+   {
+    "id": 1,
+    "name": "English"
+   }
+  ],
+  "quality": {
+   "quality": {
+    "id": 5,
+    "name": "WEBDL-720p",
+    "source": "webdl",
+    "resolution": 720,
+    "modifier": "none"
+   },
+   "revision": {
+    "version": 1,
+    "real": 0,
+    "isRepack": false
+   }
+  },
+  "customFormats": [],
+  "customFormatScore": 0,
+  "qualityCutoffNotMet": false,
+  "date": "2026-12-27T21:18:42Z",
+  "downloadId": "D4FC74CE046BAEB29B0E060BBB7784CDCE01EA14",
+  "eventType": "grabbed",
+  "data": {
+   "indexer": "Lab",
+   "nzbInfoUrl": "http://indexer/details/Big.Buck.Bunny.2008.720p.WEB-DL.DD5.1.H264-SLOW",
+   "releaseGroup": "SLOW",
+   "age": "2",
+   "ageHours": "48.038801996972225",
+   "ageMinutes": "2882.3281198916666",
+   "publishedDate": "2026-12-25T21:16:23Z",
+   "downloadClient": "Transmission",
+   "downloadClientName": "Transmission",
+   "size": "536870912",
+   "downloadUrl": "http://indexer/torrents/Big.Buck.Bunny.2008.720p.WEB-DL.DD5.1.H264-SLOW.torrent",
+   "guid": "http://indexer/details/Big.Buck.Bunny.2008.720p.WEB-DL.DD5.1.H264-SLOW",
+   "tmdbId": "0",
+   "imdbId": "0",
+   "protocol": "2",
+   "customFormatScore": "0",
+   "movieMatchType": "Title",
+   "releaseSource": "InteractiveSearch",
+   "indexerFlags": "0",
+   "indexerId": "1",
+   "torrentInfoHash": "D4FC74CE046BAEB29B0E060BBB7784CDCE01EA14"
+  },
+  "id": 2
+ }
+]

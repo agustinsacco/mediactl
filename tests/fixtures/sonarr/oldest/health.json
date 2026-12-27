@@ -1,0 +1,14 @@
+[
+ {
+  "source": "UpdateCheck",
+  "type": "warning",
+  "message": "New update is available",
+  "wikiUrl": "https://wiki.servarr.com/sonarr/system#new-update-is-available"
+ },
+ {
+  "source": "IndexerRssCheck",
+  "type": "error",
+  "message": "No indexers available with RSS sync enabled, Sonarr will not grab new releases automatically",
+  "wikiUrl": "https://wiki.servarr.com/sonarr/system#no-indexers-available-with-rss-sync-enabled-sonarr-will-not-grab-new-releases-automatically"
+ }
+]

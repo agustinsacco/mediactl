@@ -1,0 +1,278 @@
+{
+ "L5G9e9o": {
+  "_id": "L5G9e9o",
+  "nodeName": "lab-node",
+  "remoteAddress": "172.30.99.10",
+  "config": {
+   "nodeID": "L5G9e9o",
+   "nodeName": "lab-node",
+   "serverURL": "http://tdarr:8266",
+   "serverIP": "tdarr",
+   "serverPort": "8266",
+   "handbrakePath": "",
+   "ffmpegPath": "",
+   "mkvpropeditPath": "",
+   "pathTranslators": [
+    {
+     "server": "",
+     "node": ""
+    }
+   ],
+   "nodeType": "mapped",
+   "unmappedNodeCache": "/app/unmappedNodeCache",
+   "logLevel": "INFO",
+   "priority": -1.0,
+   "cronPluginUpdate": "",
+   "seededWorkerLimits": {
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 1,
+    "transcodegpu": 0
+   },
+   "maxLogSizeMB": 10,
+   "pollInterval": 2000,
+   "startPaused": false,
+   "platform_arch_isdocker": "linux_x64_docker_true",
+   "processPid": 283,
+   "nodeRegisteredCount": 0
+  },
+  "workers": {},
+  "resStats": {
+   "process": {
+    "uptime": 152,
+    "heapUsedMB": "81.1",
+    "heapTotalMB": "99.4"
+   },
+   "os": {
+    "cpuPerc": "25.42",
+    "memUsedGB": "2.1",
+    "memTotalGB": "15.6"
+   }
+  },
+  "workerLimits": {
+   "healthcheckcpu": 0,
+   "healthcheckgpu": 0,
+   "transcodecpu": 1,
+   "transcodegpu": 0
+  },
+  "schedule": [
+   {
+    "_id": "00-01",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "01-02",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "02-03",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "03-04",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "04-05",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "05-06",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "06-07",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "07-08",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "08-09",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "09-10",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "10-11",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "11-12",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "12-13",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "13-14",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "14-15",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "15-16",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "16-17",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "17-18",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "18-19",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "19-20",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "20-21",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "21-22",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "22-23",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "23-00",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   }
+  ],
+  "gpuSelect": "-",
+  "nodeTags": "mapped",
+  "allowGpuDoCpu": false,
+  "maxGpuWorkers": 100,
+  "nodePaused": true,
+  "deleteCacheAnyStageError": true,
+  "scheduleEnabled": false,
+  "processPriority": "normal",
+  "thoroughHealthCheckCpuExtraInputArgs": "",
+  "thoroughHealthCheckGpuExtraInputArgs": "",
+  "thoroughHealthCheckCpuExtraArgs": "",
+  "thoroughHealthCheckGpuExtraArgs": "",
+  "priority": 0.0,
+  "queueLengths": {
+   "healthcheckcpu": 0,
+   "healthcheckgpu": 0,
+   "transcodecpu": 0,
+   "transcodegpu": 0
+  },
+  "librariesToNotProcess": {},
+  "preventSleep": {
+   "enabled": false,
+   "graceMinutes": 1,
+   "wakeHoldMinutes": 5
+  },
+  "preventSleepStatus": {
+   "holding": false,
+   "error": ""
+  },
+  "processes": {
+   "283": {
+    "ppid": 266,
+    "pid": 283,
+    "execPath": "/app/Tdarr_Node/rust/Tdarr_Node_Rust",
+    "filename": "/app/Tdarr_Node/rust/Tdarr_Node_Rust",
+    "lastUpdateTime": 1798406448887,
+    "memory": {
+     "rss": 85045248,
+     "heapTotal": 104198144,
+     "heapUsed": 85045248,
+     "external": 0,
+     "arrayBuffers": 0
+    }
+   }
+  },
+  "nodeEngine": "rust",
+  "protocolVersion": "rust-bootstrap-1",
+  "initPluginDownload": false,
+  "lastSeenTime": 1798406449007
+ }
+}

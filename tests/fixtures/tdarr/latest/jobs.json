@@ -1,0 +1,265 @@
+{
+ "array": [
+  {
+   "_id": "IhCCwI3",
+   "start": 1798407028006,
+   "end": 1798407035033,
+   "duration": 7027,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "A2Wo7Q0",
+    "jobId": "IhCCwI3",
+    "start": 1798407028006,
+    "type": "transcode",
+    "fileId": "A2Wo7Q0()3.14.00()transcode()IhCCwI3()1798407028006.txt"
+   },
+   "file": "/media/tdarr/long.mkv",
+   "DB": "lab-library",
+   "nodeID": "L5G9e9o",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "classic",
+   "fileSizeStartGB": 0.4197273449972272,
+   "fileSizeEndGB": 0,
+   "fileSizeDiffGB": 0,
+   "fileSizeRatio": 0,
+   "status": "Transcode cancelled"
+  },
+  {
+   "_id": "AM4Qfw6",
+   "start": 1798406983503,
+   "end": 1798406991299,
+   "duration": 7796,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "A2Wo7Q0",
+    "jobId": "AM4Qfw6",
+    "start": 1798406983503,
+    "type": "transcode",
+    "fileId": "A2Wo7Q0()3.14.00()transcode()AM4Qfw6()1798406983503.txt"
+   },
+   "file": "/media/tdarr/long.mkv",
+   "DB": "lab-library",
+   "nodeID": "L5G9e9o",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "classic",
+   "fileSizeStartGB": 0.4197273449972272,
+   "fileSizeEndGB": 0,
+   "fileSizeDiffGB": 0,
+   "fileSizeRatio": 0,
+   "status": "Transcode cancelled"
+  },
+  {
+   "_id": "6DpXA1T",
+   "start": 1798406940998,
+   "end": 1798406951038,
+   "duration": 10040,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "A2Wo7Q0",
+    "jobId": "6DpXA1T",
+    "start": 1798406940998,
+    "type": "transcode",
+    "fileId": "A2Wo7Q0()3.14.00()transcode()6DpXA1T()1798406940998.txt"
+   },
+   "file": "/media/tdarr/long.mkv",
+   "DB": "lab-library",
+   "nodeID": "L5G9e9o",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "classic",
+   "fileSizeStartGB": 0.4197273449972272,
+   "fileSizeEndGB": 0,
+   "fileSizeDiffGB": 0,
+   "fileSizeRatio": 0,
+   "status": "Transcode cancelled"
+  },
+  {
+   "_id": "wz78dLp",
+   "start": 1798406896492,
+   "end": 1798406907270,
+   "duration": 10778,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "A2Wo7Q0",
+    "jobId": "wz78dLp",
+    "start": 1798406896492,
+    "type": "transcode",
+    "fileId": "A2Wo7Q0()3.14.00()transcode()wz78dLp()1798406896492.txt"
+   },
+   "file": "/media/tdarr/long.mkv",
+   "DB": "lab-library",
+   "nodeID": "L5G9e9o",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "classic",
+   "fileSizeStartGB": 0.4197273449972272,
+   "fileSizeEndGB": 0,
+   "fileSizeDiffGB": 0,
+   "fileSizeRatio": 0,
+   "status": "Transcode cancelled"
+  },
+  {
+   "_id": "0DwKBJh",
+   "start": 1798406851989,
+   "end": 1798406857754,
+   "duration": 5765,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "A2Wo7Q0",
+    "jobId": "0DwKBJh",
+    "start": 1798406851989,
+    "type": "transcode",
+    "fileId": "A2Wo7Q0()3.14.00()transcode()0DwKBJh()1798406851989.txt"
+   },
+   "file": "/media/tdarr/long.mkv",
+   "DB": "lab-library",
+   "nodeID": "L5G9e9o",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "classic",
+   "fileSizeStartGB": 0.4197273449972272,
+   "fileSizeEndGB": 0,
+   "fileSizeDiffGB": 0,
+   "fileSizeRatio": 0,
+   "status": "Transcode cancelled"
+  },
+  {
+   "_id": "SQruiUf",
+   "start": 1798406733481,
+   "end": 1798406744528,
+   "duration": 11047,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "A2Wo7Q0",
+    "jobId": "SQruiUf",
+    "start": 1798406733481,
+    "type": "transcode",
+    "fileId": "A2Wo7Q0()3.14.00()transcode()SQruiUf()1798406733481.txt"
+   },
+   "file": "/media/tdarr/long.mkv",
+   "DB": "lab-library",
+   "nodeID": "L5G9e9o",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "classic",
+   "fileSizeStartGB": 0.4197273449972272,
+   "fileSizeEndGB": 0,
+   "fileSizeDiffGB": 0,
+   "fileSizeRatio": 0,
+   "status": "Transcode cancelled"
+  },
+  {
+   "_id": "TVxiaG9",
+   "start": 1798406614974,
+   "end": 1798406625256,
+   "duration": 10282,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "A2Wo7Q0",
+    "jobId": "TVxiaG9",
+    "start": 1798406614974,
+    "type": "transcode",
+    "fileId": "A2Wo7Q0()3.14.00()transcode()TVxiaG9()1798406614974.txt"
+   },
+   "file": "/media/tdarr/long.mkv",
+   "DB": "lab-library",
+   "nodeID": "L5G9e9o",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "classic",
+   "fileSizeStartGB": 0.4197273449972272,
+   "fileSizeEndGB": 0,
+   "fileSizeDiffGB": 0,
+   "fileSizeRatio": 0,
+   "status": "Transcode cancelled"
+  },
+  {
+   "_id": "lId5Ea7",
+   "start": 1798406494466,
+   "end": 1798406507760,
+   "duration": 13294,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "A2Wo7Q0",
+    "jobId": "lId5Ea7",
+    "start": 1798406494466,
+    "type": "transcode",
+    "fileId": "A2Wo7Q0()3.14.00()transcode()lId5Ea7()1798406494466.txt"
+   },
+   "file": "/media/tdarr/long.mkv",
+   "DB": "lab-library",
+   "nodeID": "L5G9e9o",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "classic",
+   "fileSizeStartGB": 0.4197273449972272,
+   "fileSizeEndGB": 0,
+   "fileSizeDiffGB": 0,
+   "fileSizeRatio": 0,
+   "status": "Transcode cancelled"
+  },
+  {
+   "_id": "CsPppbL",
+   "start": 1798406467348,
+   "end": 1798406471774,
+   "duration": 4318,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "cl5hwD5",
+    "jobId": "CsPppbL",
+    "start": 1798406467348,
+    "type": "transcode",
+    "fileId": "cl5hwD5()3.14.00()transcode()CsPppbL()1798406467348.txt"
+   },
+   "file": "/media/tdarr/quick.mkv",
+   "DB": "lab-library",
+   "nodeID": "L5G9e9o",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "classic",
+   "fileSizeStartGB": 0.00012339744716882706,
+   "fileSizeEndGB": 3.073364496231079e-05,
+   "fileSizeDiffGB": 9.266380220651628e-05,
+   "fileSizeRatio": 24.91,
+   "status": "Transcode success"
+  },
+  {
+   "_id": "YcZ90Sr",
+   "start": 1798406465964,
+   "end": 1798406467345,
+   "duration": 1381,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "eGNdaFR",
+    "jobId": "YcZ90Sr",
+    "start": 1798406465964,
+    "type": "transcode",
+    "fileId": "eGNdaFR()3.14.00()transcode()YcZ90Sr()1798406465964.txt"
+   },
+   "file": "/media/tdarr/broken.mkv",
+   "DB": "lab-library",
+   "nodeID": "L5G9e9o",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "classic",
+   "fileSizeStartGB": 0.00012339744716882706,
+   "fileSizeEndGB": 0,
+   "fileSizeDiffGB": 0,
+   "fileSizeRatio": 0,
+   "status": "Transcode error"
+  }
+ ],
+ "totalCount": 10
+}

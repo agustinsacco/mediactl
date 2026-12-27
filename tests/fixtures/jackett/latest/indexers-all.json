@@ -1,0 +1,396 @@
+[
+ {
+  "id": "0daykiev",
+  "name": "0day.kiev",
+  "description": "0day.kiev.ua is a UKRAINIAN Private Torrent Tracker for MOVIES / TV / GENERAL",
+  "type": "private",
+  "configured": false,
+  "site_link": "https://tracker.0day.community/",
+  "alternativesitelinks": [],
+  "language": "uk-UA",
+  "tags": [],
+  "last_error": "",
+  "potatoenabled": true,
+  "caps": [
+   {
+    "ID": "2000",
+    "Name": "Movies"
+   },
+   {
+    "ID": "2040",
+    "Name": "Movies/HD"
+   },
+   {
+    "ID": "3000",
+    "Name": "Audio"
+   },
+   {
+    "ID": "4000",
+    "Name": "PC"
+   },
+   {
+    "ID": "4010",
+    "Name": "PC/0day"
+   },
+   {
+    "ID": "4050",
+    "Name": "PC/Games"
+   },
+   {
+    "ID": "5000",
+    "Name": "TV"
+   },
+   {
+    "ID": "5040",
+    "Name": "TV/HD"
+   },
+   {
+    "ID": "5080",
+    "Name": "TV/Documentary"
+   },
+   {
+    "ID": "8000",
+    "Name": "Other"
+   },
+   {
+    "ID": "100028",
+    "Name": "HD / Документальное (HD / Documentary)"
+   },
+   {
+    "ID": "100027",
+    "Name": "HD / Мультфильмы (HD / Cartoons)"
+   },
+   {
+    "ID": "100030",
+    "Name": "HD / Сериалы (HD / TV Shows)"
+   },
+   {
+    "ID": "100016",
+    "Name": "HD / Фильмы (HD / Movies)"
+   },
+   {
+    "ID": "100019",
+    "Name": "TV / Сериалы (TV shows)"
+   },
+   {
+    "ID": "100017",
+    "Name": "Игры / ПК (Games / PC)"
+   },
+   {
+    "ID": "100014",
+    "Name": "Музыка / Аудио (Music / Audio)"
+   },
+   {
+    "ID": "100029",
+    "Name": "Мультсериалы (TV Series)"
+   },
+   {
+    "ID": "100011",
+    "Name": "Мультфильмы (Cartoons)"
+   },
+   {
+    "ID": "100031",
+    "Name": "Прочее (Other)"
+   },
+   {
+    "ID": "100018",
+    "Name": "Софт / Windows (Software / Windows)"
+   },
+   {
+    "ID": "100010",
+    "Name": "Фильмы (Movies)"
+   }
+  ]
+ },
+ {
+  "id": "0dayfiles-api",
+  "name": "0DayFiles (API)",
+  "description": "0DayFiles is a Private Torrent Tracker for 0DAY / GENERAL",
+  "type": "private",
+  "configured": false,
+  "site_link": "https://0dayfiles.net/",
+  "alternativesitelinks": [],
+  "language": "en-US",
+  "tags": [],
+  "last_error": "",
+  "potatoenabled": true,
+  "caps": [
+   {
+    "ID": "1000",
+    "Name": "Console"
+   },
+   {
+    "ID": "2000",
+    "Name": "Movies"
+   },
+   {
+    "ID": "2030",
+    "Name": "Movies/SD"
+   },
+   {
+    "ID": "2040",
+    "Name": "Movies/HD"
+   },
+   {
+    "ID": "2045",
+    "Name": "Movies/UHD"
+   },
+   {
+    "ID": "2050",
+    "Name": "Movies/BluRay"
+   },
+   {
+    "ID": "2070",
+    "Name": "Movies/DVD"
+   },
+   {
+    "ID": "2080",
+    "Name": "Movies/WEB-DL"
+   },
+   {
+    "ID": "3000",
+    "Name": "Audio"
+   },
+   {
+    "ID": "3020",
+    "Name": "Audio/Video"
+   },
+   {
+    "ID": "3030",
+    "Name": "Audio/Audiobook"
+   },
+   {
+    "ID": "3040",
+    "Name": "Audio/Lossless"
+   },
+   {
+    "ID": "4000",
+    "Name": "PC"
+   },
+   {
+    "ID": "4010",
+    "Name": "PC/0day"
+   },
+   {
+    "ID": "4030",
+    "Name": "PC/Mac"
+   },
+   {
+    "ID": "4050",
+    "Name": "PC/Games"
+   },
+   {
+    "ID": "5000",
+    "Name": "TV"
+   },
+   {
+    "ID": "5010",
+    "Name": "TV/WEB-DL"
+   },
+   {
+    "ID": "5030",
+    "Name": "TV/SD"
+   },
+   {
+    "ID": "5040",
+    "Name": "TV/HD"
+   },
+   {
+    "ID": "5045",
+    "Name": "TV/UHD"
+   },
+   {
+    "ID": "5050",
+    "Name": "TV/Other"
+   },
+   {
+    "ID": "5070",
+    "Name": "TV/Anime"
+   },
+   {
+    "ID": "5080",
+    "Name": "TV/Documentary"
+   },
+   {
+    "ID": "6000",
+    "Name": "XXX"
+   },
+   {
+    "ID": "6040",
+    "Name": "XXX/x264"
+   },
+   {
+    "ID": "6050",
+    "Name": "XXX/Pack"
+   },
+   {
+    "ID": "7000",
+    "Name": "Books"
+   },
+   {
+    "ID": "8000",
+    "Name": "Other"
+   },
+   {
+    "ID": "100043",
+    "Name": "Anime"
+   },
+   {
+    "ID": "100063",
+    "Name": "Anime/Movie Pack"
+   },
+   {
+    "ID": "100062",
+    "Name": "Anime/Movies"
+   },
+   {
+    "ID": "100061",
+    "Name": "Anime/Packs"
+   },
+   {
+    "ID": "100044",
+    "Name": "Audio Books"
+   },
+   {
+    "ID": "100046",
+    "Name": "Books"
+   },
+   {
+    "ID": "100048",
+    "Name": "Documentary"
+   },
+   {
+    "ID": "100049",
+    "Name": "Educational"
+   },
+   {
+    "ID": "100051",
+    "Name": "Mac"
+   },
+   {
+    "ID": "100009",
+    "Name": "Movies/480p"
+   },
+   {
+    "ID": "100010",
+    "Name": "Movies/4K"
+   },
+   {
+    "ID": "100011",
+    "Name": "Movies/Bluray"
+   },
+   {
+    "ID": "100012",
+    "Name": "Movies/Bluray-Full"
+   },
+   {
+    "ID": "100013",
+    "Name": "Movies/Cam"
+   },
+   {
+    "ID": "100014",
+    "Name": "Movies/DVD-R"
+   },
+   {
+    "ID": "100017",
+    "Name": "Movies/Packs"
+   },
+   {
+    "ID": "100058",
+    "Name": "Movies/WEB"
+   },
+   {
+    "ID": "100018",
+    "Name": "Movies/x264"
+   },
+   {
+    "ID": "100019",
+    "Name": "Movies/x265"
+   },
+   {
+    "ID": "100020",
+    "Name": "Movies/XviD"
+   },
+   {
+    "ID": "100038",
+    "Name": "Music/Audio"
+   },
+   {
+    "ID": "100039",
+    "Name": "Music/Flac"
+   },
+   {
+    "ID": "100041",
+    "Name": "Music/Packs"
+   },
+   {
+    "ID": "100042",
+    "Name": "Music/Video"
+   },
+   {
+    "ID": "100033",
+    "Name": "Nintendo"
+   },
+   {
+    "ID": "100034",
+    "Name": "PC/Games"
+   },
+   {
+    "ID": "100001",
+    "Name": "Software"
+   },
+   {
+    "ID": "100021",
+    "Name": "TV/480p"
+   },
+   {
+    "ID": "100022",
+    "Name": "TV/4K"
+   },
+   {
+    "ID": "100023",
+    "Name": "TV/Bluray"
+   },
+   {
+    "ID": "100025",
+    "Name": "TV/DVD-Rip"
+   },
+   {
+    "ID": "100026",
+    "Name": "TV/Mobile"
+   },
+   {
+    "ID": "100028",
+    "Name": "TV/Packs"
+   },
+   {
+    "ID": "100059",
+    "Name": "TV/WEB"
+   },
+   {
+    "ID": "100030",
+    "Name": "TV/x264"
+   },
+   {
+    "ID": "100031",
+    "Name": "TV/x265"
+   },
+   {
+    "ID": "100032",
+    "Name": "TV/XviD"
+   },
+   {
+    "ID": "100054",
+    "Name": "XXX/0Day"
+   },
+   {
+    "ID": "100055",
+    "Name": "XXX/Movies"
+   },
+   {
+    "ID": "100056",
+    "Name": "XXX/Packs"
+   }
+  ]
+ }
+]

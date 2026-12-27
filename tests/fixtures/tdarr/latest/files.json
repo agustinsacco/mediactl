@@ -1,0 +1,199 @@
+[
+ {
+  "_id": "/media/tdarr/broken.mkv",
+  "file": "/media/tdarr/broken.mkv",
+  "fileNameWithoutExtension": "broken",
+  "DB": "lab-library",
+  "footprintId": "eGNdaFR",
+  "hasClosedCaptions": false,
+  "container": "mkv",
+  "scannerReads": {
+   "ffProbeRead": "success"
+  },
+  "ffProbeData": {
+   "format": {},
+   "streams": [
+    {
+     "codec_name": "h264",
+     "codec_type": "video",
+     "width": 640,
+     "height": 360,
+     "tags": {}
+    }
+   ]
+  },
+  "file_size": 0.1263589859008789,
+  "video_resolution": "480p",
+  "fileMedium": "video",
+  "video_codec_name": "h264",
+  "audio_codec_name": "",
+  "lastPluginDetails": "none",
+  "createdAt": 1798406307890,
+  "bit_rate": 105997,
+  "duration": 10,
+  "statSync": {
+   "mtimeMs": 1798406243391.1252,
+   "ctimeMs": 1798406243496.5962,
+   "nlink": 1
+  },
+  "HealthCheck": "Queued",
+  "TranscodeDecisionMaker": "Transcode error",
+  "lastHealthCheckDate": 0,
+  "holdUntil": 0,
+  "lastTranscodeDate": 1798406467345,
+  "bumped": false,
+  "history": "",
+  "oldSize": 0.00012339744716882706,
+  "newSize": 0,
+  "newVsOldRatio": 0,
+  "videoStreamIndex": 0,
+  "transcodeErrorReason": "Transcode command failed (Encoder not available)"
+ },
+ {
+  "_id": "/media/tdarr/long.mkv",
+  "file": "/media/tdarr/long.mkv",
+  "fileNameWithoutExtension": "long",
+  "DB": "lab-library",
+  "footprintId": "A2Wo7Q0",
+  "hasClosedCaptions": false,
+  "container": "mkv",
+  "scannerReads": {
+   "ffProbeRead": "success"
+  },
+  "ffProbeData": {
+   "format": {},
+   "streams": [
+    {
+     "codec_name": "h264",
+     "codec_type": "video",
+     "width": 1920,
+     "height": 1080,
+     "tags": {}
+    }
+   ]
+  },
+  "file_size": 429.80080127716064,
+  "video_resolution": "1080p",
+  "fileMedium": "video",
+  "video_codec_name": "h264",
+  "audio_codec_name": "",
+  "lastPluginDetails": "none",
+  "createdAt": 1798406307942,
+  "bit_rate": 20030169,
+  "duration": 180,
+  "statSync": {
+   "mtimeMs": 1798406243494.5964,
+   "ctimeMs": 1798406243496.5962,
+   "nlink": 1
+  },
+  "HealthCheck": "Queued",
+  "TranscodeDecisionMaker": "Not required",
+  "lastHealthCheckDate": 0,
+  "holdUntil": 0,
+  "lastTranscodeDate": 0,
+  "bumped": false,
+  "history": "",
+  "oldSize": 0.4197273449972272,
+  "newSize": 0,
+  "newVsOldRatio": 0,
+  "videoStreamIndex": 0
+ },
+ {
+  "_id": "/media/tdarr/quick.mkv",
+  "file": "/media/tdarr/quick.mkv",
+  "fileNameWithoutExtension": "quick",
+  "DB": "lab-library",
+  "footprintId": "cl5hwD5",
+  "hasClosedCaptions": false,
+  "container": "mkv",
+  "scannerReads": {
+   "ffProbeRead": "success"
+  },
+  "ffProbeData": {
+   "format": {},
+   "streams": [
+    {
+     "codec_name": "hevc",
+     "codec_type": "video",
+     "width": 640,
+     "height": 360,
+     "tags": {}
+    }
+   ]
+  },
+  "file_size": 0.03147125244140625,
+  "video_resolution": "480p",
+  "fileMedium": "video",
+  "video_codec_name": "hevc",
+  "audio_codec_name": "",
+  "lastPluginDetails": "none",
+  "createdAt": 1798406471737,
+  "bit_rate": 26400,
+  "duration": 10,
+  "statSync": {
+   "mtimeMs": 1798406469728.8452,
+   "ctimeMs": 1798406471731.2805,
+   "nlink": 1
+  },
+  "HealthCheck": "Queued",
+  "TranscodeDecisionMaker": "Transcode success",
+  "lastHealthCheckDate": 1798406471737,
+  "holdUntil": 0,
+  "lastTranscodeDate": 1798406471737,
+  "bumped": false,
+  "history": "",
+  "oldSize": 0.00012339744716882706,
+  "newSize": 3.073364496231079e-05,
+  "newVsOldRatio": 24.91,
+  "videoStreamIndex": 0,
+  "originalFile": {
+   "_id": "/media/tdarr/quick.mkv",
+   "file": "/media/tdarr/quick.mkv",
+   "fileNameWithoutExtension": "quick",
+   "DB": "lab-library",
+   "footprintId": "cl5hwD5",
+   "hasClosedCaptions": false,
+   "container": "mkv",
+   "scannerReads": {
+    "ffProbeRead": "success"
+   },
+   "ffProbeData": {
+    "format": {},
+    "streams": [
+     {
+      "codec_name": "h264",
+      "codec_type": "video",
+      "width": 640,
+      "height": 360,
+      "tags": {}
+     }
+    ]
+   },
+   "file_size": 0.1263589859008789,
+   "video_resolution": "480p",
+   "fileMedium": "video",
+   "video_codec_name": "h264",
+   "audio_codec_name": "",
+   "lastPluginDetails": "none",
+   "createdAt": 1798406307949,
+   "bit_rate": 105997,
+   "duration": 10,
+   "statSync": {
+    "mtimeMs": 1798406243389.9138,
+    "ctimeMs": 1798406243496.5962,
+    "nlink": 1
+   },
+   "HealthCheck": "Queued",
+   "TranscodeDecisionMaker": "Queued",
+   "lastHealthCheckDate": 0,
+   "holdUntil": 0,
+   "lastTranscodeDate": 0,
+   "bumped": false,
+   "history": "",
+   "oldSize": 0.00012339744716882706,
+   "newSize": 0,
+   "newVsOldRatio": 0,
+   "videoStreamIndex": 0
+  }
+ }
+]

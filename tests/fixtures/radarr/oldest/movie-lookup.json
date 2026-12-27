@@ -1,0 +1,150 @@
+[
+ {
+  "title": "Big Buck Bunny",
+  "originalTitle": "Big Buck Bunny",
+  "originalLanguage": {
+   "id": 1,
+   "name": "English"
+  },
+  "alternateTitles": [
+   {
+    "sourceType": "tmdb",
+    "movieMetadataId": 1,
+    "title": "El gran conejo",
+    "id": 1
+   },
+   {
+    "sourceType": "tmdb",
+    "movieMetadataId": 1,
+    "title": "Big Buck Bunny (Short 2008)",
+    "id": 2
+   },
+   {
+    "sourceType": "tmdb",
+    "movieMetadataId": 1,
+    "title": "Большой кролик",
+    "id": 3
+   },
+   {
+    "sourceType": "tmdb",
+    "movieMetadataId": 1,
+    "title": "Большой кролик Бак",
+    "id": 4
+   },
+   {
+    "sourceType": "tmdb",
+    "movieMetadataId": 1,
+    "title": "Великий Бак",
+    "id": 5
+   },
+   {
+    "sourceType": "tmdb",
+    "movieMetadataId": 1,
+    "title": "Zeka veliki bak",
+    "id": 6
+   }
+  ],
+  "secondaryYearSourceId": 0,
+  "sortTitle": "big buck bunny",
+  "sizeOnDisk": 0,
+  "status": "released",
+  "overview": "Follow a day of the life of Big Buck Bunny when he meets three bullying rodents: Frank, Rinky, and Gamera. The rodents amuse themselves by harassing helpless creatures by throwing fruits, nuts and rocks at them. After the deaths of two of Bunny's favorite butterflies, and an offensive attack on Bunny himself, Bunny sets aside his gentle nature and orchestrates a complex plan for revenge.",
+  "inCinemas": "2008-04-10T00:00:00Z",
+  "digitalRelease": "2008-04-10T00:00:00Z",
+  "images": [
+   {
+    "coverType": "poster",
+    "url": "/MediaCover/1/poster.jpg?lastWrite=639340031071355481",
+    "remoteUrl": "https://image.tmdb.org/t/p/original/i9jJzvoXET4D9pOkoEwncSdNNER.jpg"
+   },
+   {
+    "coverType": "fanart",
+    "url": "/MediaCover/1/fanart.jpg?lastWrite=639340031071955477",
+    "remoteUrl": "https://image.tmdb.org/t/p/original/xtdybjRRZ15mCrPOvEld305myys.jpg"
+   }
+  ],
+  "website": "https://peach.blender.org/",
+  "remotePoster": "https://image.tmdb.org/t/p/original/i9jJzvoXET4D9pOkoEwncSdNNER.jpg",
+  "year": 2008,
+  "hasFile": false,
+  "youTubeTrailerId": "yUQM7H4Swgw",
+  "studio": "Blender Foundation",
+  "path": "/data/movies/Big Buck Bunny (2008)",
+  "qualityProfileId": 6,
+  "monitored": true,
+  "minimumAvailability": "released",
+  "isAvailable": true,
+  "folderName": "/data/movies/Big Buck Bunny (2008)",
+  "runtime": 8,
+  "cleanTitle": "bigbuckbunny",
+  "imdbId": "tt1254207",
+  "tmdbId": 10378,
+  "titleSlug": "10378",
+  "folder": "Big Buck Bunny (2008)",
+  "certification": "G",
+  "genres": [
+   "Animation",
+   "Comedy",
+   "Family"
+  ],
+  "tags": [],
+  "added": "2026-12-27T21:18:26Z",
+  "ratings": {
+   "imdb": {
+    "votes": 2275,
+    "value": 6.4,
+    "type": "user"
+   },
+   "tmdb": {
+    "votes": 205,
+    "value": 6.463,
+    "type": "user"
+   }
+  },
+  "popularity": 3.2688,
+  "id": 1
+ },
+ {
+  "title": "Big Buck Bunny",
+  "originalTitle": "Big Buck Bunny",
+  "originalLanguage": {
+   "id": 1,
+   "name": "English"
+  },
+  "alternateTitles": [],
+  "secondaryYearSourceId": 0,
+  "sortTitle": "big buck bunny",
+  "sizeOnDisk": 0,
+  "status": "announced",
+  "overview": "Honestly I don't know what to put here but ok",
+  "images": [],
+  "website": "https://www.youtube.com/watch?v=dXPZTfJGVxE",
+  "year": 0,
+  "hasFile": false,
+  "youTubeTrailerId": "",
+  "studio": "",
+  "qualityProfileId": 0,
+  "monitored": false,
+  "minimumAvailability": "tba",
+  "isAvailable": true,
+  "folderName": "",
+  "runtime": 0,
+  "cleanTitle": "bigbuckbunny",
+  "tmdbId": 1627969,
+  "titleSlug": "1627969",
+  "folder": "Big Buck Bunny ()",
+  "genres": [
+   "Family"
+  ],
+  "tags": [],
+  "added": "0001-01-01T00:00:00Z",
+  "ratings": {
+   "tmdb": {
+    "votes": 1,
+    "value": 10,
+    "type": "user"
+   }
+  },
+  "popularity": 0.0428
+ }
+]

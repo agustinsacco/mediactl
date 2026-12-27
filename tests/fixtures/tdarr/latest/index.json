@@ -1,0 +1,385 @@
+[
+ {
+  "name": "status.json",
+  "method": "GET",
+  "path": "/api/v2/status",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:20:51 GMT"
+  }
+ },
+ {
+  "name": "no-key-status.json",
+  "method": "GET",
+  "path": "/api/v2/status",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:20:51 GMT"
+  }
+ },
+ {
+  "name": "no-key-get-nodes.json",
+  "method": "GET",
+  "path": "/api/v2/get-nodes",
+  "status": 401,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:20:51 GMT"
+  }
+ },
+ {
+  "name": "no-key-get-server-log.json",
+  "method": "GET",
+  "path": "/api/v2/get-server-log",
+  "status": 401,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:20:51 GMT"
+  }
+ },
+ {
+  "name": "wrong-key.json",
+  "method": "GET",
+  "path": "/api/v2/get-nodes",
+  "status": 401,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:20:51 GMT"
+  }
+ },
+ {
+  "name": "no-key-cruddb.json",
+  "method": "POST",
+  "path": "/api/v2/cruddb",
+  "status": 401,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:20:51 GMT"
+  }
+ },
+ {
+  "name": "unknown-path.txt",
+  "method": "GET",
+  "path": "/api/v2/no-such-call",
+  "status": 404,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:20:51 GMT"
+  }
+ },
+ {
+  "name": "nodes-idle.json",
+  "method": "GET",
+  "path": "/api/v2/get-nodes",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:20:51 GMT"
+  }
+ },
+ {
+  "name": "settings-global.json",
+  "method": "POST",
+  "path": "/api/v2/cruddb",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:20:51 GMT"
+  }
+ },
+ {
+  "name": "libraries.json",
+  "method": "POST",
+  "path": "/api/v2/cruddb",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:20:51 GMT"
+  }
+ },
+ {
+  "name": "variables.json",
+  "method": "POST",
+  "path": "/api/v2/cruddb",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:20:51 GMT"
+  }
+ },
+ {
+  "name": "crud-unknown-id.json",
+  "method": "POST",
+  "path": "/api/v2/cruddb",
+  "status": 200,
+  "seconds": 0,
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:20:51 GMT"
+  }
+ },
+ {
+  "name": "crud-unknown-collection.json",
+  "method": "POST",
+  "path": "/api/v2/cruddb",
+  "status": 400,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:20:51 GMT"
+  }
+ },
+ {
+  "name": "node-resume.txt",
+  "method": "POST",
+  "path": "/api/v2/update-node",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "text/plain; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:20:51 GMT"
+  }
+ },
+ {
+  "name": "node-update-unknown.txt",
+  "method": "POST",
+  "path": "/api/v2/update-node",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "text/plain; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:20:51 GMT"
+  }
+ },
+ {
+  "name": "global-pause.txt",
+  "method": "POST",
+  "path": "/api/v2/cruddb",
+  "status": 200,
+  "seconds": 0,
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:21:12 GMT"
+  }
+ },
+ {
+  "name": "nodes-busy.json",
+  "method": "GET",
+  "path": "/api/v2/get-nodes",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:21:40 GMT"
+  }
+ },
+ {
+  "name": "cancel.txt",
+  "method": "POST",
+  "path": "/api/v2/cancel-worker-item",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "text/plain; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:21:45 GMT"
+  }
+ },
+ {
+  "name": "file-after-cancel.json",
+  "method": "POST",
+  "path": "/api/v2/cruddb",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:22:15 GMT"
+  }
+ },
+ {
+  "name": "cancel-unknown-worker.txt",
+  "method": "POST",
+  "path": "/api/v2/cancel-worker-item",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "text/plain; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:32:12 GMT"
+  }
+ },
+ {
+  "name": "files.json",
+  "method": "POST",
+  "path": "/api/v2/cruddb",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:32:12 GMT"
+  }
+ },
+ {
+  "name": "statistics.json",
+  "method": "POST",
+  "path": "/api/v2/cruddb",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:32:12 GMT"
+  }
+ },
+ {
+  "name": "status-table1.json",
+  "method": "POST",
+  "path": "/api/v2/client/status-tables",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:32:12 GMT"
+  }
+ },
+ {
+  "name": "status-table2.json",
+  "method": "POST",
+  "path": "/api/v2/client/status-tables",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:32:12 GMT"
+  }
+ },
+ {
+  "name": "status-table3.json",
+  "method": "POST",
+  "path": "/api/v2/client/status-tables",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:32:12 GMT"
+  }
+ },
+ {
+  "name": "jobs.json",
+  "method": "POST",
+  "path": "/api/v2/client/jobs",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:32:12 GMT"
+  }
+ },
+ {
+  "name": "jobs-failed.json",
+  "method": "POST",
+  "path": "/api/v2/client/jobs",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:32:12 GMT"
+  }
+ },
+ {
+  "name": "staged.json",
+  "method": "POST",
+  "path": "/api/v2/cruddb",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:32:12 GMT"
+  }
+ },
+ {
+  "name": "jobs-db.json",
+  "method": "POST",
+  "path": "/api/v2/cruddb",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:32:12 GMT"
+  }
+ },
+ {
+  "name": "pies.json",
+  "method": "POST",
+  "path": "/api/v2/stats/get-pies",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:32:12 GMT"
+  }
+ },
+ {
+  "name": "space-saved.json",
+  "method": "POST",
+  "path": "/api/v2/stats/get-space-saved",
+  "status": 403,
+  "seconds": 0,
+  "content_type": "text/plain; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:32:12 GMT"
+  }
+ },
+ {
+  "name": "reports-of-file.json",
+  "method": "POST",
+  "path": "/api/v2/list-footprintId-reports",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:32:12 GMT"
+  }
+ },
+ {
+  "name": "job-report.json",
+  "method": "POST",
+  "path": "/api/v2/read-job-file",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:32:12 GMT"
+  }
+ },
+ {
+  "name": "read-job-file-unknown.json",
+  "method": "POST",
+  "path": "/api/v2/read-job-file",
+  "status": 400,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:32:12 GMT"
+  }
+ },
+ {
+  "name": "server-log.txt",
+  "method": "GET",
+  "path": "/api/v2/get-server-log",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "text/plain; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:32:12 GMT"
+  }
+ }
+]

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<MediaContainer size="1">
+<Video addedAt="1798406253" art="/library/metadata/1/art/1798406350" duration="300023" guid="local://1" key="/library/metadata/1" librarySectionID="1" librarySectionKey="/library/sections/1" librarySectionTitle="Lab Films" ratingKey="1" sessionKey="1" thumb="/library/metadata/1/thumb/1798406350" title="Lab Test Film" type="movie" updatedAt="1798406350" viewOffset="5000" year="2020">
+<Media aspectRatio="1.78" audioChannels="1" audioCodec="aac" audioProfile="lc" bitrate="3097" container="mkv" duration="300023" height="720" id="1" videoCodec="h264" videoFrameRate="24p" videoProfile="constrained baseline" videoResolution="720" width="1280">
+<Part audioProfile="lc" container="mkv" duration="300023" file="/media/plex/Lab Test Film (2020)/Lab Test Film (2020).mkv" id="1" key="/library/parts/1/1798406253/file.mkv" size="116287126" videoProfile="constrained baseline">
+<Stream bitDepth="8" bitrate="3001" chromaLocation="left" chromaSubsampling="4:2:0" codec="h264" codedHeight="720" codedWidth="1280" colorRange="tv" displayTitle="720p (H.264 Constrained Baseline)" extendedDisplayTitle="720p (H.264 Constrained Baseline)" frameRate="24.000" hasScalingMatrix="0" height="720" id="1" index="0" level="31" profile="constrained baseline" refFrames="1" scanType="progressive" streamType="1" width="1280" />
+<Stream bitrate="96" channels="1" codec="aac" displayTitle="Unknown (AAC Mono)" extendedDisplayTitle="Unknown (AAC Mono)" id="2" index="1" profile="lc" samplingRate="44100" selected="1" streamType="2" />
+</Part>
+</Media>
+<User />
+<Player address="172.30.99.1" device="Linux" machineIdentifier="lab-client" platform="Chrome" product="Lab Player" profile="Web" state="playing" title="Lab Device" version="1.0" local="1" relayed="0" secure="0" userID="1" />
+<TranscodeSession key="/transcode/sessions/lab-session-1" throttled="0" complete="0" progress="3" size="-22" speed="19.5" error="0" duration="300023" context="streaming" sourceVideoCodec="h264" sourceAudioCodec="aac" videoDecision="transcode" audioDecision="transcode" protocol="hls" container="mpegts" videoCodec="h264" audioCodec="mp3" audioChannels="1" transcodeHwRequested="0" timeStamp="1798406740.088501" maxOffsetAvailable="8" minOffsetAvailable="0" />
+</Video>
+</MediaContainer>

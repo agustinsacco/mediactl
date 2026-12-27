@@ -1,0 +1,50 @@
+Dec 28, 2026 02:48:10.227 [140069681281848] INFO - Plex Media Server v1.32.8.7639-fb6452ebf - Docker Docker Container (LinuxServer.io) x86_64 - build: linux-x86_64 debian - GMT 05:30
+Dec 28, 2026 02:48:10.227 [140069681281848] INFO - Linux version: 7.0.0-1020-azure, language: en-US
+Dec 28, 2026 02:48:10.227 [140069681281848] INFO - Processor: 4-core AMD EPYC 7763 64-Core Processor                
+Dec 28, 2026 02:48:10.227 [140069681281848] INFO - Compiler is - Clang 11.0.1 (https://plex.tv 9b997da8e5b47bdb4a9425b3a3b290be393b4b1f)
+Dec 28, 2026 02:48:10.227 [140069681281848] INFO - /usr/lib/plexmediaserver/Plex Media Server
+Dec 28, 2026 02:48:11.215 [140069674490680] DEBUG - Request: didn't get any data from [::1]:38228: End of file
+Dec 28, 2026 02:48:12.231 [140069662706488] WARN - Crash: Crash reporting disabled
+Dec 28, 2026 02:48:13.241 [140069651233592] WARN - Warning: ex: boost::filesystem::last_write_time: No such file or directory [system:2]: "/config/Library/Application Support/Plex Media Server/Plug-ins", couldn't check file: "/config/Library/Application Support/Plex Media Server/Plug-ins"
+Dec 28, 2026 02:48:14.869 [140069645105976] DEBUG - Request: [127.0.0.1:38244 (Loopback)] GET /identity (3 live) #3
+Dec 28, 2026 02:48:15.331 [140069645105976] DEBUG - Request: [127.0.0.1:38248 (Loopback)] GET /:/plugins/com.plexapp.system/messaging/function/X0J1bmRsZVNlcnZpY2U6QWxsU2VydmljZXM_/Y2VyZWFsMQoxCmxpc3QKMApyMAo_/Y2VyZWFsMQoxCmRpY3QKMApyMAo_ (3 live) #4 GZIP Token ()
+Dec 28, 2026 02:48:15.337 [140069645105976] DEBUG - Request: [127.0.0.1:38256 (Loopback)] GET / (3 live) #8 GZIP Token ()
+Dec 28, 2026 02:48:16.718 [140069645105976] DEBUG - Request: [127.0.0.1:38270 (Loopback)] GET /:/plugins/com.plexapp.agents.plexthememusic (3 live) #a GZIP Token ()
+Dec 28, 2026 02:48:16.723 [140069645105976] DEBUG - Request: [127.0.0.1:38282 (Loopback)] GET /servers (2 live) #c GZIP Token ()
+Dec 28, 2026 02:48:16.727 [140069645105976] DEBUG - Request: [127.0.0.1:38290 (Loopback)] GET /:/plugins/org.musicbrainz.agents.music (3 live) #e GZIP Token ()
+Dec 28, 2026 02:48:16.742 [140069645105976] DEBUG - Request: [127.0.0.1:38292 (Loopback)] GET /:/plugins/com.plexapp.agents.lyricfind (3 live) #f GZIP Token ()
+Dec 28, 2026 02:48:16.757 [140069645105976] DEBUG - Request: [127.0.0.1:38304 (Loopback)] GET /:/plugins/com.plexapp.agents.thetvdb (4 live) #11 GZIP Token ()
+Dec 28, 2026 02:48:16.768 [140069683825296] DEBUG - Image transcode cache directory: "/config/Library/Application Support/Plex Media Server/Cache/PhotoTranscoder"
+Dec 28, 2026 02:48:16.768 [140069683825296] DEBUG - Transcoder: Cleaning old transcode directories.
+Dec 28, 2026 02:48:16.775 [140069645105976] DEBUG - Request: [127.0.0.1:38314 (Loopback)] GET /:/plugins/com.plexapp.agents.themoviedb (4 live) #12 GZIP Token ()
+Dec 28, 2026 02:48:16.818 [140069642640184] DEBUG - Request: [127.0.0.1:38328 (Loopback)] GET /:/plugins/com.plexapp.agents.localmedia (4 live) #15 GZIP Token ()
+Dec 28, 2026 02:48:16.869 [140069642640184] WARN - [Req#15] Request for plug-in [com.plexapp.agents.localmedia] but it doesn't exist.
+Dec 28, 2026 02:48:17.047 [140069645105976] DEBUG - Request: [127.0.0.1:38340 (Loopback)] GET /:/plugins/com.plexapp.agents.opensubtitles (4 live) #17 GZIP Token ()
+Dec 28, 2026 02:48:17.047 [140069645105976] WARN - [Req#17] Request for plug-in [com.plexapp.agents.opensubtitles] but it doesn't exist.
+Dec 28, 2026 02:48:17.060 [140069642640184] DEBUG - Request: [127.0.0.1:38352 (Loopback)] GET /:/plugins/com.plexapp.agents.movieposterdb (4 live) #19 GZIP Token ()
+Dec 28, 2026 02:48:17.061 [140069642640184] WARN - [Req#19] Request for plug-in [com.plexapp.agents.movieposterdb] but it doesn't exist.
+Dec 28, 2026 02:48:17.074 [140069645105976] DEBUG - Request: [127.0.0.1:38362 (Loopback)] GET /:/plugins/com.plexapp.agents.none (4 live) #1b GZIP Token ()
+Dec 28, 2026 02:48:17.074 [140069645105976] WARN - [Req#1b] Request for plug-in [com.plexapp.agents.none] but it doesn't exist.
+Dec 28, 2026 02:48:17.080 [140069642640184] DEBUG - Request: [127.0.0.1:38370 (Loopback)] GET /:/plugins/com.plexapp.agents.thetvdb (4 live) #1d GZIP Token ()
+Dec 28, 2026 02:48:17.080 [140069642640184] WARN - [Req#1d] Request for plug-in [com.plexapp.agents.thetvdb] but it doesn't exist.
+Dec 28, 2026 02:48:17.091 [140069645105976] DEBUG - Request: [127.0.0.1:38382 (Loopback)] GET /:/plugins/com.plexapp.agents.imdb (4 live) #1f GZIP Token ()
+Dec 28, 2026 02:48:17.091 [140069645105976] WARN - [Req#1f] Request for plug-in [com.plexapp.agents.imdb] but it doesn't exist.
+Dec 28, 2026 02:48:17.100 [140069642640184] DEBUG - Request: [127.0.0.1:38390 (Loopback)] GET /:/plugins/com.plexapp.agents.lastfm (3 live) #21 GZIP Token ()
+Dec 28, 2026 02:48:17.100 [140069642640184] WARN - [Req#21] Request for plug-in [com.plexapp.agents.lastfm] but it doesn't exist.
+Dec 28, 2026 02:48:17.112 [140069645105976] DEBUG - Request: [127.0.0.1:38398 (Loopback)] GET /:/plugins/com.plexapp.agents.fanarttv (4 live) #23 GZIP Token ()
+Dec 28, 2026 02:48:17.112 [140069645105976] WARN - [Req#23] Request for plug-in [com.plexapp.agents.fanarttv] but it doesn't exist.
+Dec 28, 2026 02:48:17.117 [140069642640184] DEBUG - Request: [127.0.0.1:38414 (Loopback)] GET /:/plugins/com.plexapp.agents.htbackdrops (4 live) #25 GZIP Token ()
+Dec 28, 2026 02:48:17.117 [140069642640184] WARN - [Req#25] Request for plug-in [com.plexapp.agents.htbackdrops] but it doesn't exist.
+Dec 28, 2026 02:48:17.132 [140069645105976] DEBUG - Request: [127.0.0.1:38426 (Loopback)] GET /:/plugins/com.plexapp.agents.thetvdb (4 live) #27 GZIP Token ()
+Dec 28, 2026 02:48:17.132 [140069645105976] WARN - [Req#27] Request for plug-in [com.plexapp.agents.thetvdb] but it doesn't exist.
+Dec 28, 2026 02:48:17.241 [140069642640184] DEBUG - Request: [127.0.0.1:38430 (Loopback)] GET /:/plugins/com.plexapp.agents.thetvdb (4 live) #29 GZIP Token ()
+Dec 28, 2026 02:48:17.241 [140069642640184] WARN - [Req#29] Request for plug-in [com.plexapp.agents.thetvdb] but it doesn't exist.
+Dec 28, 2026 02:48:18.126 [140069645105976] DEBUG - Request: [127.0.0.1:38432 (Loopback)] GET /identity (4 live) #2b
+Dec 28, 2026 02:48:19.970 [140069645105976] DEBUG - Request: [127.0.0.1:38438 (Loopback)] GET /system/messaging/clear_events/com.plexapp.agents.opensubtitles (3 live) #2d GZIP Token ()
+Dec 28, 2026 02:48:20.234 [140069642640184] DEBUG - Request: [127.0.0.1:38440 (Loopback)] GET /:/plugins/com.plexapp.system/resourceHashes (4 live) #31 GZIP Token ()
+Dec 28, 2026 02:48:20.387 [140069645105976] DEBUG - Request: [127.0.0.1:38452 (Loopback)] GET /system/messaging/clear_events/com.plexapp.agents.htbackdrops (5 live) #34 GZIP Token ()
+Dec 28, 2026 02:55:40.735 [140069676600120] DEBUG - Completed: [172.30.99.1:49818] 200 GET /status/sessions/history/all (4 live) #560 0ms 722 bytes (pipelined: 1)
+Dec 28, 2026 02:55:40.745 [140069645105976] DEBUG - Request: [172.30.99.1:49822 (Allowed Network (Subnet))] GET /status/sessions/history/all?sort=viewedAt:desc (4 live) #563
+Dec 28, 2026 02:55:40.746 [140069676600120] DEBUG - Completed: [172.30.99.1:49822] 200 GET /status/sessions/history/all?sort=viewedAt:desc (4 live) #563 0ms 722 bytes (pipelined: 1)
+Dec 28, 2026 02:55:40.760 [140069590571832] DEBUG - Request: [172.30.99.1:49832 (Allowed Network (Subnet))] GET /diagnostics/logs (4 live) #566
+Dec 28, 2026 02:55:40.760 [140069590571832] DEBUG - [Req#566] Diagnostics: Building logfile zip

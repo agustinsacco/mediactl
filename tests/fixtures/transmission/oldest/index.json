@@ -1,0 +1,225 @@
+[
+ {
+  "name": "handshake.txt",
+  "method": "POST",
+  "path": "",
+  "status": 409,
+  "seconds": 0,
+  "content_type": "text/html; charset=ISO-8859-1",
+  "headers": {
+   "x-transmission-session-id": "FakeTransmissionSessionId0000000000000000000000",
+   "date": "Sun, 27 Dec 2026 21:24:47 GMT"
+  }
+ },
+ {
+  "name": "no-login.txt",
+  "method": "POST",
+  "path": "",
+  "status": 401,
+  "seconds": 0,
+  "content_type": "text/html; charset=ISO-8859-1",
+  "headers": {
+   "www-authenticate": "Basic realm=\"Transmission\"",
+   "date": "Sun, 27 Dec 2026 21:24:47 GMT"
+  }
+ },
+ {
+  "name": "wrong-login.txt",
+  "method": "POST",
+  "path": "",
+  "status": 401,
+  "seconds": 0,
+  "content_type": "text/html; charset=ISO-8859-1",
+  "headers": {
+   "www-authenticate": "Basic realm=\"Transmission\"",
+   "date": "Sun, 27 Dec 2026 21:24:47 GMT"
+  }
+ },
+ {
+  "name": "wrong-host.txt",
+  "method": "POST",
+  "path": "",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=UTF-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:24:47 GMT"
+  }
+ },
+ {
+  "name": "get-request.txt",
+  "method": "GET",
+  "path": "",
+  "status": 405,
+  "seconds": 0,
+  "content_type": "text/html; charset=ISO-8859-1",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:24:47 GMT"
+  }
+ },
+ {
+  "name": "session-get.json",
+  "method": "POST",
+  "path": "",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=UTF-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:24:47 GMT"
+  }
+ },
+ {
+  "name": "torrent-get.json",
+  "method": "POST",
+  "path": "",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=UTF-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:24:47 GMT"
+  }
+ },
+ {
+  "name": "torrent-get-unknown-field.json",
+  "method": "POST",
+  "path": "",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=UTF-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:24:47 GMT"
+  }
+ },
+ {
+  "name": "torrent-get-no-fields.json",
+  "method": "POST",
+  "path": "",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=UTF-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:24:47 GMT"
+  }
+ },
+ {
+  "name": "session-stats.json",
+  "method": "POST",
+  "path": "",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=UTF-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:24:47 GMT"
+  }
+ },
+ {
+  "name": "unknown-method.json",
+  "method": "POST",
+  "path": "",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=UTF-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:24:47 GMT"
+  }
+ },
+ {
+  "name": "not-json.json",
+  "method": "POST",
+  "path": "",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=UTF-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:24:47 GMT"
+  }
+ },
+ {
+  "name": "session-set.json",
+  "method": "POST",
+  "path": "",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=UTF-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:24:47 GMT"
+  }
+ },
+ {
+  "name": "jsonrpc-session-get.json",
+  "method": "POST",
+  "path": "",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=UTF-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:24:47 GMT"
+  }
+ },
+ {
+  "name": "jsonrpc-torrent-get.json",
+  "method": "POST",
+  "path": "",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=UTF-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:24:47 GMT"
+  }
+ },
+ {
+  "name": "jsonrpc-unknown-method.json",
+  "method": "POST",
+  "path": "",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=UTF-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:24:47 GMT"
+  }
+ },
+ {
+  "name": "jsonrpc-session-set.json",
+  "method": "POST",
+  "path": "",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=UTF-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:24:47 GMT"
+  }
+ },
+ {
+  "name": "jsonrpc-session-set-wrong-type.json",
+  "method": "POST",
+  "path": "",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=UTF-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:24:47 GMT"
+  }
+ },
+ {
+  "name": "session-set-wrong-type.json",
+  "method": "POST",
+  "path": "",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=UTF-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:24:47 GMT"
+  }
+ },
+ {
+  "name": "session-set-unknown-key.json",
+  "method": "POST",
+  "path": "",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=UTF-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:24:47 GMT"
+  }
+ }
+]
