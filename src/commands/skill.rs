@@ -13,10 +13,10 @@ use crate::core::runtime::Runtime;
 pub const METADATA: &[CommandMeta] = &[
     CommandMeta {
         name: "skill show",
-        description: "Print the agent skill that belongs to this version",
+        description: "Print the agent skill that belongs to this version, as Markdown also in a pipe",
         mutating: false,
         scope: Scope::None,
-        output: Output::Object(&[
+        output: Output::Document(&[
             field("file", "string", "The file that is shown"),
             field("content", "string", "Its text"),
             field("files", "array", "Every file of the skill"),

@@ -276,3 +276,48 @@ fn a_signal_ends_a_pause_early_and_the_caller_can_finish() {
     assert_eq!(output.status.code(), Some(143), "{}", text(&output.stderr));
     assert!(text(&output.stdout).contains("finished"));
 }
+
+#[test]
+fn parallel_init_keeps_every_service() {
+    let home = Home::new();
+    std::thread::scope(|scope| {
+        for number in 1..=8 {
+            let home = &home;
+            scope.spawn(move || {
+                let add = format!("radarr-{number}=http://127.0.0.1:1");
+                let output = home
+                    .program(&["init", "--no-discover", "--add", &add])
+                    .output()
+                    .unwrap();
+                assert!(output.status.success(), "{}", text(&output.stderr));
+            });
+        }
+    });
+    let config = home.config_text();
+    for number in 1..=8 {
+        assert!(
+            config.contains(&format!("[services.radarr-{number}]")),
+            "{config}"
+        );
+    }
+}
+
+#[test]
+fn a_shell_can_load_the_completions_from_a_pipe() {
+    let home = Home::new();
+    // eval instead of `source <(...)`, which does nothing in the old bash of macOS.
+    let output = Command::new("/bin/bash")
+        .args([
+            "-c",
+            "eval \"$(\"$0\" completions bash)\" && complete -p mediactl",
+        ])
+        .arg(env!("CARGO_BIN_EXE_mediactl"))
+        .env("HOME", home.directory.path())
+        .output()
+        .unwrap();
+    assert!(
+        text(&output.stdout).contains("mediactl"),
+        "{}",
+        text(&output.stderr)
+    );
+}

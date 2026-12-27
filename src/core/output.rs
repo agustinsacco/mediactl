@@ -34,6 +34,17 @@ impl Outcome {
         }
     }
 
+    /// For a command that has printed all its results with `Runtime::emit`.
+    #[must_use]
+    pub fn nothing() -> Self {
+        Self::new(Value::Null, "")
+    }
+
+    #[must_use]
+    pub fn is_nothing(&self) -> bool {
+        self.data.is_null() && self.text.is_empty()
+    }
+
     #[must_use]
     pub fn with_exit(mut self, exit: u8) -> Self {
         self.exit = exit;

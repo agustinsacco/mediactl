@@ -7,30 +7,60 @@ use std::fs;
 use std::path::Path;
 
 use mediactl::cli;
-use mediactl::commands::meta::{Output, Scope};
+use mediactl::commands::meta::{CommandMeta, Output, Scope};
 use mediactl::core::error::ErrorKind;
 use regex::Regex;
 use serde_json::Value;
+use support::run::called;
 use support::{Home, Input};
 
-/// Every command without subcommands, with its full path.
-fn leaves(command: &clap::Command, path: &str) -> Vec<String> {
+/// The full path of everything that runs, also of a group that is a command itself, such as `queue` beside `queue retry`.
+fn runnable(command: &clap::Command, path: &str) -> Vec<String> {
     let children: Vec<&clap::Command> = command
         .get_subcommands()
         .filter(|child| child.get_name() != "help")
         .collect();
-    if children.is_empty() {
-        return vec![path.trim().to_owned()];
-    }
-    children
+    let is_root = path.is_empty();
+    let runs = children.is_empty() || (!is_root && !command.is_subcommand_required_set());
+    let own = runs.then(|| path.trim().to_owned());
+    let below = children
         .into_iter()
-        .flat_map(|child| leaves(child, &format!("{path} {}", child.get_name())))
-        .collect()
+        .flat_map(|child| runnable(child, &format!("{path} {}", child.get_name())));
+    own.into_iter().chain(below).collect()
+}
+
+#[test]
+fn a_group_can_be_a_command_too() {
+    let retry = clap::Command::new("retry");
+    let queue = clap::Command::new("queue").subcommand(retry.clone());
+    let root = |queue: clap::Command| clap::Command::new("mediactl").subcommand(queue);
+    assert_eq!(runnable(&root(queue.clone()), ""), ["queue", "queue retry"]);
+    let only_group = root(queue.subcommand_required(true));
+    assert_eq!(runnable(&only_group, ""), ["queue retry"]);
+
+    let meta = |name| CommandMeta {
+        name,
+        description: "",
+        mutating: false,
+        scope: Scope::None,
+        output: Output::Any,
+        example: &[],
+    };
+    let all = [meta("queue"), meta("queue retry")];
+    for (argv, name) in [
+        (
+            &["queue", "retry", "5", "--service", "radarr"][..],
+            "queue retry",
+        ),
+        (&["--json", "queue", "--service", "radarr"], "queue"),
+    ] {
+        assert_eq!(called(all.iter(), argv).unwrap().name, name);
+    }
 }
 
 #[test]
 fn every_command_has_metadata_and_all_metadata_has_a_command() {
-    let defined = leaves(&cli::command(), "");
+    let defined = runnable(&cli::command(), "");
     let described: Vec<String> = cli::metadata().map(|meta| meta.name.to_owned()).collect();
     let set = |names: &[String]| names.iter().cloned().collect::<BTreeSet<_>>();
     assert_eq!(set(&defined), set(&described));
@@ -46,7 +76,7 @@ fn the_metadata_is_complete() {
     for meta in cli::metadata() {
         assert!(!meta.description.is_empty(), "{}", meta.name);
         let levels = match meta.output {
-            Output::Object(fields) => vec![fields],
+            Output::Object(fields) | Output::Document(fields) => vec![fields],
             Output::List { item, also } => vec![item, also],
             Output::Any => Vec::new(),
         };
@@ -192,7 +222,7 @@ fn help_shows_the_way_to_agents() {
 
 fn documents() -> Vec<(String, String)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let run = Home::new().run(&["skill", "show"]);
+    let run = Home::new().run(&["skill", "show", "--json"]);
     let names = run.json["files"].as_array().unwrap().iter();
     names
         .map(|name| format!("skills/mediactl/{}", name.as_str().unwrap()))
@@ -359,16 +389,44 @@ fn skill_install_is_repeatable_and_replaces_only_itself() {
 }
 
 #[test]
-fn completions_know_the_commands() {
-    for shell in ["bash", "zsh", "fish"] {
-        let run = Home::new().run(&["completions", shell]);
-        assert_eq!(run.json["shell"], shell);
-        for word in ["discover", "secret", "completions"] {
-            assert!(
-                run.json["script"].as_str().unwrap().contains(word),
-                "{shell}: {word}"
-            );
+fn a_document_is_text_in_a_pipe_unless_json_is_asked_for() {
+    let mut home = Home::new();
+    for output in ["auto", "json"] {
+        home.set_env("MEDIACTL_OUTPUT", output);
+        for shell in ["bash", "zsh", "fish"] {
+            let script = home.run(&["completions", shell]).out;
+            for word in ["discover", "secret", "completions"] {
+                assert!(script.contains(word), "{shell}: {word}");
+            }
+            for flag in [&["--json"][..], &["-o", "json"]] {
+                let argv = [&["completions", shell][..], flag].concat();
+                let json = home.run(&argv).json;
+                assert_eq!(json["shell"], shell);
+                assert_eq!(
+                    json["script"].as_str().unwrap().trim_end(),
+                    script.trim_end()
+                );
+            }
         }
+        assert!(
+            home.run(&["skill", "show"])
+                .out
+                .starts_with("---\nname: mediactl\n")
+        );
     }
-    assert_eq!(Home::new().run(&["completions", "nope"]).kind(), "usage");
+    home.set_env("MEDIACTL_OUTPUT", "auto");
+    assert_eq!(
+        home.run(&["completions", "nope"]).kind(),
+        "usage",
+        "an error stays JSON"
+    );
+    let schema = home.run(&["schema"]).json;
+    let documents: Vec<&Value> = schema["commands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|command| command["piped_output"] == "text")
+        .map(|command| &command["name"])
+        .collect();
+    assert_eq!(documents, ["skill show", "completions"]);
 }

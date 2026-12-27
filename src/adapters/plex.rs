@@ -11,6 +11,9 @@ use crate::core::error::Result;
 use crate::core::http::{HttpClient, Method, Request};
 use crate::core::runtime::Runtime;
 
+/// Where the shares of a server are listed. `main` gives it to the Runtime as `plex_tv`.
+pub const PLEX_TV: &str = "https://plex.tv";
+
 pub struct Plex;
 
 pub struct PlexClient {

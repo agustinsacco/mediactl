@@ -35,6 +35,9 @@ pub enum Output {
         item: &'static [Field],
         also: &'static [Field],
     },
+    /// These fields, but the result is a text for another program. It is printed as text also in a pipe, unless
+    /// `--json` or `--output json` is given.
+    Document(&'static [Field]),
     /// The description says what it is.
     Any,
 }
@@ -78,7 +81,7 @@ impl Output {
     /// Every field, wherever it is.
     pub fn fields(&self) -> impl Iterator<Item = &'static Field> {
         let (item, also): (&'static [Field], &'static [Field]) = match *self {
-            Self::Object(fields) => (fields, &[]),
+            Self::Object(fields) | Self::Document(fields) => (fields, &[]),
             Self::List { item, also } => (item, also),
             Self::Any => (&[], &[]),
         };

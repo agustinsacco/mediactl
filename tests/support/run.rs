@@ -6,7 +6,11 @@
 use std::ffi::OsString;
 use std::io::{self, Write as _};
 use std::process::{Command, Output, Stdio};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
+use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use mediactl::cli;
 use mediactl::commands::meta::{CommandMeta, Field, Output as Declared};
@@ -53,17 +57,79 @@ impl Run {
     }
 }
 
-/// What a person types, or what a pipe holds.
+/// What a person types, what a pipe holds, and what else a run finds around it.
 #[derive(Default)]
 pub struct Input<'a> {
+    /// With a terminal, these are the visible answers.
     pub stdin: &'a str,
-    /// stdin and stderr are terminals. `stdin` holds the visible answers.
-    pub is_person: bool,
+    pub stdin_is_terminal: bool,
+    pub stdout_is_terminal: bool,
+    pub stderr_is_terminal: bool,
     /// The answers without echo.
     pub hidden: Vec<&'a str>,
-    pub stdout_is_terminal: bool,
+    /// Without one it is always 2026-06-15T12:00:00Z, and the first pause ends the command.
+    pub clock: Option<&'a Clock>,
+    /// Without one it is UTC.
+    pub time_zone: Option<TimeZone>,
     /// Where discovery looks. Without one it finds nothing on the ports of this machine.
     pub local_hosts: Vec<String>,
+    /// The `url` of a `FakeApp::start_tls`. Without one nothing answers, so no test reaches the real plex.tv.
+    pub plex_tv: Option<String>,
+}
+
+impl<'a> Input<'a> {
+    /// Somebody at a terminal who can be asked.
+    pub fn person(stdin: &'a str, hidden: &[&'a str]) -> Self {
+        Self {
+            stdin,
+            hidden: hidden.to_vec(),
+            stdin_is_terminal: true,
+            stderr_is_terminal: true,
+            ..Self::default()
+        }
+    }
+}
+
+/// A clock that moves only when a test or a pause moves it.
+pub struct Clock {
+    now: Mutex<Timestamp>,
+    /// How many pauses still end normally. The one after them ends the command.
+    pauses: AtomicUsize,
+}
+
+impl Clock {
+    pub fn at(time: &str) -> Self {
+        Self {
+            now: Mutex::new(time.parse().unwrap()),
+            pauses: AtomicUsize::new(0),
+        }
+    }
+
+    pub fn with_pauses(self, count: usize) -> Self {
+        self.pauses.store(count, Ordering::SeqCst);
+        self
+    }
+
+    /// Also backwards.
+    pub fn set(&self, time: &str) {
+        *self.now.lock().unwrap() = time.parse().unwrap();
+    }
+
+    pub fn advance(&self, duration: Duration) {
+        *self.now.lock().unwrap() += duration;
+    }
+
+    pub fn now(&self) -> Timestamp {
+        *self.now.lock().unwrap()
+    }
+
+    fn pause(&self, duration: Duration) -> bool {
+        self.advance(duration);
+        let less = |left: usize| left.checked_sub(1);
+        self.pauses
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, less)
+            .is_ok()
+    }
 }
 
 impl Home {
@@ -84,51 +150,55 @@ impl Home {
 
     pub fn run_with(&self, argv: &[&str], input: Input<'_>) -> Run {
         let words: Vec<OsString> = argv.iter().map(OsString::from).collect();
-        let (mut out, mut err) = (Vec::new(), Vec::new());
-        let mut hidden = input.hidden.iter();
-        let mut hidden_questions = Vec::new();
-        let code = mediactl::run(
-            &words,
-            &mut Host {
-                env: self
-                    .env()
-                    .iter()
-                    .map(|(key, value)| (key.clone(), value.clone()))
-                    .collect(),
-                stdin: &mut input.stdin.as_bytes(),
-                stdout: &mut out,
-                stderr: &mut err,
-                stdin_is_terminal: input.is_person,
-                stdout_is_terminal: input.stdout_is_terminal,
-                stderr_is_terminal: input.is_person,
-                read_hidden: &mut |question| {
-                    hidden_questions.push(question.to_owned());
-                    hidden
-                        .next()
-                        .map(ToString::to_string)
-                        .ok_or(io::ErrorKind::UnexpectedEof.into())
-                },
-                now: || "2026-06-15T12:00:00Z".parse().unwrap(),
-                time_zone: TimeZone::UTC,
-                local_hosts: input.local_hosts,
-            },
-        );
-        let run = Run {
-            code,
-            out: String::from_utf8(out).unwrap(),
-            err: String::from_utf8(err).unwrap(),
-            json: Value::Null,
-            hidden_questions,
-        };
-        let run = Run {
-            json: serde_json::from_str(&run.out).unwrap_or_default(),
-            ..run
-        };
+        let run = self.run_host(input, |host| mediactl::run(&words, host));
         check_no_secret(&run, argv);
-        if matches!(code, 0 | 20 | 21) && !run.json.is_null() {
+        if matches!(run.code, 0 | 12 | 20 | 21) && !run.json.is_null() {
             check_declared_fields(&run.json, argv);
         }
         run
+    }
+
+    /// Runs code that is below `mediactl::run`, and collects its output. It returns the exit code.
+    pub fn run_host(&self, input: Input<'_>, work: impl FnOnce(&mut Host<'_>) -> u8) -> Run {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let mut hidden = input.hidden.iter();
+        let mut hidden_questions = Vec::new();
+        let fixed = Clock::at("2026-06-15T12:00:00Z");
+        let clock = input.clock.unwrap_or(&fixed);
+        let env = self.env().iter();
+        let code = work(&mut Host {
+            env: env
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect(),
+            stdin: &mut input.stdin.as_bytes(),
+            stdout: &mut out,
+            stderr: &mut err,
+            stdin_is_terminal: input.stdin_is_terminal,
+            stdout_is_terminal: input.stdout_is_terminal,
+            stderr_is_terminal: input.stderr_is_terminal,
+            read_hidden: &mut |question| {
+                hidden_questions.push(question.to_owned());
+                hidden
+                    .next()
+                    .map(ToString::to_string)
+                    .ok_or(io::ErrorKind::UnexpectedEof.into())
+            },
+            now: &|| clock.now(),
+            pause: &|duration| clock.pause(duration),
+            time_zone: input.time_zone.unwrap_or(TimeZone::UTC),
+            local_hosts: input.local_hosts,
+            plex_tv: input
+                .plex_tv
+                .unwrap_or_else(|| "https://127.0.0.1:1".to_owned()),
+        });
+        let out = String::from_utf8(out).unwrap();
+        Run {
+            code,
+            json: serde_json::from_str(&out).unwrap_or_default(),
+            out,
+            err: String::from_utf8(err).unwrap(),
+            hidden_questions,
+        }
     }
 
     /// The real program with only the environment of this home.
@@ -176,7 +246,11 @@ fn check_no_secret(run: &Run, argv: &[&str]) {
     }
 }
 
-fn check_declared_fields(data: &Value, argv: &[&str]) {
+/// The metadata of the command in `argv`. `queue` and `queue retry` can both be commands, so the longest name wins.
+pub fn called<'m>(
+    all: impl Iterator<Item = &'m CommandMeta>,
+    argv: &[&str],
+) -> Option<&'m CommandMeta> {
     let words: Vec<&str> = argv
         .iter()
         .copied()
@@ -186,12 +260,18 @@ fn check_declared_fields(data: &Value, argv: &[&str]) {
         let name: Vec<&str> = meta.name.split(' ').collect();
         words.starts_with(&name)
     };
-    let Some(meta) = cli::metadata().find(is_called) else {
+    all.filter(is_called).max_by_key(|meta| meta.name.len())
+}
+
+fn check_declared_fields(data: &Value, argv: &[&str]) {
+    let Some(meta) = called(cli::metadata(), argv) else {
         return;
     };
     match meta.output {
         Declared::Any => {}
-        Declared::Object(fields) => check_object(meta.name, data, fields.iter()),
+        Declared::Object(fields) | Declared::Document(fields) => {
+            check_object(meta.name, data, fields.iter());
+        }
         Declared::List { item, also } => {
             const LIST: &[Field] = &[
                 mediactl::commands::meta::field("items", "array", ""),

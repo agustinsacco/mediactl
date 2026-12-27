@@ -29,8 +29,9 @@ pub mod skill;
 
 use serde_json::{Value, json};
 
+use crate::core::config::Service;
 use crate::core::error::{Error, Result};
-use crate::core::output::line;
+use crate::core::output::{line, list};
 
 /// `--service` of a command with the scope `one`.
 #[derive(Debug, Clone, clap::Args)]
@@ -48,13 +49,59 @@ pub struct ManyServices {
     pub services: Vec<String>,
 }
 
+/// `--limit` of a command that can return many items.
+#[derive(Debug, Clone, clap::Args)]
+pub struct Limit {
+    /// The most items to return
+    #[arg(long, value_name = "N", value_parser = parse_limit)]
+    pub limit: Option<usize>,
+}
+
+fn parse_limit(text: &str) -> std::result::Result<usize, &'static str> {
+    text.parse()
+        .ok()
+        .filter(|limit| *limit > 0)
+        .ok_or("give a whole number above 0")
+}
+
+impl Limit {
+    /// Keeps the first items. Returns them with the number that there was, for `list`.
+    pub fn cut<T>(&self, mut items: Vec<T>, default: usize) -> (Vec<T>, usize) {
+        let total = items.len();
+        items.truncate(self.limit.unwrap_or(default));
+        (items, total)
+    }
+}
+
+/// The result of a list that comes from several services, for a command with the scope `many`. `results` has one entry
+/// for each service. It fails with the first problem when no service answered.
+pub fn many_list<T>(
+    services: &[&Service],
+    results: &[Result<T>],
+    items: Vec<Value>,
+    total: usize,
+) -> Result<Value> {
+    if let Some(Err(first)) = results.first()
+        && results.iter().all(Result::is_err)
+    {
+        return Err(first.clone());
+    }
+    let mut data = list(items, total);
+    data["services"] = services
+        .iter()
+        .zip(results)
+        .map(|(service, result)| service_entry(service, result))
+        .collect();
+    Ok(data)
+}
+
 /// `problem` of an item: `null`, or the error.
 pub fn problem<T>(result: &Result<T>) -> Value {
     result.as_ref().err().map_or(Value::Null, Error::to_value)
 }
 
 /// An entry of `services` in a list that comes from several services.
-pub fn service_entry<T>(service: &crate::core::config::Service, result: &Result<T>) -> Value {
+pub fn service_entry<T>(service: &Service, result: &Result<T>) -> Value {
     json!({ "service": service.name, "type": service.app.as_str(), "problem": problem(result) })
 }
 
@@ -65,5 +112,48 @@ pub fn problem_text(error: &Error) -> String {
     match &error.hint {
         Some(hint) => format!("  ! {message}\n    {}", line(hint)),
         None => format!("  ! {message}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::config;
+    use crate::core::error::ErrorKind;
+    use std::path::Path;
+
+    #[test]
+    fn a_limit_keeps_the_first_items_and_counts_all() {
+        let (items, total) = Limit { limit: Some(2) }.cut(vec![1, 2, 3], 10);
+        assert_eq!((items, total), (vec![1, 2], 3));
+        assert_eq!(Limit { limit: None }.cut(vec![1, 2, 3], 1), (vec![1], 3));
+        for wrong in ["0", "-1", "x", ""] {
+            assert!(parse_limit(wrong).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_list_fails_only_when_no_service_answered() {
+        let text = "version = 1\n[services.radarr]\nurl = \"http://h\"\n[services.sonarr]\nurl = \"http://i\"\n";
+        let config = config::parse(text, Path::new("/c/config.toml")).unwrap();
+        let services: Vec<&Service> = config.services().collect();
+        let failed = |kind| Err::<(), _>(Error::new(kind, "x"));
+        let some = [Ok(()), failed(ErrorKind::Timeout)];
+        let data = many_list(&services, &some, vec![json!({"id": 1})], 5).unwrap();
+        assert_eq!(
+            data,
+            json!({
+                "items": [{"id": 1}],
+                "total": 5,
+                "truncated": true,
+                "services": [
+                    {"service": "radarr", "type": "radarr", "problem": null},
+                    {"service": "sonarr", "type": "sonarr", "problem": {"kind": "timeout", "message": "x", "hint": null}},
+                ]
+            })
+        );
+        let none = [failed(ErrorKind::Auth), failed(ErrorKind::Timeout)];
+        let error = many_list(&services, &none, Vec::new(), 0).unwrap_err();
+        assert_eq!(error.kind, ErrorKind::Auth);
     }
 }

@@ -9,14 +9,14 @@ use crate::core::runtime::Runtime;
 
 pub const METADATA: &[CommandMeta] = &[CommandMeta {
     name: "completions",
-    description: "Print a completion script for a shell. Add --output text to save it to a file",
+    description: "Print a completion script for a shell, also in a pipe. For bash: source <(mediactl completions bash)",
     mutating: false,
     scope: Scope::None,
-    output: Output::Object(&[
+    output: Output::Document(&[
         field("shell", "string", "The shell"),
         field("script", "string", "The script"),
     ]),
-    example: &["bash", "--output", "text"],
+    example: &["bash"],
 }];
 
 #[derive(Debug, clap::Args)]

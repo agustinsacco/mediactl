@@ -3,13 +3,13 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
-use jiff::tz::TimeZone;
-use mediactl::core::runtime::{Host, Runtime};
+use mediactl::core::runtime::Runtime;
 use tempfile::TempDir;
+
+use super::run::Input;
 
 pub struct Home {
     pub directory: TempDir,
@@ -75,24 +75,12 @@ impl Home {
 
     /// Gives a runtime to code that is below the commands.
     pub fn with_runtime<T>(&self, work: impl FnOnce(&Runtime) -> T) -> T {
-        let mut host = Host {
-            env: self
-                .env
-                .iter()
-                .map(|(key, value)| (key.clone(), value.clone()))
-                .collect(),
-            stdin: &mut io::empty(),
-            stdout: &mut io::sink(),
-            stderr: &mut io::sink(),
-            stdin_is_terminal: false,
-            stdout_is_terminal: false,
-            stderr_is_terminal: false,
-            read_hidden: &mut |_| Err(io::ErrorKind::Unsupported.into()),
-            now: || "2026-06-15T12:00:00Z".parse().unwrap(),
-            time_zone: TimeZone::UTC,
-            local_hosts: Vec::new(),
-        };
-        work(&Runtime::new(&mut host, None))
+        let mut result = None;
+        self.run_host(Input::default(), |host| {
+            result = Some(work(&Runtime::new(host, None)));
+            0
+        });
+        result.unwrap()
     }
 }
 

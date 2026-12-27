@@ -73,7 +73,7 @@ fn command(root: &clap::Command, meta: &CommandMeta) -> Value {
         })
         .unwrap_or_default();
     let (is_list, fields, envelope) = match meta.output {
-        Output::Object(fields) => (false, fields, &[][..]),
+        Output::Object(fields) | Output::Document(fields) => (false, fields, &[][..]),
         Output::List { item, also } => (true, item, also),
         Output::Any => (false, &[][..], &[][..]),
     };
@@ -85,6 +85,7 @@ fn command(root: &clap::Command, meta: &CommandMeta) -> Value {
         "args": args,
         // For a list, these are the fields of one item. That is what the specification asks for.
         "is_list": is_list,
+        "piped_output": if matches!(meta.output, Output::Document(_)) { "text" } else { "json" },
         "output_fields": fields.iter().map(output_field).collect::<Vec<_>>(),
         "envelope_fields": envelope.iter().map(output_field).collect::<Vec<_>>(),
         "example": { "args": meta.example },

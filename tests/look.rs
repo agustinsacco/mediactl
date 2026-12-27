@@ -420,3 +420,31 @@ fn a_secret_that_is_split_by_an_invisible_character_is_hidden() {
     let run = radarr_at(&app.url).run(&["api", "radarr", "x", "-o", "text"]);
     assert!(run.err.contains("bad key <redacted>"), "{}", run.err);
 }
+
+#[test]
+fn a_disabled_service_is_never_asked() {
+    let (used, disabled) = (apps::arr("radarr"), apps::arr("sonarr"));
+    let home = Home::with_config(&format!(
+        "[services.radarr]\nurl = \"{}\"\napi_key = \"{RADARR_KEY}\"\n[services.sonarr]\nenabled = false\nurl = \"{}\"\napi_key = \"{RADARR_KEY}\"\n",
+        used.url, disabled.url
+    ));
+    for command in REPORTS {
+        let run = home.run(&[command]);
+        assert_eq!((run.code, &run.json["total"]), (0, &json!(1)));
+        assert_eq!(
+            home.run(&[command, "--service", "sonarr"]).kind(),
+            "not_configured"
+        );
+    }
+    assert_eq!(
+        home.run(&["api", "sonarr", "series"]).kind(),
+        "not_configured"
+    );
+    assert_eq!(disabled.connections(), 0);
+    let secrets = home.run(&["secret", "list"]);
+    assert_eq!(
+        secrets.service("sonarr")["source"],
+        "config",
+        "its secret is still there"
+    );
+}

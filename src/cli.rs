@@ -3,9 +3,11 @@
 use std::ffi::OsString;
 
 use clap::error::{ContextKind, ContextValue, ErrorKind as ClapKind};
-use clap::{Args, CommandFactory as _, FromArgMatches as _, Parser, Subcommand, ValueEnum};
+use clap::{
+    ArgMatches, Args, CommandFactory as _, FromArgMatches as _, Parser, Subcommand, ValueEnum,
+};
 
-use crate::commands::meta::CommandMeta;
+use crate::commands::meta::{CommandMeta, Output as CommandOutput};
 use crate::commands::{api, completions, discover, doctor, init, schema, secret, skill, status};
 use crate::core::error::{Error, Result};
 use crate::core::files::Env;
@@ -101,10 +103,26 @@ impl OutputChoice {
     }
 }
 
-/// Finds the wanted format without clap, so that a usage error has it too. `None` is `auto`.
+/// The wanted format, as it is known before clap runs.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct RequestedFormat {
+    /// `None` is `auto`.
+    pub format: Option<Format>,
+    /// It comes from the command line, not from the environment.
+    pub is_flag: bool,
+    pub error: Option<Error>,
+}
+
+impl RequestedFormat {
+    pub fn is_json_flag(&self) -> bool {
+        self.is_flag && self.format == Some(Format::Json)
+    }
+}
+
+/// Finds the wanted format without clap, so that a usage error has it too.
 ///
 /// A wrong value on the command line is `auto` here. Clap reports it later.
-pub fn requested_format(argv: &[OsString], env: &Env) -> (Option<Format>, Option<Error>) {
+pub fn requested_format(argv: &[OsString], env: &Env) -> RequestedFormat {
     let choice = |text: &str| OutputChoice::from_str(text, false).ok();
     let words: Vec<&str> = argv
         .iter()
@@ -126,15 +144,18 @@ pub fn requested_format(argv: &[OsString], env: &Env) -> (Option<Format>, Option
         }
     }
     if let Some(choice) = wanted {
-        return (choice.format(), None);
+        return RequestedFormat {
+            format: choice.format(),
+            is_flag: true,
+            error: None,
+        };
     }
-    match env.get("MEDIACTL_OUTPUT").map(choice) {
-        None => (None, None),
-        Some(Some(choice)) => (choice.format(), None),
-        Some(None) => (
-            None,
-            Some(Error::usage("MEDIACTL_OUTPUT must be auto, text or json")),
-        ),
+    let from_env = env.get("MEDIACTL_OUTPUT").map(choice);
+    RequestedFormat {
+        format: from_env.flatten().and_then(OutputChoice::format),
+        is_flag: false,
+        error: (from_env == Some(None))
+            .then(|| Error::usage("MEDIACTL_OUTPUT must be auto, text or json")),
     }
 }
 
@@ -194,12 +215,33 @@ pub enum Parsed {
     Text(String),
 }
 
-pub struct ParsedCommand(Group);
+pub struct ParsedCommand {
+    group: Group,
+    /// The full path, for example `secret set`.
+    name: String,
+}
 
 impl ParsedCommand {
     pub fn run(&self, runtime: &Runtime) -> Result<Outcome> {
-        run_group(&self.0, runtime)
+        run_group(&self.group, runtime)
     }
+
+    /// Whether the metadata says that the result is a text for another program.
+    pub fn gives_document(&self) -> bool {
+        metadata()
+            .find(|meta| meta.name == self.name)
+            .is_some_and(|meta| matches!(meta.output, CommandOutput::Document(_)))
+    }
+}
+
+fn name_of(matches: &ArgMatches) -> String {
+    let mut words = Vec::new();
+    let mut current = matches;
+    while let Some((word, below)) = current.subcommand() {
+        words.push(word);
+        current = below;
+    }
+    words.join(" ")
 }
 
 /// Reads the arguments after the program name.
@@ -210,9 +252,12 @@ pub fn parse(argv: &[OsString]) -> Result<Parsed> {
     let program = OsString::from("mediactl");
     let parsed = command()
         .try_get_matches_from(std::iter::once(&program).chain(argv))
-        .and_then(|matches| Cli::from_arg_matches(&matches));
+        .and_then(|matches| Ok((Cli::from_arg_matches(&matches)?, name_of(&matches))));
     match parsed {
-        Ok(cli) => Ok(Parsed::Command(Box::new(ParsedCommand(cli.group)))),
+        Ok((cli, name)) => Ok(Parsed::Command(Box::new(ParsedCommand {
+            group: cli.group,
+            name,
+        }))),
         Err(error)
             if matches!(
                 error.kind(),
@@ -293,8 +338,8 @@ mod tests {
 
     fn format_of(argv: &[&str], env: &[(&str, &str)]) -> (Option<Format>, bool) {
         let argv: Vec<OsString> = argv.iter().map(OsString::from).collect();
-        let (format, error) = requested_format(&argv, &env.iter().copied().collect());
-        (format, error.is_some())
+        let requested = requested_format(&argv, &env.iter().copied().collect());
+        (requested.format, requested.error.is_some())
     }
 
     #[test]

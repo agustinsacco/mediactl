@@ -416,15 +416,6 @@ fn an_app_without_an_api_log_gets_its_container_as_log_source() {
     );
 }
 
-fn person<'a>(stdin: &'a str, hidden: &[&'a str]) -> Input<'a> {
-    Input {
-        stdin,
-        hidden: hidden.to_vec(),
-        is_person: true,
-        ..Input::default()
-    }
-}
-
 #[test]
 fn the_wizard_goes_from_nothing_to_working() {
     let (radarr, plex) = (apps::arr("radarr"), apps::plex());
@@ -432,7 +423,7 @@ fn the_wizard_goes_from_nothing_to_working() {
     add_docker(&home, &radarr, "linuxserver/radarr", 7878);
     // Radarr: yes. Another: yes, after two wrong answers. Then no more, and read the key of Radarr from its file.
     let answers = format!("\nmaybe\ny\nnope\nplex\nnot a url\n{}\n\nn\ny\n", plex.url);
-    let run = home.run_with(&["init"], person(&answers, &[PLEX_TOKEN]));
+    let run = home.run_with(&["init"], Input::person(&answers, &[PLEX_TOKEN]));
     assert_eq!(
         (run.code, &run.json["ready"]),
         (0, &json!(true)),
@@ -442,7 +433,7 @@ fn the_wizard_goes_from_nothing_to_working() {
     assert_eq!(names(&run.json["services"], "name"), ["plex", "radarr"]);
     assert_eq!(run.hidden_questions.len(), 1);
     assert!(run.hidden_questions[0].starts_with("plex.token"));
-    let again = home.run_with(&["init"], person("n\n", &[]));
+    let again = home.run_with(&["init"], Input::person("n\n", &[]));
     assert_eq!(
         (&again.json["changed"], &again.json["ready"]),
         (&json!(false), &json!(true)),
@@ -456,7 +447,7 @@ fn a_cancelled_wizard_saves_nothing() {
     let app = apps::arr("radarr");
     let home = Home::new();
     add_docker(&home, &app, "linuxserver/radarr", 7878);
-    let run = home.run_with(&["init"], person("y\n", &[]));
+    let run = home.run_with(&["init"], Input::person("y\n", &[]));
     assert_eq!(run.kind(), "input_required");
     assert!(!home.config_path().exists());
 }
@@ -465,7 +456,10 @@ fn a_cancelled_wizard_saves_nothing() {
 fn secret_set_asks_without_echo_or_reads_a_pipe() {
     let home = Home::with_config("[services.plex]\nurl = \"http://127.0.0.1:1\"\n");
     let store = || fs::read_to_string(home.config_dir().join("secrets.json")).unwrap();
-    let typed = home.run_with(&["secret", "set", "plex.token"], person("", &[PLEX_TOKEN]));
+    let typed = home.run_with(
+        &["secret", "set", "plex.token"],
+        Input::person("", &[PLEX_TOKEN]),
+    );
     assert_eq!((typed.code, typed.hidden_questions.len()), (0, 1));
     assert_eq!(
         serde_json::from_str::<Value>(&store()).unwrap(),
@@ -474,7 +468,7 @@ fn secret_set_asks_without_echo_or_reads_a_pipe() {
     // A terminal that can't hide the text gives an error, and nothing is read.
     let visible = home.run_with(
         &["secret", "set", "plex.token"],
-        person("typed-in-the-open\n", &[]),
+        Input::person("typed-in-the-open\n", &[]),
     );
     assert_eq!(visible.kind(), "input_required");
     assert!(!store().contains("typed-in-the-open"));
@@ -679,7 +673,7 @@ fn the_wizard_says_that_a_login_is_needed() {
     let app = apps::tdarr(true);
     let home = Home::new();
     add_docker(&home, &app, "haveagitgat/tdarr", 8265);
-    let run = home.run_with(&["init"], person("y\nn\n", &[apps::TDARR_KEY]));
+    let run = home.run_with(&["init"], Input::person("y\nn\n", &[apps::TDARR_KEY]));
     assert_eq!(run.json["ready"], true, "{}", run.err);
     assert!(
         !run.hidden_questions[0].contains("optional"),

@@ -4,6 +4,7 @@ use std::process::ExitCode;
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
+use mediactl::adapters::plex::PLEX_TV;
 use mediactl::core::interrupt;
 use mediactl::core::runtime::Host;
 
@@ -24,9 +25,11 @@ fn main() -> ExitCode {
             stdout: &mut stdout,
             stderr: &mut stderr,
             read_hidden: &mut read_hidden,
-            now: Timestamp::now,
+            now: &Timestamp::now,
+            pause: &interrupt::pause,
             time_zone: TimeZone::system(),
             local_hosts: vec!["127.0.0.1".to_owned()],
+            plex_tv: PLEX_TV.to_owned(),
         };
         mediactl::run(&argv, &mut host)
     });

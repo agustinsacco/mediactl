@@ -7,5 +7,5 @@ pub mod run;
 pub mod server;
 
 pub use home::Home;
-pub use run::{Input, Run, feed};
+pub use run::{Clock, Input, Run, feed};
 pub use server::{FakeApp, Reply, Seen};

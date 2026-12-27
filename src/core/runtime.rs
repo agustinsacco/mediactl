@@ -7,9 +7,11 @@ use std::io::{self, Read, Write};
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
+use std::time::Duration;
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
+use url::Url;
 
 use super::app::{App, Field};
 use super::config::{self, Config, Service};
@@ -34,10 +36,14 @@ pub struct Host<'a> {
     pub stderr_is_terminal: bool,
     /// Asks for one line without echo. It must fail when the echo can't be turned off.
     pub read_hidden: &'a mut (dyn FnMut(&str) -> io::Result<String> + Send),
-    pub now: fn() -> Timestamp,
+    pub now: &'a (dyn Fn() -> Timestamp + Sync),
+    /// Waits this long. False when it was ended early, and the command should finish.
+    pub pause: &'a (dyn Fn(Duration) -> bool + Sync),
     pub time_zone: TimeZone,
     /// Where discovery always tries the default ports.
     pub local_hosts: Vec<String>,
+    /// The origin of plex.tv. It gets the Plex token, so nothing that a user or an app controls may change it.
+    pub plex_tv: String,
 }
 
 pub struct Runtime<'h> {
@@ -48,7 +54,12 @@ pub struct Runtime<'h> {
     pub interactive: bool,
     pub time_zone: TimeZone,
     pub local_hosts: Vec<String>,
-    now: fn() -> Timestamp,
+    /// For `http_to`.
+    pub plex_tv: String,
+    now: &'h (dyn Fn() -> Timestamp + Sync),
+    pause: &'h (dyn Fn(Duration) -> bool + Sync),
+    /// The format of results. Errors always have `format`.
+    result_format: Format,
     stdin_is_terminal: bool,
     pretty: bool,
     io: Mutex<Io<'h>>,
@@ -87,14 +98,18 @@ impl<'h> Runtime<'h> {
         } else {
             Format::Json
         };
+        let format = format.unwrap_or(auto);
         Self {
             env: host.env.clone(),
             redactor,
-            format: format.unwrap_or(auto),
+            format,
+            result_format: format,
             interactive: host.stdin_is_terminal && host.stderr_is_terminal,
             time_zone: host.time_zone.clone(),
             local_hosts: host.local_hosts.clone(),
+            plex_tv: host.plex_tv.clone(),
             now: host.now,
+            pause: host.pause,
             stdin_is_terminal: host.stdin_is_terminal,
             pretty: host.stdout_is_terminal,
             io: Mutex::new(Io {
@@ -112,6 +127,12 @@ impl<'h> Runtime<'h> {
     #[must_use]
     pub fn now(&self) -> Timestamp {
         (self.now)()
+    }
+
+    /// Waits between two results of a series. False when the command should finish now.
+    #[must_use]
+    pub fn pause(&self, duration: Duration) -> bool {
+        (self.pause)(duration)
     }
 
     pub fn config_file(&self) -> Result<PathBuf> {
@@ -240,6 +261,25 @@ impl<'h> Runtime<'h> {
         Ok(client)
     }
 
+    /// A client for another origin than the one of the service, for the one exception in the design: plex.tv. It sends
+    /// nothing of the service: the `headers` and the `proxy` of the config are for the address of the service only.
+    pub fn http_to(&self, service: &Service, origin: &str) -> Result<HttpClient> {
+        let url = Url::parse(origin)
+            .ok()
+            .filter(|url| url.scheme() == "https");
+        let Some(host) = url.as_ref().and_then(Url::host_str) else {
+            return Err(Error::internal("Another origin must be an https address"));
+        };
+        HttpClient::new(HttpSettings {
+            name: host,
+            url: origin,
+            proxy: None,
+            timeout: service.timeout,
+            roots: Some(self.trust_roots(service)?),
+            retry_reads: true,
+        })
+    }
+
     fn trust_roots(&self, service: &Service) -> Result<TrustRoots> {
         let system = self.system_roots();
         match &service.ca_file {
@@ -319,9 +359,14 @@ impl<'h> Runtime<'h> {
         String::from_utf8(bytes).map_err(|_| Error::usage("The input on stdin is not text"))
     }
 
+    /// For a command whose result is a text for another program. Errors keep their format.
+    pub fn print_results_as_text(&mut self) {
+        self.result_format = Format::Text;
+    }
+
     /// Prints a result. A command that gives a series of results calls it itself.
     pub fn emit(&self, outcome: &Outcome) -> Result<()> {
-        self.print(&outcome.render(self.format, self.pretty, &self.redactor))
+        self.print(&outcome.render(self.result_format, self.pretty, &self.redactor))
     }
 
     /// Prints text of mediactl's own, such as the help.
@@ -396,7 +441,7 @@ pub fn in_parallel<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync)
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::{Duration, Instant};
+    use std::time::Instant;
 
     #[test]
     fn parallel_work_keeps_the_order_and_does_not_add_up() {
