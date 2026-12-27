@@ -1,0 +1,558 @@
+//! Removes secrets from everything that mediactl prints.
+//!
+//! It works on string values before serialization, never on serialized JSON, so it can't break the structure.
+
+use std::collections::BTreeSet;
+use std::fmt::Write as _;
+use std::sync::{LazyLock, PoisonError, RwLock};
+
+use base64::Engine as _;
+use base64::engine::general_purpose::{STANDARD_NO_PAD, URL_SAFE_NO_PAD};
+use regex::{Captures, Regex, RegexBuilder};
+use serde_json::Value;
+
+pub const MASK: &str = "<redacted>";
+
+/// A shorter secret would hide ordinary words, so it is only hidden by field name and as a whole value.
+pub const STRONG_SECRET_CHARS: usize = 6;
+
+/// Words that mediactl itself prints. The app types, service names and error kinds are added at run time.
+const OWN_WORDS: &[&str] = &[
+    "mediactl",
+    "api_key",
+    "token",
+    "username",
+    "password",
+    "admin_password",
+];
+
+/// The invariant behind each `expect` in this file: the pattern is a constant, and a test uses it.
+const CONSTANT_PATTERN: &str = "a constant pattern compiles";
+
+/// Field names that hold a secret, whatever app they come from.
+static SECRET_NAME: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)^(.*api[-_ ]?key|.*passw(or)?d.*|pass|.*pass[-_]?(key|phrase)|.*token|.*secret|.*cookie.*|authorization|.*session[-_]?id|.*(auth|private|rss)[-_]?key|torrent[-_]?pass)$",
+    )
+    .expect(CONSTANT_PATTERN)
+});
+
+const PARAMETER: &str = r"(?:[\w.-]*(?:api[-_]?key|passw(?:or)?d|pass[-_]?key|token|secret|auth[-_]?key|rss[-_]?key|torrent[-_]?pass|session[-_]?id)|\bpass)";
+
+/// `name=value` in a URL or a command line. Any length counts.
+static PARAMETER_EQUALS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(&format!(r#"(?i)({PARAMETER}(?:=|%3D))([^\s&"'<>{{}}]+)"#)).expect(CONSTANT_PATTERN)
+});
+
+/// `name: value` and `name = "value"` in a log line. Short values are ordinary words.
+static PARAMETER_ASSIGNED: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(&format!(
+        r#"(?i)({PARAMETER}["']?\s*[:=]\s*["']?)([^\s&"'<>{{}},]{{8,}})"#
+    ))
+    .expect(CONSTANT_PATTERN)
+});
+
+static AUTHORIZATION: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r#"(?i)(authorization["']?\s*[:=]\s*["']?(?:(?:basic|bearer|digest)\s+)?)([^\s"'<>]{4,})"#,
+    )
+    .expect(CONSTANT_PATTERN)
+});
+
+static COOKIE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)(cookie\s*:\s*)([^\r\n<]+)").expect(CONSTANT_PATTERN));
+
+static URL_LOGIN: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"(://)([^/\s@"'<>]+)@"#).expect(CONSTANT_PATTERN));
+
+#[must_use]
+pub fn is_secret_name(name: &str) -> bool {
+    SECRET_NAME.is_match(name)
+}
+
+#[derive(Default)]
+pub struct Redactor {
+    state: RwLock<State>,
+}
+
+#[derive(Default)]
+struct State {
+    long: BTreeSet<String>,
+    short: BTreeSet<String>,
+    own_words: BTreeSet<String>,
+    long_pattern: Option<Pattern>,
+    own_pattern: Option<Pattern>,
+}
+
+enum Pattern {
+    Words(Regex),
+    /// The words did not compile. Hiding everything is the only safe answer.
+    Everything,
+}
+
+impl Redactor {
+    #[must_use]
+    pub fn new() -> Self {
+        let redactor = Self::default();
+        redactor.keep_words(OWN_WORDS);
+        redactor
+    }
+
+    /// Hides `secret` from now on, in each form in which it can appear.
+    pub fn add(&self, secret: &str) {
+        if secret.is_empty() {
+            return;
+        }
+        let mut state = self.state.write().unwrap_or_else(PoisonError::into_inner);
+        let forms = forms(secret);
+        if secret.chars().count() < STRONG_SECRET_CHARS {
+            state.short.extend(forms);
+        } else {
+            state.long.extend(forms);
+            state.long_pattern = alternation(&state.long);
+        }
+    }
+
+    /// Words of mediactl's own that stay readable, even when a secret is equal to one of them.
+    pub fn keep_words<'w>(
+        &self,
+        words: impl IntoIterator<Item = &'w (impl AsRef<str> + ?Sized + 'w)>,
+    ) {
+        let mut state = self.state.write().unwrap_or_else(PoisonError::into_inner);
+        state
+            .own_words
+            .extend(words.into_iter().map(|word| word.as_ref().to_owned()));
+        state.own_pattern = alternation(&state.own_words);
+    }
+
+    /// Whether `text` holds a registered secret of 6 or more characters. `config export` aborts on it.
+    #[must_use]
+    pub fn finds_secret(&self, text: &str) -> bool {
+        let state = self.state.read().unwrap_or_else(PoisonError::into_inner);
+        state.hide_long(text) != text
+    }
+
+    #[must_use]
+    pub fn text(&self, text: &str) -> String {
+        let state = self.state.read().unwrap_or_else(PoisonError::into_inner);
+        let hidden = state.hide_short(&state.hide_long(text));
+        drop(state);
+        hide_parameters(&hidden)
+    }
+
+    /// Hides secrets in the string values. Keys stay as they are.
+    #[must_use]
+    pub fn value(&self, value: &Value) -> Value {
+        self.redact(value, false)
+    }
+
+    /// For an answer that an app gave: there, a key can be a secret too.
+    #[must_use]
+    pub fn remote_value(&self, value: &Value) -> Value {
+        match value {
+            Value::Object(fields) => {
+                let renamed = fields
+                    .iter()
+                    .map(|(key, item)| {
+                        let shown = if is_secret_name(key) {
+                            key.clone()
+                        } else {
+                            self.text(key)
+                        };
+                        (shown, self.remote_value(item))
+                    })
+                    .collect();
+                self.value(&Value::Object(renamed))
+            }
+            Value::Array(items) => {
+                Value::Array(items.iter().map(|item| self.remote_value(item)).collect())
+            }
+            other => self.value(other),
+        }
+    }
+
+    fn redact(&self, value: &Value, below_secret_name: bool) -> Value {
+        match value {
+            Value::String(text) if below_secret_name && !text.is_empty() => MASK.into(),
+            Value::Number(_) if below_secret_name => MASK.into(),
+            Value::String(text) => self.text(text).into(),
+            Value::Array(items) => items
+                .iter()
+                .map(|item| self.redact(item, below_secret_name))
+                .collect(),
+            Value::Object(fields) => {
+                // Radarr and Sonarr describe settings as {"name": "apiKey", "value": "..."}.
+                let names_secret = ["name", "id", "key"].iter().any(|key| {
+                    fields
+                        .get(*key)
+                        .and_then(Value::as_str)
+                        .is_some_and(is_secret_name)
+                });
+                fields
+                    .iter()
+                    .map(|(key, item)| {
+                        let secret = below_secret_name
+                            || is_secret_name(key)
+                            || (names_secret && key == "value");
+                        (key.clone(), self.redact(item, secret))
+                    })
+                    .collect()
+            }
+            Value::Null | Value::Bool(_) | Value::Number(_) => value.clone(),
+        }
+    }
+}
+
+impl State {
+    fn hide_long(&self, text: &str) -> String {
+        let pattern = match &self.long_pattern {
+            None => return text.to_owned(),
+            Some(Pattern::Everything) => return MASK.to_owned(),
+            Some(Pattern::Words(pattern)) => pattern,
+        };
+        if !pattern.is_match(text) {
+            return text.to_owned();
+        }
+        let own = self.own_word_spans(text);
+        let mut out = String::with_capacity(text.len());
+        let mut copied = 0;
+        let mut position = 0;
+        while let Some(found) = pattern.find_at(text, position) {
+            if own
+                .iter()
+                .any(|span| span.0 <= found.start() && found.end() <= span.1)
+            {
+                // Another secret may start inside this word, so continue one character later.
+                position = next_boundary(text, found.start());
+                continue;
+            }
+            out.push_str(&text[copied..found.start()]);
+            out.push_str(MASK);
+            copied = found.end();
+            position = found.end();
+        }
+        out.push_str(&text[copied..]);
+        out
+    }
+
+    fn own_word_spans(&self, text: &str) -> Vec<(usize, usize)> {
+        let Some(Pattern::Words(pattern)) = &self.own_pattern else {
+            return Vec::new();
+        };
+        let word = |character: char| character.is_alphanumeric() || matches!(character, '-' | '_');
+        pattern
+            .find_iter(text)
+            .filter(|found| {
+                !text[..found.start()].ends_with(word) && !text[found.end()..].starts_with(word)
+            })
+            .map(|found| (found.start(), found.end()))
+            .collect()
+    }
+
+    fn hide_short(&self, text: &str) -> String {
+        if self.short.is_empty() {
+            return text.to_owned();
+        }
+        let hidden = |value: &str| self.short.contains(value) && !self.own_words.contains(value);
+        if hidden(text) {
+            return MASK.to_owned();
+        }
+        // The facts of a text result: `key=value`.
+        text.split_inclusive(char::is_whitespace)
+            .map(|part| {
+                let word = part.trim_end();
+                match word.split_once('=') {
+                    Some((key, value)) if hidden(value) => {
+                        format!("{key}={MASK}{}", &part[word.len()..])
+                    }
+                    _ => part.to_owned(),
+                }
+            })
+            .collect()
+    }
+}
+
+fn next_boundary(text: &str, position: usize) -> usize {
+    position + text[position..].chars().next().map_or(1, char::len_utf8)
+}
+
+/// Longest first, so a secret that starts with another one is hidden completely.
+fn alternation(words: &BTreeSet<String>) -> Option<Pattern> {
+    if words.is_empty() {
+        return None;
+    }
+    let mut sorted: Vec<&String> = words.iter().collect();
+    sorted.sort_by_key(|word| std::cmp::Reverse(word.len()));
+    let escaped: Vec<String> = sorted.iter().map(|word| regex::escape(word)).collect();
+    let pattern = RegexBuilder::new(&escaped.join("|"))
+        .size_limit(256 << 20)
+        .build()
+        .map_or(Pattern::Everything, Pattern::Words);
+    Some(pattern)
+}
+
+fn hide_parameters(text: &str) -> String {
+    let hide = |captures: &Captures<'_>| {
+        // A reference says where a secret is. It is not the secret.
+        if captures[2].starts_with("env:") || captures[2].starts_with("file:") {
+            captures[0].to_owned()
+        } else {
+            format!("{}{MASK}", &captures[1])
+        }
+    };
+    let text = URL_LOGIN.replace_all(text, format!("${{1}}{MASK}@"));
+    let text = PARAMETER_EQUALS.replace_all(&text, hide);
+    let text = PARAMETER_ASSIGNED.replace_all(&text, hide);
+    let text = AUTHORIZATION.replace_all(&text, hide);
+    COOKIE.replace_all(&text, hide).into_owned()
+}
+
+/// Every way in which an app, a URL or a log can write the same secret.
+fn forms(secret: &str) -> BTreeSet<String> {
+    let mut forms = BTreeSet::from([secret.to_owned()]);
+    let standard = STANDARD_NO_PAD.encode(secret);
+    for encoded in [&standard, secret] {
+        forms.extend(percent_forms(encoded));
+    }
+    forms.insert(URL_SAFE_NO_PAD.encode(secret));
+    forms.insert(standard);
+    forms.extend(json_forms(secret));
+    forms.insert(
+        secret
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('"', "&quot;"),
+    );
+    forms
+}
+
+fn percent_forms(text: &str) -> Vec<String> {
+    let encode = |keep: &[u8], lower: bool| {
+        text.bytes().fold(String::new(), |mut out, byte| {
+            if byte.is_ascii_alphanumeric() || keep.contains(&byte) {
+                out.push(char::from(byte));
+            } else if lower {
+                // Writing to a String can't fail.
+                let _ = write!(out, "%{byte:02x}");
+            } else {
+                let _ = write!(out, "%{byte:02X}");
+            }
+            out
+        })
+    };
+    let mut forms = Vec::new();
+    // RFC 3986, JavaScript's encodeURIComponent, a form, and a path or query that keeps its own delimiters.
+    for keep in [
+        b"-_.~".as_slice(),
+        b"-_.!~*'()",
+        b"-_.*",
+        b"-_.~!$&'()*+,;=:@/?",
+    ] {
+        for lower in [false, true] {
+            let encoded = encode(keep, lower);
+            forms.push(encoded.replace("%20", "+"));
+            forms.push(encoded);
+        }
+    }
+    forms
+}
+
+fn json_forms(secret: &str) -> Vec<String> {
+    let quoted = Value::from(secret).to_string();
+    let inner = &quoted[1..quoted.len() - 1];
+    let escape = |also: &str, upper: bool| {
+        inner.chars().fold(String::new(), |mut out, character| {
+            if character.is_ascii() && !also.contains(character) {
+                out.push(character);
+            } else {
+                for unit in character.encode_utf16(&mut [0; 2]) {
+                    // Writing to a String can't fail.
+                    let _ = if upper {
+                        write!(out, "\\u{unit:04X}")
+                    } else {
+                        write!(out, "\\u{unit:04x}")
+                    };
+                }
+            }
+            out
+        })
+    };
+    vec![
+        inner.to_owned(),
+        inner.replace('/', "\\/"),
+        escape("", false),
+        escape("", true),
+        // System.Text.Json, which Radarr and Sonarr use.
+        escape("+<>&'`", true).replace("\\\"", "\\u0022"),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+    use serde_json::json;
+
+    fn with(secrets: &[&str]) -> Redactor {
+        let redactor = Redactor::new();
+        for secret in secrets {
+            redactor.add(secret);
+        }
+        redactor
+    }
+
+    #[test]
+    fn hides_known_values_secret_fields_and_named_pairs() {
+        let redactor = with(&["s3cret+value/1"]);
+        assert_eq!(
+            redactor.text("a s3cret+value/1 b s3cret%2Bvalue%2F1 c s3cret%2bvalue%2f1"),
+            "a <redacted> b <redacted> c <redacted>"
+        );
+        let data = json!({
+            "apiKey": "x",
+            "nested": [{"name": "password", "value": "y"}, {"name": "host", "value": "z"}],
+            "items": [{"id": "cookieheader", "value": "z"}, {"key": "passkey", "value": 123_456}],
+            "harmless": "has s3cret+value/1",
+            "enabled": true,
+            "token": "",
+            "secret": {"inner": ["deep", 7, null]}
+        });
+        assert_eq!(
+            redactor.value(&data),
+            json!({
+                "apiKey": MASK,
+                "nested": [{"name": "password", "value": MASK}, {"name": "host", "value": "z"}],
+                "items": [{"id": "cookieheader", "value": MASK}, {"key": "passkey", "value": MASK}],
+                "harmless": "has <redacted>",
+                "enabled": true,
+                "token": "",
+                "secret": {"inner": [MASK, MASK, null]}
+            })
+        );
+    }
+
+    #[test]
+    fn hides_secret_parameters_that_it_does_not_know() {
+        let redactor = with(&[]);
+        for (text, expected) in [
+            (
+                "GET /api?apikey=ab12&t=caps",
+                "GET /api?apikey=<redacted>&t=caps",
+            ),
+            (
+                "url=http%3A%2F%2Fh%3Fpasskey%3Dabcdef",
+                "url=http%3A%2F%2Fh%3Fpasskey%3D<redacted>",
+            ),
+            (
+                "X-Plex-Token: abcdefgh1234 end",
+                "X-Plex-Token: <redacted> end",
+            ),
+            (r#"{"apiKey": "0123456789"}"#, r#"{"apiKey": "<redacted>"}"#),
+            (
+                "Authorization: Basic dXNlcjpwYXNz",
+                "Authorization: Basic <redacted>",
+            ),
+            ("Set-Cookie: Jackett=abc; path=/", "Set-Cookie: <redacted>"),
+            (
+                "http://user:pw@example.com/x",
+                "http://<redacted>@example.com/x",
+            ),
+        ] {
+            assert_eq!(redactor.text(text), expected);
+        }
+        for harmless in [
+            "--secret-ref radarr.api_key=env:RADARR_API_KEY",
+            "api_key = { env = \"RADARR_API_KEY\" }",
+            "Run: mediactl secret set radarr.api_key",
+            "token: none",
+        ] {
+            assert_eq!(redactor.text(harmless), harmless);
+        }
+    }
+
+    #[test]
+    fn a_secret_equal_to_an_own_word_does_not_break_the_result() {
+        let redactor = with(&["transmission", "radarr-4"]);
+        redactor.keep_words(&["transmission", "radarr-4k"]);
+        let data = json!({
+            "service": "transmission",
+            "url": "http://transmission:9091/transmission/rpc",
+            "other": "radarr-4k",
+            "password": "transmission",
+            "basic": "xtransmissionx"
+        });
+        assert_eq!(
+            redactor.value(&data),
+            json!({
+                "service": "transmission",
+                "url": "http://transmission:9091/transmission/rpc",
+                "other": "radarr-4k",
+                "password": MASK,
+                "basic": "x<redacted>x"
+            })
+        );
+    }
+
+    #[test]
+    fn a_short_secret_is_hidden_as_a_whole_value_only() {
+        let redactor = with(&["dog"]);
+        assert_eq!(
+            redactor.value(&json!({"note": "dog", "title": "Hot dog", "pass": "dog"})),
+            json!({"note": MASK, "title": "Hot dog", "pass": MASK})
+        );
+        assert_eq!(
+            redactor.text("x  name=dog  n=1\n"),
+            "x  name=<redacted>  n=1\n"
+        );
+    }
+
+    #[test]
+    fn a_secret_in_a_key_of_an_app_answer_is_hidden() {
+        let redactor = with(&["abcdef123"]);
+        assert_eq!(
+            redactor.remote_value(&json!({"abcdef123": {"password": "x"}, "ok": 1})),
+            json!({MASK: {"password": MASK}, "ok": 1})
+        );
+    }
+
+    #[test]
+    fn a_longer_secret_wins_over_its_beginning() {
+        assert_eq!(with(&["abcdef", "abcdefghij"]).text("abcdefghij"), MASK);
+    }
+
+    fn shape(value: &Value) -> Value {
+        match value {
+            Value::Array(items) => items.iter().map(shape).collect(),
+            Value::Object(fields) => fields
+                .iter()
+                .map(|(key, item)| (key.clone(), shape(item)))
+                .collect(),
+            _ => Value::Null,
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn no_form_of_a_secret_gets_through(secret in ".{6,40}", before in ".{0,8}", after in ".{0,8}") {
+            let redactor = Redactor::new();
+            redactor.add(&secret);
+            prop_assume!(!OWN_WORDS.iter().any(|word| word.contains(&secret)));
+            prop_assume!(!MASK.contains(&secret));
+            for form in forms(&secret) {
+                let text = format!("{before}{form}{after}");
+                prop_assert!(!redactor.text(&text).contains(&form), "{form:?} in {text:?}");
+                let value = redactor.value(&json!({"a": [text]}));
+                prop_assert!(!value["a"][0].as_str().unwrap().contains(&form));
+            }
+        }
+
+        #[test]
+        fn the_structure_never_changes(secret in "[a-z\"\\\\{}:,]{1,8}", key in "[a-z\"]{1,6}", text in ".{0,20}") {
+            let redactor = Redactor::new();
+            redactor.add(&secret);
+            let value = json!({key: [text, {"value": secret, "name": "x"}], "n": 1, "b": null});
+            prop_assert_eq!(shape(&redactor.value(&value)), shape(&value));
+        }
+    }
+}

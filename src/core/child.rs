@@ -1,0 +1,336 @@
+//! The only place that starts another program: secret commands, checks, log sources, `docker` and `kubectl`.
+//!
+//! There is no shell. The program gets no input, no `MEDIACTL_*` variable, and a time limit that always holds.
+
+use std::io::{self, Read};
+use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::mpsc::{RecvTimeoutError, SyncSender, sync_channel};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use nix::sys::signal::{Signal, killpg};
+use nix::unistd::Pid;
+
+use super::error::{Error, Result};
+use super::files::Env;
+
+pub const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(5);
+pub const SECRET_TIMEOUT: Duration = Duration::from_secs(30);
+
+pub struct ChildSpec<'a> {
+    /// The program and its arguments, exactly as they are passed on.
+    pub argv: &'a [String],
+    pub env: &'a Env,
+    /// `./script` in a config means a file beside the config, never one in the current directory.
+    pub config_dir: &'a Path,
+    pub timeout: Duration,
+    /// More output than this is read and dropped.
+    pub max_output_bytes: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Exit {
+    Code(i32),
+    Signal(i32),
+    TimedOut,
+}
+
+#[derive(Debug)]
+pub struct ChildOutput {
+    pub exit: Exit,
+    pub stdout: Vec<u8>,
+    pub stderr: Vec<u8>,
+    /// Some output was over the limit and is not in `stdout` or `stderr`.
+    pub truncated: bool,
+    pub duration: Duration,
+}
+
+impl ChildOutput {
+    #[must_use]
+    pub fn succeeded(&self) -> bool {
+        self.exit == Exit::Code(0)
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Stream {
+    Stdout,
+    Stderr,
+}
+
+/// Runs a program and collects its output.
+pub fn run(spec: &ChildSpec<'_>) -> Result<ChildOutput> {
+    let mut stdout = Vec::new();
+    let mut dropped = false;
+    let mut output = run_streaming(spec, &mut |chunk| {
+        dropped |= append(&mut stdout, chunk, spec.max_output_bytes);
+    })?;
+    output.stdout = stdout;
+    output.truncated |= dropped;
+    Ok(output)
+}
+
+/// Runs a program and gives each piece of stdout to `on_stdout` as it arrives. `stdout` of the result is empty.
+pub fn run_streaming(
+    spec: &ChildSpec<'_>,
+    on_stdout: &mut dyn FnMut(&[u8]),
+) -> Result<ChildOutput> {
+    let started = Instant::now();
+    let deadline = started + spec.timeout;
+    let mut group = Group::start(spec)?;
+    let mut output = ChildOutput {
+        exit: Exit::TimedOut,
+        stdout: Vec::new(),
+        stderr: Vec::new(),
+        truncated: false,
+        duration: Duration::ZERO,
+    };
+    let (sender, receiver) = sync_channel(16);
+    group.read_pipes(&sender)?;
+    // The channel closes when both readers reach the end of their pipe.
+    drop(sender);
+    let pipes_closed = loop {
+        match receiver.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            Ok(_) if Instant::now() >= deadline => break false,
+            Ok((Stream::Stdout, chunk)) => on_stdout(&chunk),
+            Ok((Stream::Stderr, chunk)) => {
+                output.truncated |= append(&mut output.stderr, &chunk, spec.max_output_bytes);
+            }
+            Err(RecvTimeoutError::Timeout) => break false,
+            Err(RecvTimeoutError::Disconnected) => break true,
+        }
+    };
+    // Dropping the receiver ends a reader whose pipe is still held open by a process that left the group.
+    drop(receiver);
+    if pipes_closed && let Some(status) = group.wait_until(deadline) {
+        output.exit = exit_of(status);
+    }
+    output.duration = started.elapsed();
+    Ok(output)
+}
+
+fn append(buffer: &mut Vec<u8>, chunk: &[u8], limit: usize) -> bool {
+    let room = limit.saturating_sub(buffer.len()).min(chunk.len());
+    buffer.extend_from_slice(&chunk[..room]);
+    room < chunk.len()
+}
+
+fn exit_of(status: ExitStatus) -> Exit {
+    match (status.code(), status.signal()) {
+        (Some(code), _) => Exit::Code(code),
+        (None, signal) => Exit::Signal(signal.unwrap_or_default()),
+    }
+}
+
+/// The child and everything that it starts. Dropping it before the child has ended kills the whole group.
+struct Group {
+    child: Child,
+    ended: bool,
+}
+
+impl Group {
+    fn start(spec: &ChildSpec<'_>) -> Result<Self> {
+        let Some((program, arguments)) = spec.argv.split_first() else {
+            return Err(Error::not_configured("A command in the config is empty"));
+        };
+        let mut command = Command::new(program_path(program, spec.config_dir));
+        command
+            .args(arguments)
+            .env_clear()
+            .envs(
+                spec.env
+                    .iter()
+                    .filter(|(name, _)| !name.as_encoded_bytes().starts_with(b"MEDIACTL_")),
+            )
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .process_group(0);
+        let child = command.spawn().map_err(|error| {
+            Error::not_configured(format!("Cannot start {program}: {}", error.kind()))
+        })?;
+        Ok(Self {
+            child,
+            ended: false,
+        })
+    }
+
+    fn read_pipes(&mut self, sender: &SyncSender<(Stream, Vec<u8>)>) -> Result<()> {
+        if let Some(pipe) = self.child.stdout.take() {
+            spawn_reader(pipe, Stream::Stdout, sender.clone())?;
+        }
+        if let Some(pipe) = self.child.stderr.take() {
+            spawn_reader(pipe, Stream::Stderr, sender.clone())?;
+        }
+        Ok(())
+    }
+
+    fn wait_until(&mut self, deadline: Instant) -> Option<ExitStatus> {
+        let mut pause = Duration::from_millis(1);
+        loop {
+            if let Ok(Some(status)) = self.child.try_wait() {
+                self.ended = true;
+                return Some(status);
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return None;
+            }
+            thread::sleep(pause.min(left));
+            pause = (pause * 2).min(Duration::from_millis(50));
+        }
+    }
+}
+
+impl Drop for Group {
+    fn drop(&mut self) {
+        if self.ended {
+            return;
+        }
+        // The child is not reaped yet, so its process ID can't belong to another group.
+        if let Ok(id) = i32::try_from(self.child.id()) {
+            // It fails only when the group is already gone.
+            let _ = killpg(Pid::from_raw(id), Signal::SIGKILL);
+        }
+        // Bounded, because a process that hangs in the kernel does not end at once.
+        self.wait_until(Instant::now() + Duration::from_secs(1));
+    }
+}
+
+fn program_path(program: &str, config_dir: &Path) -> PathBuf {
+    if program.contains('/') {
+        config_dir.join(program)
+    } else {
+        program.into()
+    }
+}
+
+/// Not a scoped thread: a scope would wait for a pipe that never closes.
+fn spawn_reader(
+    mut pipe: impl Read + Send + 'static,
+    stream: Stream,
+    sender: SyncSender<(Stream, Vec<u8>)>,
+) -> Result<()> {
+    let read = move || {
+        let mut buffer = [0; 16 << 10];
+        loop {
+            match pipe.read(&mut buffer) {
+                Ok(0) => return,
+                Ok(count) => {
+                    if sender.send((stream, buffer[..count].to_vec())).is_err() {
+                        return;
+                    }
+                }
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(_) => return,
+            }
+        }
+    };
+    thread::Builder::new()
+        .spawn(read)
+        .map(drop)
+        .map_err(|error| Error::internal(format!("Cannot start a thread: {}", error.kind())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::error::ErrorKind;
+
+    fn sh(script: &str, timeout_ms: u64, limit: usize) -> ChildOutput {
+        let argv = ["/bin/sh", "-c", script].map(String::from);
+        let env = [
+            ("PATH", "/usr/bin:/bin"),
+            ("MEDIACTL_X", "secret"),
+            ("OTHER", "kept"),
+        ]
+        .into_iter()
+        .collect();
+        run(&ChildSpec {
+            argv: &argv,
+            env: &env,
+            config_dir: Path::new("/"),
+            timeout: Duration::from_millis(timeout_ms),
+            max_output_bytes: limit,
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn collects_output_and_the_exit() {
+        let output = sh("echo out; echo err >&2; exit 3", 5000, 100);
+        assert_eq!(output.exit, Exit::Code(3));
+        assert_eq!(
+            (output.stdout, output.stderr),
+            (b"out\n".to_vec(), b"err\n".to_vec())
+        );
+        assert_eq!(sh("kill -9 $$", 5000, 100).exit, Exit::Signal(9));
+    }
+
+    #[test]
+    fn gets_no_input_and_no_mediactl_variable() {
+        let output = sh("cat; echo \"[$MEDIACTL_X$OTHER]\"", 5000, 100);
+        assert_eq!(output.stdout, b"[kept]\n");
+        assert!(output.succeeded());
+    }
+
+    #[test]
+    fn a_grandchild_that_keeps_the_pipe_open_is_stopped_at_the_limit() {
+        let marker = tempfile::NamedTempFile::new().unwrap();
+        let path = marker.path().display();
+        // The child ends at once. The grandchild would write to the file after the limit.
+        let output = sh(
+            &format!("(sleep 1; echo alive > {path}) & echo started"),
+            300,
+            100,
+        );
+        assert_eq!(output.exit, Exit::TimedOut);
+        assert_eq!(output.stdout, b"started\n");
+        assert!(
+            output.duration < Duration::from_millis(900),
+            "{:?}",
+            output.duration
+        );
+        thread::sleep(Duration::from_millis(1100));
+        assert_eq!(std::fs::read(marker.path()).unwrap(), b"");
+    }
+
+    #[test]
+    fn endless_output_is_cut_and_stopped() {
+        let output = sh("while :; do echo xxxxxxxxxxxxxxxx; done", 300, 1000);
+        assert_eq!(output.exit, Exit::TimedOut);
+        assert_eq!(output.stdout.len(), 1000);
+        assert!(output.truncated);
+        assert!(output.duration < Duration::from_secs(3));
+    }
+
+    #[test]
+    fn a_child_that_closes_its_pipes_still_has_a_limit() {
+        let output = sh("exec >&- 2>&-; sleep 5", 200, 100);
+        assert_eq!(output.exit, Exit::TimedOut);
+        assert!(output.duration < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn a_relative_program_is_beside_the_config() {
+        assert_eq!(
+            program_path("./key.sh", Path::new("/c")),
+            Path::new("/c/./key.sh")
+        );
+        assert_eq!(
+            program_path("/bin/op", Path::new("/c")),
+            Path::new("/bin/op")
+        );
+        assert_eq!(program_path("op", Path::new("/c")), Path::new("op"));
+        let error = run(&ChildSpec {
+            argv: &["no-such-program-here".to_owned()],
+            env: &Env::default(),
+            config_dir: Path::new("/"),
+            timeout: Duration::from_secs(1),
+            max_output_bytes: 10,
+        });
+        assert_eq!(error.unwrap_err().kind, ErrorKind::NotConfigured);
+    }
+}
