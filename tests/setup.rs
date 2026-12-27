@@ -687,3 +687,35 @@ fn the_wizard_says_that_a_login_is_needed() {
         run.hidden_questions
     );
 }
+
+#[test]
+fn a_message_names_the_file_that_cannot_be_read() {
+    let home = Home::new();
+    let missing = home.directory.path().join("run/secrets/plex_token");
+    let refused = home.directory.path().join("closed_token");
+    write(&refused, "x", 0o000);
+    for (field, path) in [("file", &missing), ("file", &refused)] {
+        home.write_config(&format!(
+            "version = 1\n[services.plex]\nurl = \"http://127.0.0.1:1\"\ntoken = {{ {field} = \"{}\" }}\n",
+            path.display()
+        ));
+        let message = home.run(&["doctor"]).service("plex")["problem"]["message"].clone();
+        let message = message.as_str().unwrap();
+        assert!(
+            message.contains(path.to_str().unwrap()) && message.contains("plex.token"),
+            "{message}"
+        );
+        assert!(!message.contains("<redacted>"), "{message}");
+    }
+    home.write_config("version = 1\n[services.transmission]\nurl = \"http://127.0.0.1:1\"\napi_key = { env = \"X\" }\n");
+    let error = home.run(&["status"]).error();
+    let message = error["message"].as_str().unwrap();
+    assert!(
+        message.contains("transmission has no such secret"),
+        "{message}"
+    );
+    assert!(
+        message.contains("services.transmission.api_key"),
+        "{message}"
+    );
+}

@@ -93,7 +93,7 @@ fn read_body(data: &str, runtime: &Runtime) -> Result<Value> {
 }
 
 fn read_file(path: &str) -> Result<String> {
-    let problem = |reason: String| Error::usage(format!("Cannot read {path}: {reason}"));
+    let problem = |reason: String| Error::usage(format!("Cannot read {path} ({reason})"));
     let file = File::open(path).map_err(|error| problem(error.kind().to_string()))?;
     let mut text = String::new();
     file.take(MAX_BODY_BYTES + 1)

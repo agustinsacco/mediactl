@@ -149,7 +149,7 @@ impl Group {
             .stderr(Stdio::piped())
             .process_group(0);
         let child = command.spawn().map_err(|error| {
-            Error::not_configured(format!("Cannot start {program}: {}", error.kind()))
+            Error::not_configured(format!("Cannot start {program} ({})", error.kind()))
         })?;
         Ok(Self {
             child,

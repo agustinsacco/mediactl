@@ -18,7 +18,7 @@ use super::files::{self, Env};
 use super::http::{HttpClient, HttpSettings, TrustRoots};
 use super::output::{Format, Outcome};
 use super::redact::Redactor;
-use super::secret::{self, Secret, SecretRef};
+use super::secret::{self, Secret, SecretRef, SecretSource};
 
 /// A stored secret or a request body is far smaller.
 const MAX_STDIN_BYTES: u64 = 16 << 20;
@@ -127,7 +127,10 @@ impl<'h> Runtime<'h> {
 
     pub fn optional_config(&self) -> Result<Option<&Config>> {
         let loaded = self.config.get_or_init(|| {
-            let config = config::load(&self.config_file()?)?;
+            let path = self.config_file()?;
+            self.redactor.keep_path(&path);
+            self.redactor.keep_path(&secret::store_path(&path));
+            let config = config::load(&path)?;
             if let Some(config) = &config {
                 self.keep_names(config);
             }
@@ -136,7 +139,7 @@ impl<'h> Runtime<'h> {
         loaded.as_ref().map(Option::as_ref).map_err(Clone::clone)
     }
 
-    /// Keeps the service names readable, even when a password is equal to one.
+    /// Keeps the service names readable, even when a password is equal to one, and the files that hold a secret.
     pub fn keep_names(&self, config: &Config) {
         let names: Vec<&str> = config
             .all_services()
@@ -144,6 +147,15 @@ impl<'h> Runtime<'h> {
             .map(|item| item.name.as_str())
             .collect();
         self.redactor.keep_words(names.as_slice());
+        let directory = self.config_file().unwrap_or_default();
+        for service in config.all_services() {
+            for reference in service.secrets.values().chain(service.headers.values()) {
+                if let SecretSource::File(path) = &reference.source {
+                    self.redactor
+                        .keep_path(&files::directory_of(&directory).join(path));
+                }
+            }
+        }
     }
 
     /// The value of a secret field, from the config, the environment or the secret store.

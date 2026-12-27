@@ -63,7 +63,7 @@ impl TrustRoots {
         let problem =
             |text: &str| Error::not_configured(format!("ca_file {} {text}", path.display()));
         let pem = std::fs::read(path)
-            .map_err(|error| problem(&format!("can't be read: {}", error.kind())))?;
+            .map_err(|error| problem(&format!("can't be read ({})", error.kind())))?;
         let mut roots = self.0.as_ref().clone();
         let before = roots.len();
         for item in parse_pem(&pem) {

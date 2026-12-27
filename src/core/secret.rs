@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::fs::File;
-use std::io::Read as _;
+use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -222,9 +222,7 @@ impl SecretRef {
             SecretSource::Literal(value) => return Ok(value.clone()),
             SecretSource::Env(name) => env
                 .get(name)
-                .ok_or_else(|| {
-                    Error::not_configured(format!("{label}: the variable {name} is not set"))
-                })?
+                .ok_or_else(|| no_value(label, &format!("the variable {name} is not set")))?
                 .to_owned(),
             SecretSource::File(path) => read_file(label, &config_dir.join(path))?,
             SecretSource::Command(argv) => run_command(label, argv, env, config_dir)?,
@@ -233,7 +231,7 @@ impl SecretRef {
     }
 
     fn extract(&self, label: &str, raw: &str) -> Result<String> {
-        let problem = |text: &str| Error::not_configured(format!("{label}: {text}"));
+        let problem = |text: &str| no_value(label, text);
         let matched = match &self.pattern {
             None => raw.to_owned(),
             Some(pattern) => Regex::new(pattern)
@@ -270,14 +268,19 @@ fn decode_base64(text: &str) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
+/// `label` never stands before a colon: the redactor takes what follows `api_key:` for a secret.
+fn no_value(label: &str, reason: &str) -> Error {
+    Error::not_configured(format!("There is no value for {label}, because {reason}"))
+}
+
 fn read_file(label: &str, path: &Path) -> Result<String> {
-    let problem = |text: &str| Error::not_configured(format!("{label}: {} {text}", path.display()));
-    let file =
-        File::open(path).map_err(|error| problem(&format!("can't be read: {}", error.kind())))?;
+    let problem = |text: &str| no_value(label, &format!("{} {text}", path.display()));
+    let unreadable = |error: io::Error| problem(&format!("can't be read ({})", error.kind()));
+    let file = File::open(path).map_err(unreadable)?;
     let mut bytes = Vec::new();
     file.take(MAX_SOURCE_BYTES as u64 + 1)
         .read_to_end(&mut bytes)
-        .map_err(|error| problem(&format!("can't be read: {}", error.kind())))?;
+        .map_err(unreadable)?;
     if bytes.len() > MAX_SOURCE_BYTES {
         return Err(problem("is too large"));
     }
@@ -297,18 +300,15 @@ fn run_command(label: &str, argv: &[String], env: &Env, config_dir: &Path) -> Re
     let problem = match output.exit {
         Exit::Code(0) if output.truncated => "printed too much".to_owned(),
         Exit::Code(0) => {
-            return String::from_utf8(output.stdout).map_err(|_| {
-                Error::not_configured(format!("{label}: the output of {program} is not text"))
-            });
+            return String::from_utf8(output.stdout)
+                .map_err(|_| no_value(label, &format!("the output of {program} is not text")));
         }
         Exit::Code(code) => format!("ended with exit code {code}"),
         Exit::Signal(signal) => format!("was stopped by signal {signal}"),
         Exit::TimedOut => format!("did not end within {} s", SECRET_TIMEOUT.as_secs()),
     };
-    Err(
-        Error::not_configured(format!("{label}: the command {program} {problem}"))
-            .with_hint("Run the command yourself to see its message. mediactl does not show it."),
-    )
+    Err(no_value(label, &format!("the command {program} {problem}"))
+        .with_hint("Run the command yourself to see its message. mediactl does not show it."))
 }
 
 /// The variable that is read when the config has no reference: `MEDIACTL_RADARR_4K_API_KEY`.

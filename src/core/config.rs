@@ -278,21 +278,25 @@ pub fn load(path: &Path) -> Result<Option<Config>> {
 
 /// `path` is for messages, and for the paths in the config that are relative to it.
 pub fn parse(text: &str, path: &Path) -> Result<Config> {
+    // The key stands last. After `api_key:` the redactor takes the next word for a secret.
     let problem = |at: &str, problem: &str| {
-        Error::not_configured(format!("{}: {at}{problem}", path.display()))
+        Error::not_configured(format!(
+            "The config {} is not valid: {problem} ({at})",
+            path.display()
+        ))
     };
     let raw: RawConfig = toml::from_str(text).map_err(|error| {
         let line = error
             .span()
             .and_then(|span| text.get(..span.start))
             .map_or(0, |before| before.matches('\n').count() + 1);
-        problem(&format!("line {line}: "), &without_values(error.message()))
+        problem(&format!("line {line}"), &without_values(error.message()))
     })?;
     if raw.version != 1 {
-        return Err(problem("version: ", "only version 1 is known"));
+        return Err(problem("version", "only version 1 is known"));
     }
     raw.check(files::directory_of(path))
-        .map_err(|(at, text)| problem(&format!("{at}: "), &text))
+        .map_err(|(at, text)| problem(&at, &text))
 }
 
 /// The parser repeats the value that it did not like. It could be a secret in the wrong place.

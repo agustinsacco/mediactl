@@ -101,7 +101,7 @@ fn install(directory: &Path) -> Result<Outcome> {
     let target = directory.join("mediactl");
     let cannot = |error: io::Error| {
         Error::usage(format!(
-            "Cannot write the skill to {}: {}",
+            "Cannot write the skill to {} ({})",
             target.display(),
             error.kind()
         ))
