@@ -57,16 +57,18 @@ wait_for() {
   log "ready: $what"
 }
 
-# http APP METHOD PATH [JSON]: prints the body, fails on an HTTP error. The key comes from a file, not from argv.
+# http APP METHOD PATH [JSON]: prints the body. On an HTTP error it shows the body on stderr and fails. The key comes from a file, not from argv.
 http() {
-  local app=$1 method=$2 path=$3 base
+  local app=$1 method=$2 path=$3 base answer code=0
   base=${app^^}
   local args=(-sS --fail-with-body -m 120 -X "$method" -H "@$WORK/headers/$app" "${!base}$path")
   if [ $# -gt 3 ]; then
-    printf '%s' "$4" | curl "${args[@]}" -H 'Content-Type: application/json' --data-binary @-
+    answer=$(printf '%s' "$4" | curl "${args[@]}" "${json_type[@]}" --data-binary @-) || code=$?
   else
-    curl "${args[@]}"
+    answer=$(curl "${args[@]}") || code=$?
   fi
+  [ "$code" = 0 ] || { log "$app $method $path failed: $(head -c 600 <<<"$answer")"; return "$code"; }
+  printf '%s\n' "$answer"
 }
 
 # Jackett sends every visitor through a cookie check, also when there is no password.

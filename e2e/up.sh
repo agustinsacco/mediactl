@@ -36,6 +36,7 @@ ffmpeg_make() { compose run --rm -T ffmpeg -hide_banner -loglevel error -y "$@";
 
 make_media() {
   mkdir -p "$WORK/make" "$WORK/media/plex/Lab Test Film (2020)" "$WORK/media/tdarr" "$WORK/www"
+  compose pull -q ffmpeg
   # Ten minutes at one frame a second: long enough that Radarr and Sonarr do not call it a sample.
   ffmpeg_make -f lavfi -i testsrc=size=1920x1080:rate=1:duration=600 -f lavfi -i sine=duration=600 \
     -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -b:a 32k -metadata title=Lab /make/good.mkv
