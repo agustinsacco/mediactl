@@ -3,7 +3,7 @@
 use std::cmp::Reverse;
 use std::time::Duration;
 
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value, json};
 
 use super::ArrClient;
@@ -25,8 +25,11 @@ pub struct Release {
     pub title: String,
     pub protocol: Option<String>,
     quality: Option<QualityOf>,
+    #[serde(default, deserialize_with = "count")]
     pub size: Option<u64>,
+    #[serde(default, deserialize_with = "count")]
     pub seeders: Option<u64>,
+    #[serde(default, deserialize_with = "count")]
     pub leechers: Option<u64>,
     pub publish_date: Option<String>,
     pub custom_format_score: Option<i64>,
@@ -38,6 +41,12 @@ pub struct Release {
     mapped_season_number: Option<u32>,
     episode_numbers: Option<Vec<u32>>,
     mapped_episode_numbers: Option<Vec<u32>>,
+}
+
+/// A number below zero is not known. One odd release must not make the whole list unreadable.
+fn count<'de, D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Option<u64>, D::Error> {
+    let number = Option::<i64>::deserialize(deserializer)?;
+    Ok(number.and_then(|number| u64::try_from(number).ok()))
 }
 
 /// How a release, a queue item and an event name their quality.

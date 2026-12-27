@@ -410,3 +410,32 @@ fn a_link_in_a_title_or_a_reason_is_cut() {
     let grabbed = home.run(&["movie", "grab", &first_ref(&run)]).out;
     assert!(!format!("{}{text}{grabbed}", run.out).contains("pass-in"));
 }
+
+#[test]
+fn a_negative_count_does_not_hide_the_releases() {
+    for (app, argv) in [MOVIE, EPISODE] {
+        let fake = Library::new(app, "latest")
+            .with(|state| {
+                state.releases.truncate(2);
+                // An indexer that reports fewer peers than seeders.
+                for name in ["leechers", "seeders", "size"] {
+                    state.releases[0][name] = (-3).into();
+                }
+            })
+            .start();
+        let run = home(&[(app, &fake.url)]).run(argv);
+        assert_eq!(
+            (run.code, &run.json["total"]),
+            (0, &json!(2)),
+            "{}",
+            run.err
+        );
+        let items = run.json["items"].as_array().unwrap();
+        let unknown = items.iter().filter(|item| {
+            ["leechers", "seeders", "size_bytes"]
+                .iter()
+                .all(|name| item[*name].is_null())
+        });
+        assert_eq!(unknown.count(), 1);
+    }
+}
