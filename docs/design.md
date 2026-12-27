@@ -1,6 +1,6 @@
 # mediactl design
 
-One static binary that operates a self-hosted media stack: Radarr, Sonarr, Transmission, Jackett, FlareSolverr, Plex and Tdarr. People and AI agents use the same commands. A user may have any subset of the apps, more than one of an app, and any hosting: bare metal, Docker, Kubernetes, a NAS, or another machine.
+One static binary that operates a self-hosted media stack: Radarr, Sonarr, Transmission, Jackett, FlareSolverr, Plex and Tdarr. People and AI agents use the same commands. A user may have any subset of the apps, more than one of an app, and any hosting: bare metal, Docker, Kubernetes, a NAS, or another machine. mediactl itself runs on Linux and macOS.
 
 This document is the contract. Code, tests and the agent skill follow it. Change it in the same commit as the behavior.
 
@@ -8,17 +8,18 @@ This document is the contract. Code, tests and the agent skill follow it. Change
 
 1. **HTTP first.** Every feature that an app's HTTP API can support uses only that API. Docker, Kubernetes, journald, files and commands are optional log sources, never requirements.
 2. **Subset by design.** An app that is not configured is skipped by reports. Its commands fail with `not_configured`. One app that is down never hides the others.
-3. **No secret leaves.** Not in argv, not in output, not in an error, not to another host.
-4. **Honest machine contract.** JSON shapes, error kinds, exit codes and `mutating` flags are public API. Unknown means an error, never a silent default.
+3. **No secret leaves.** Not in argv, not in output, not in an error, not to another host. The one exception is the Plex token, which `plex users` sends to plex.tv.
+4. **Honest machine contract.** JSON shapes, error kinds, exit codes and `mutating` flags are public API. Unknown means an error, never a silent default. "I could not check" is never reported as "all is well".
 5. **Nothing site-specific.** No profile IDs, library IDs, node names, paths or addresses in code. Discover them, or read them from the config.
 6. **Remote text is data.** Titles, release names and log lines come from strangers. They are never executed, never interpolated into a shell, a path or a URL without encoding, and never printed with control characters.
 
 ## 2. Stack
 
-- Rust, edition 2024, stable toolchain, `#![forbid(unsafe_code)]`. One package: library `mediactl` plus a thin `main.rs`, so tests call the library.
+- Rust, edition 2024, stable toolchain, `unsafe_code = "forbid"`. One package: library `mediactl` plus a thin `main.rs`, so tests call the library.
 - **Blocking I/O with `std::thread::scope`** for fan-out. No async runtime: the tool makes a handful of requests, and threads keep the code and the binary small.
-- `ureq` 3 with rustls (`ring`). Trust roots are the union of the system store, the bundled Mozilla roots and `ca_file`. A minimal container without a system store still works.
-- `clap` derive, `serde`/`serde_json`, `toml` to read and `toml_edit` to change the config without losing comments, `jiff` for time, `regex` (linear time, safe for user patterns), `roxmltree` for XML, `zip` with only `deflate`.
+- **HTTP:** `ureq` 3.6 with `default-features = false` and `rustls-no-provider`, `gzip`, `socks-proxy`; `rustls` 0.23 with `ring`, `std`, `tls12`. ureq's own `rustls` feature is not used, because it builds a C library.
+- **Trust roots:** the system store. The bundled Mozilla roots are used only when the system store is empty, as in a minimal container, so a CA that the machine's admin removed stays removed. `ca_file` adds to either. There is no option to turn verification off.
+- `clap` derive and `clap_complete`, `serde`/`serde_json`, `toml` to read and `toml_edit` to change the config without losing comments, `jiff` for time, `regex` (linear time, safe for user patterns), `roxmltree` for XML, `zip` with inflate only, `sha2`, `base64`, `url`, `dialoguer` for prompts, `nix` for a safe process-group kill.
 - Tests: `assert_cmd`, `tempfile`, `proptest`, `jsonschema`, and an in-repo fake HTTP server on `std::net`.
 - Lints: `clippy::pedantic` as warnings with a short allow list, `-D warnings` in CI. No `unwrap`/`expect`/`panic` outside tests, except on a documented invariant.
 
@@ -28,7 +29,7 @@ This document is the contract. Code, tests and the agent skill follow it. Change
 src/main.rs                 collects argv, env and stdio, calls mediactl::run, exits
 src/lib.rs                  run(argv, &mut Host) -> exit code
 src/cli.rs                  top-level clap enum, global options, dispatch
-src/core/                   error, redact, secret, config, http, output, time, files, runtime
+src/core/                   error, redact, secret, config, http, child, output, time, files, runtime
 src/adapters/<app>.rs       everything about talking to one app
 src/discovery/              candidates (ports, docker, kubernetes), fingerprints, merge
 src/logs/                   log sources, line parsing, filters, grouping
@@ -52,46 +53,70 @@ One command group is one file, or one directory if it grows. A command file may 
 | `usage` | 2 | no | Unknown command, bad flag or value |
 | `not_configured` | 3 | no | No config, service or secret |
 | `auth` | 4 | no | Credential rejected, or a login page answered |
-| `unreachable` | 5 | yes | No connection, or HTTP 502, 503, 504 |
-| `timeout` | 6 | yes | No answer in time |
+| `unreachable` | 5 | yes | No connection, or HTTP 429, 502, 503, 504, and nothing that changes state was sent |
+| `timeout` | 6 | yes | No answer in time, and nothing that changes state was sent |
 | `not_found` | 7 | no | The app has no such item or path |
 | `bad_response` | 8 | no | The app answered with something unexpected |
 | `conflict` | 9 | no | Something different already exists |
-| `insecure_config` | 10 | no | A file with secrets is open to other users |
+| `insecure_config` | 10 | no | Another user can change the config, or read a secret in it |
 | `input_required` | 11 | no | Input or a confirmation is needed, and nobody can answer |
-| `partial` | 12 | no | A command that changes several things changed only some. `message` says which |
+| `partial` | 12 | no | A command that changes several things changed only some. stdout still holds the result, with `changed` and `problem` for each item |
+| `rejected` | 13 | no | The app refused the request as invalid. `message` holds the app's own words |
+| `tls` | 14 | no | The certificate is not trusted, or is for another name |
+| `unknown_outcome` | 15 | no | A request that changes something was sent and no clear answer came. The change may have happened. `hint` names the command that shows the state |
 
 Exit 20 (`problems_found`) is an outcome, not an error: a complete report found problems. Only `doctor`, `errors` and `check` use it. Exit 21 (`changes_pending`) is the same idea for `config diff`.
 
+A panic prints only `internal error at <file>:<line>` and exits 1.
+
 ### Output
 
-- `--output auto|text|json` (`-o`), `--json` as an alias, `MEDIACTL_OUTPUT` as the default. `auto` is text on a terminal and JSON in a pipe.
+- Global options are exactly `--output auto|text|json` (`-o`) and `--json` as an alias. `MEDIACTL_OUTPUT` is the default. `auto` looks only at stdout: text on a terminal, JSON in a pipe. The format is decided from argv and the environment before clap runs, so usage errors use it too.
 - stdout holds only the result. Notes and progress go to stderr.
-- JSON: `snake_case` names, times as RFC 3339 UTC, sizes in bytes with an `_bytes` suffix, durations with a `_seconds` suffix, ratios from 0 to 1. A missing value is `null`, not absent.
-- Lists are `{"items": [...], "total": N, "truncated": bool}`. Every command that can return many items has `--limit`.
+- JSON: `snake_case` names, times as RFC 3339 UTC, sizes in bytes with a `_bytes` suffix, durations with a `_seconds` suffix, ratios from 0 to 1. A missing value is `null`, not absent.
+- Lists are `{"items": [...], "total": N, "truncated": bool}`. `total` counts matches before the limit. Every command that can return many items has `--limit`.
 - A command that changes something returns `"changed": bool`.
 - An error in JSON mode is one line, the last line of stderr: `{"error":{"kind","message","hint"}}`.
-- Text: one item per line, `key=value` facts, two-space columns, no colour, no box drawing. Control characters are removed.
-- Reports over several apps return one entry per service with `problem: null | {kind,message,hint}`.
+- Text: one item per line, `key=value` facts, two-space columns, no colour, no box drawing. Control characters are removed, also bidirectional overrides.
 
 ### Runtime
 
-A command gets a `&Runtime`: environment, config path, output format, redactor, stdin, `interactive`, and a clock. It returns `Outcome { data: serde_json::Value, text: String, exit: u8 }`. It never prints, never reads globals and never exits. This makes every command testable in one process.
+A command gets a `&Runtime`: environment, config, output format, redactor, stdin, `interactive` (stdin and stderr are terminals), and a clock. It returns `Outcome { data: serde_json::Value, text: String, exit: u8 }`. It never prints by itself, never reads globals and never exits. This makes every command testable in one process. The Runtime also has:
+
+- `note(text)`: stderr, redacted.
+- `prompt(question)` and `prompt_secret(question)`: `input_required` when `interactive` is false. A secret prompt fails if echo cannot be turned off. It never reads a visible line.
+- `emit(Outcome)`: for a command that produces a series of results (`encode guard --watch`).
 
 ### Service selection
 
-`--service <name>` picks an instance. Without it: the only configured service of that type, or the one with `default = true`. With several and no default, the error is `usage` and lists the names.
+Each command declares a scope in its metadata. `--service` is an option of the command, not a global one.
+
+- **`one(type)`**: movie, show, plex, encode, torrents, queue retry, logs, api, secret set. `--service NAME`, else the only service of that type, else the one with `default = true`, else `usage` with the names. A name of another type is `usage`.
+- **`many(types)`**: status, errors, doctor, queue, history, indexers, config. Every configured service of those types, or only the named ones; `--service` may repeat.
+
+In `status` and `doctor`, each item is a service, with `problem: null | {kind,message,hint}`. The other `many` commands add `"services": [{"service","type","problem"}]` to the list, and every item has `service`. They exit 0 when at least one selected service answered. When all failed, they fail with the first one's kind. `status`, `doctor` and `errors` are reports: they never fail because a service is down.
+
+### Time values
+
+`--since` takes `<N>m|h|d|w` (a day is exactly 24 hours), an RFC 3339 time, or `YYYY-MM-DD[ HH:MM]` in the zone of the machine that runs mediactl. Anything else is `usage`.
 
 ### HTTP client
 
+- Only `core/http` builds a client: `proxy(None)` unless the service sets `proxy`, no redirects, status codes are not errors, and an explicit body limit on every read. ureq's defaults do the opposite of each.
 - Requests go only to the configured origin and below its path prefix. Absolute, protocol-relative, backslash and `..` paths are `usage` errors, also when percent-encoded.
-- Redirects are never followed. A redirect to a login page is `auth`. The message shows the target without its query.
-- Proxies from the environment are not used, because an unexpected proxy would see credentials. `proxy = "..."` in the config is explicit.
-- GET is retried twice on 502, 503, 504 and a reset connection. Other methods are never retried.
+- **The plex.tv exception.** `plex users` calls `https://plex.tv/api/servers/<machine id>/shared_servers`. The origin is a constant in the Plex adapter. The request carries only the Plex token in a header, never the service's `headers`. It uses HTTPS and follows no redirect. `--local`, or `plex_tv = false` on the service, skips it. If it fails, `shares` is `null` with a `problem`, and the server's own accounts are still returned.
+- Proxies from the environment are not used, because an unexpected proxy would see credentials. `proxy` is a key of a service.
+- **Retries.** The adapter marks each request as a read or a write. The method does not decide: Tdarr and Transmission read with POST, and a Plex GET can start a scan. A read is retried twice on 502, 503, 504 and a reset connection. Writes, and everything sent by `api`, are never retried. A write that was sent and got 502, 503, 504, a reset or no answer is `unknown_outcome`. A refused connection was never sent, so it stays `unreachable`.
+- **Status to kind.** 400 and 422: `rejected`. 401 and 403: `auth`. 404: `not_found`. 409: `conflict`. 429, 502, 503, 504: `unreachable`. Other 5xx: `bad_response`. A redirect: `auth` when the target path looks like a login, else `bad_response` with the hint to set the final address as `url`. The message shows the target without its query. An adapter can ask for the raw answer when it needs one (Transmission's 409, Jackett's login).
 - Default timeout 30 s, set per service. Release searches use 180 s.
 - Response bodies are capped (64 MiB, 256 MiB for the Plex log bundle). Past the cap is `bad_response`.
 - HTML where JSON is expected is `bad_response` with a hint about login pages and proxies.
 - An API key travels in a header when the app accepts one. Jackett needs it in the query, so request URLs never appear in messages.
+- A name that ends in `.local` and does not resolve gets a hint: the static Linux build cannot use mDNS, use the IP address.
+
+### Child processes
+
+One function in `core/child` starts every external program: secret `command`, `[checks]`, log sources, `docker`, `kubectl`, `journalctl`, `cpu_command`. No shell. stdin is null. stdout and stderr are pipes, each read on its own thread with a byte cap. The child gets its own process group. At the time limit the whole group is killed and the readers are dropped, so a grandchild that keeps the pipe open cannot hang mediactl. Limits: secrets 30 s, discovery 5 s, checks and log sources `timeout_seconds` (60). `MEDIACTL_*` variables are removed from the child's environment. The stderr of a secret command is never shown, only its exit code.
 
 ### Secrets
 
@@ -106,13 +131,25 @@ api_key = { command = ["op", "read", "op://home/radarr/key"] }
 api_key = { command = ["kubectl", "get", "secret", "..."], encoding = "base64" }
 ```
 
-When a field is absent: `MEDIACTL_<SERVICE>_<FIELD>` from the environment, then the private secret store (`secrets.json`, mode 0600, atomic writes). `command` runs without a shell, with a 30 s limit, and its output never appears in a message. A secret is registered with the redactor before it can be used.
+Every reference form accepts `match` and `encoding = "text"|"base64"`. A relative `file` is relative to the config directory. When a field is absent: `MEDIACTL_<NAME>_<FIELD>` from the environment, then the private secret store (`secrets.json`). A secret is registered with the redactor before it can be used.
 
-The redactor hides known values (plain, percent-encoded, JSON-escaped and Base64), values of secret-looking fields, `{name, value}` pairs whose name looks secret, and secret-looking parameters inside text. Everything printed passes through it, including `api`, `logs` and `encode job`.
+**The redactor** works on the string values of `data` before serialization and on `text` before printing, never on serialized JSON.
+
+- A secret of 6 or more characters is hidden wherever it appears: plain, percent-encoded, JSON-escaped and Base64. Service names, types and mediactl's own fixed words are not changed, so a password such as `transmission` cannot break the result.
+- A shorter secret is hidden by field name and as a whole value. `doctor` warns `weak_secret`.
+- Also hidden: values of secret-looking fields, pairs of `name`, `id` or `key` with `value` whose name looks secret, and secret-looking parameters inside text.
+- Everything derived from a secret is registered before use: the Basic header value, the Jackett cookie, any token an app returns at login.
+
+Secrets live in a `Secret` type. Its `Debug` prints `<redacted>`, and it has no `Display` and no `Serialize`.
 
 ### Config
 
-`$MEDIACTL_CONFIG`, else `$XDG_CONFIG_HOME/mediactl/config.toml` (`~/.config/...` on Linux and macOS, `%APPDATA%\mediactl` on Windows). Never the current directory, because a config can run commands. Unknown keys are errors.
+`$MEDIACTL_CONFIG`, else `$XDG_CONFIG_HOME/mediactl/config.toml` (`~/.config` by default, also on macOS). Never the current directory, because a config can run commands. There is no `--config` flag for the same reason: an allowed read-only command line must not choose a config that runs something else. Unknown keys are errors.
+
+`secrets.json` is beside the config. Cache: `$XDG_CACHE_HOME/mediactl` (`~/.cache`). State: `$XDG_STATE_HOME/mediactl` (`~/.local/state`). New files are 0600 and new directories 0700.
+
+- **Trust.** The config, the secret store and their directory must belong to the current user or root, and must not be writable by group or others. A file with a literal secret must also not be readable by others. Otherwise: `insecure_config`, with the `chmod` that fixes it.
+- **Changes.** Every change holds an exclusive lock on `mediactl.lock` in the same directory from read to rename, so two parallel `secret set` runs both keep their value. The new content goes to a temporary file beside the real target (symlinks are resolved first) and is renamed over it. When the target is a bind mount and cannot be renamed over, it is rewritten in place under the lock.
 
 ```toml
 version = 1
@@ -142,32 +179,62 @@ node = "my-gpu-node"
 command = ["ssh", "nas", "cat /proc/mdstat"]
 ```
 
+`core/config` owns this schema. A feature does not add a key without a change to this table.
+
+| Key | Type and default |
+|---|---|
+| `version` | `1`, required |
+| `ca_file` | path to a PEM file |
+| `services.<name>.type` | `radarr`, `sonarr`, `transmission`, `jackett`, `flaresolverr`, `plex`, `tdarr`. Default: the type that the name starts with |
+| `.url` | required, `http` or `https`, no login in it |
+| `.default`, `.enabled` | `false`, `true` |
+| `.also_known_as` | list of URLs that other apps use for this service, for example `http://jackett:9117` |
+| `.api_key`, `.token`, `.username`, `.password`, `.admin_password` | secret references; which ones apply depends on the type |
+| `.headers` | table of name to secret reference |
+| `.proxy` | URL without a login |
+| `.timeout_seconds` | 30 |
+| `.timezone` | `Area/City` of the app, for logs in local time |
+| `.plex_tv` | `true`; Plex only |
+| `.logs` | one log source, see Logs |
+| `.defaults.profile`, `.defaults.root_folder` | Radarr and Sonarr only |
+| `guard.*` | `tdarr`, `plex`, `node`, `quiet_seconds` 300, `interval_seconds` 60, `cancel_running` false, `cpu_command`, `max_cpu_percent`, `resume_cpu_percent`, `refresh_plex_seconds` (off) |
+| `encode.causes[]` | `match`, `cause` |
+| `logs.ignore` | list of regular expressions |
+| `logs.sources.<name>` | a log source that belongs to no app |
+| `checks.<name>` | `command`, `timeout_seconds` 60 |
+
+Service names match `^[a-z][a-z0-9-]{0,40}$`. The environment name is `MEDIACTL_<NAME>_<FIELD>` in upper case with `-` as `_`.
+
 ## 5. Commands
 
 `M` marks commands that change something. The metadata for each command (description, `mutating`, output fields, example) sits beside its clap definition. `mediactl schema` combines both and follows The CLI Spec v0.2. A test fails if a command has no metadata.
+
+`mutating` means that mediactl itself changes an app, or a file outside its cache and state directories. Programs that the config names (`[checks]`, log sources, secret `command`, `cpu_command`) are the user's own and must only read; mediactl runs them under commands that are not mutating. Every way to change the config is mutating.
 
 ### Setup
 
 | Command | Behavior |
 |---|---|
-| `discover [--host H]...` | Default ports on 127.0.0.1 and each `--host`, containers from `docker inspect`, services from `kubectl get services -A`. Each candidate must pass an unauthenticated fingerprint. Reports address, version, needed secrets, the place of local key files (never their content), and the container or workload for logs. No network scan, no credentials sent |
-| `init` M | Wizard on a terminal. Otherwise `--yes`, `--service name=url`, `--secret-ref name.field=ref`, `--secrets-stdin`, `--local-keys`, `--no-discover`, `--replace`, `--dry-run`. Idempotent. Never overwrites without `--replace`. Keeps comments. Returns `missing` and `next_steps` |
-| `doctor [service]...` | Tests address, credential, version |
-| `secret set <service>.<field>` M | Hidden prompt or stdin. Never argv |
+| `discover [--host H]...` | Default ports on 127.0.0.1 and each `--host`, containers from `docker inspect`, services from `kubectl get services -A`. Each candidate must pass an unauthenticated fingerprint. A container or service that does not answer is still reported, with `reachable: false`. Kubernetes candidates try the load balancer address, then a node port, then the cluster address. Reports address, version (`null` when the app gives it only with a credential), needed secrets, the place of local key files (never their content), and the container or workload for logs. No network scan, no credentials sent |
+| `init` M | Wizard on a terminal. Otherwise `--yes`, `--add NAME=URL`, `--secret-ref NAME.FIELD=REF` (`env:VAR`, `file:/path` or a JSON object in the forms of Secrets, never a value), `--secrets-stdin` (one JSON object `{"NAME.FIELD": "value"}`), `--local-keys`, `--no-discover`, `--replace`, `--dry-run`. Idempotent. Never overwrites without `--replace`. Keeps comments. Returns `missing` and `next_steps` |
+| `doctor` | Tests address, credential, version, file permissions, secret strength |
+| `secret set <service>.<field>` M | Hidden prompt, or stdin minus one trailing newline. Never argv. An empty value is `input_required` |
+| `secret list` | Service, field and where the value comes from. Never a value |
+| `secret rm <service>.<field>` M | Removes a value from the secret store |
 
 ### Look
 
 | Command | Behavior |
 |---|---|
 | `status` | One line per service: up, version, facts, warnings |
-| `errors [--since 24h]` | Everything that went wrong, grouped and counted: app health, stuck queue items, failed downloads, torrent errors, log errors of every service that has a log source, failed encodes, failed checks. Each section is independent |
+| `errors [--since 24h]` | Everything that went wrong, grouped and counted: app health, stuck queue items, failed downloads, torrent errors, log errors of every service that has a log source, failed encodes, failed checks. It runs the checks. Each section is independent; one that could not be read is a `problem`, not silence. Items: `{service, kind, message, count, last_at}` |
 | `queue [--service S]` | Radarr and Sonarr queues with progress, ETA and messages |
 | `queue retry <id> --service S` M | Remove from the client, blocklist, search again |
 | `torrents` | Progress, state, rates, peers, ratio, error |
 | `indexers [--service S]` M | Runs the app's own test of every indexer. It is `mutating` because the app records the result |
 | `history [--service S] [--since 7d] [--type T] [--limit N]` | `grabbed`, `imported`, `failed`, `deleted`, `renamed`, `ignored` |
-| `logs <service> [--since 1h] [--grep RE] [--errors] [--limit 200]` | From the configured or built-in source. Says so when the source can't reach back to `--since` |
-| `check [name]...` M | Runs the commands in `[checks]`. Exit code 0 is a pass. `mutating` because the command is the user's |
+| `logs <service\|source> [--since 1h] [--grep RE] [--errors] [--limit 200]` | From the configured or built-in source. Says so when the source can't reach back to `--since` |
+| `check [name]...` | Runs the commands in `[checks]`. Exit code 0 is a pass, a time-out is a failure. Returns `{name, passed, exit_code, duration_seconds, output}`; `output` is capped at 64 KiB |
 
 ### Download
 
@@ -182,7 +249,8 @@ command = ["ssh", "nas", "cat /proc/mdstat"]
 | `show monitor <id> <season>` M | Monitors one season and its episodes |
 
 - **Profile and root folder:** the flag, then `defaults`, then the only one that exists. Otherwise `input_required` with the choices. Never a guess.
-- **Release refs** replace list positions. `ref` is the first 12 hex digits of SHA-256 over service, indexer ID and GUID. `releases` stores each release in `$XDG_CACHE_HOME/mediactl/releases/<ref>.json` (mode 0600, removed after 30 minutes, because the app forgets it then). Two parallel searches can't mix, so an agent can't grab the wrong item.
+- **Release refs** replace list positions. `ref` is the first 12 hex digits of SHA-256 over service, indexer ID and GUID. `releases` stores only `{ref, service, indexer_id, guid, title, expires_at}` in `releases/<ref>.json` in the cache directory. The app forgets a release after 30 minutes, so the record expires then, and each `releases` run deletes expired files. Two parallel searches can't mix, so an agent can't grab the wrong item.
+- **The cache is treated as secret**, because a GUID can hold a passkey. `releases` never prints download or magnet URLs. `grab` accepts only `^[0-9a-f]{12}$`. A record that is missing, expired, or whose hash does not match its name is `not_found`, with the hint to run `releases` again.
 
 ### Plex
 
@@ -190,11 +258,11 @@ command = ["ssh", "nas", "cat /proc/mdstat"]
 |---|---|
 | `plex sessions` | User, title, progress, device, route (`lan`, `wan`, `relay`), bandwidth, video and audio decision |
 | `plex history [--since 7d] [--user U] [--limit N]` | Finished plays |
-| `plex users` | plex.tv shares (accepted or pending) with plays and last play, and the accounts the server knows |
+| `plex users [--local]` | plex.tv shares (accepted or pending) with plays and last play, and the accounts the server knows |
 | `plex access [--since 24h] [--user U]` | From the server log: requests, route, client addresses, items played with minutes, relay use, denied requests |
 | `plex scan [library]...` M | Refreshes every library, or the named ones |
 
-`plex access` and `logs plex` read `/diagnostics/logs`, one ZIP with every rotated file. Only `Plex Media Server*.log` entries are read, in memory, with a size cap. Times in the log are the server's local time; the offset comes from comparing the newest line with the HTTP `Date` header, rounded to 15 minutes.
+`plex access` and `logs plex` read `/diagnostics/logs`, one ZIP with every rotated file. Only `Plex Media Server*.log` entries are read, matched by the last part of the name; the name is never used as a path. At most 64 entries and 512 MiB are inflated, counted while inflating and not taken from the ZIP header. Lines are filtered while inflating, so only kept lines stay in memory.
 
 ### Encode (Tdarr)
 
@@ -207,25 +275,59 @@ command = ["ssh", "nas", "cat /proc/mdstat"]
 | `encode guard [--watch]` M | One guard pass, or a loop |
 
 - **Causes:** generic rules (cancelled, permission denied, no space, encoder not available, health check) and the user's `[[encode.causes]] match = "...", cause = "..."`.
-- **Guard:** keeps one node idle while Plex transcodes. When Plex starts transcoding it pauses the node; with `cancel_running = true` it also cancels that node's jobs and queues the files again, and checks on later passes, for up to one hour, that Tdarr shows them as queued. It resumes after `quiet_seconds` (300). Optional `max_cpu_percent` and `resume_cpu_percent` use the host CPU that the Tdarr node reports. It never touches another node, and never undoes a pause that it didn't make. State is in `$XDG_STATE_HOME/mediactl/guard.json` with a lock, so two passes can't overlap.
+- **Guard:** keeps one node idle while Plex transcodes. It never touches another node, and never undoes a pause that it didn't make. Transcoding means a session whose video decision is `transcode`. Each pass, in order:
+  1. Another pass holds the lock: change nothing, `changed: false`, `skipped: "locked"`, exit 0.
+  2. Plex or Tdarr cannot be read: change nothing, fail with that kind. The quiet time does not advance. An unreadable Plex is never "no transcodes".
+  3. Tdarr's global pause is on, or the node is not connected: change nothing.
+  4. The node is paused and not held: someone else paused it, change nothing.
+  5. The node is running and held: someone resumed it. Forget the hold and go on.
+  6. Busy: pause the node. With `cancel_running = true`, also cancel its jobs and queue the files again.
+  7. Quiet for `quiet_seconds` since the last busy pass, and held: resume. A clock that went backwards counts as zero quiet seconds.
+- **Requeue.** A cancelled worker reports its error after the first requeue and overwrites it. So each cancelled file is recorded, and on every later pass, for up to one hour: queued or finished drops the record, `Transcode error` queues the file again. After an hour the record is dropped with a warning that `errors` shows.
+- **Crash safety.** State is `guard.json` in the state directory (atomic write, fsync). The lock is `File::try_lock` on `guard.lock`, which the kernel drops when the process dies. Intent is written before the request: `pausing` before the pause, the file IDs before the cancel. The next pass finishes what it finds, so a pass killed at any point is repaired by the next one.
+- **CPU.** `cpu_command` prints the percentage of CPU used by work other than Tdarr, from 0 to 100. Above `max_cpu_percent` counts as busy; the node resumes below `resume_cpu_percent`. The figure that Tdarr reports is not used, because it includes the node's own encodes and the guard would switch itself on and off.
+- **Plex refresh.** With `refresh_plex_seconds`, the libraries are refreshed when Tdarr's transcode count has grown, at most that often.
+- **`--watch`** emits one result for each pass every `interval_seconds`. A failed pass is emitted as an error and the loop continues.
+- `encode pause` and `encode resume` take the guard lock and clear the hold. The last 200 actions and warnings are in `guard.json`; `encode status` shows the hold.
 
 ### Settings as code
 
 | Command | Behavior |
 |---|---|
-| `config export [service]... --dir D` M | Writes each app's settings as stable, sorted JSON without secrets, IDs or runtime state. Aborts without writing if a live secret value would be written |
-| `config diff [service]... --dir D` | What `apply` would change. Exit 21 if anything |
-| `config apply [service]... --dir D --yes` M | Creates and updates. Never deletes. Never turns on Tdarr library processing. Fills secrets from the live config. Without `--yes`: `input_required` |
+| `config export --dir D` M | Writes each app's settings as stable, sorted JSON without secrets, row IDs or runtime state |
+| `config diff --dir D` | What `apply` would change. Exit 21 if anything |
+| `config apply --dir D --yes` M | Creates and updates. Never deletes. Never turns on Tdarr library processing. Without `--yes`: `input_required` |
 
-Covers Radarr and Sonarr (tags, custom formats, quality profiles and sizes, release and delay profiles, root folders, download clients, indexers, connections, naming, media management), Plex preferences and libraries, the Transmission session, Jackett server settings and indexers (needs `admin_password`), and Tdarr global settings and libraries.
+**Layout:** `D/<service>/<area>.json`.
 
-Export writes to a temporary directory beside the target, checks it, then swaps it in. A failed export leaves the old files.
+- Radarr, Sonarr: tag, customformat, qualityprofile, qualitydefinition, releaseprofile, delayprofile, rootfolder, downloadclient, indexer, notification, config-naming, config-mediamanagement, config-indexer, config-downloadclient.
+- Plex: prefs, libraries. Transmission: session. Tdarr: global, libraries.
+- Jackett (needs `admin_password` when Jackett has one): server, `indexers/<id>`.
+
+**Identity.** Tag by label, root folder by path, Tdarr library by `_id`, quality size by quality name, delay profile by order, everything else by name. References to other items are written as names. Apply resolves them in this order: tags, custom formats, quality profiles, the rest. An unresolved reference is `not_found` before anything is sent.
+
+**Export owns only `D/<service>/`.** It never renames, changes or deletes anything else in D.
+
+1. Build every file in memory. Replace each secret with `{"secret": true}`: in Radarr and Sonarr every field whose `privacy` is not `normal`; in Jackett every `password` and `hiddendata` item and every item whose `id` looks secret; elsewhere every key that looks secret, at any depth.
+2. Search the bytes for every registered secret. A hit aborts before anything is written, and names the file and key, never the value.
+3. Refuse with `conflict` when `D/<service>` is a symlink, or exists without the `.mediactl-export` file that export writes.
+4. Write `D/.<service>.new-<random>/`, rename the old directory to `D/.<service>.old`, rename the new one in, then remove the old one. The next export repairs what a crash left.
+
+**Secrets on apply.** On update, a marked field is sent back as the app's own GET returned it, so the app keeps its value. On create, a marker is filled only when the item's address equals the `url` or an `also_known_as` entry of a configured service, and the field is that service's own secret. A field name alone never selects a secret. Any other marker makes the item `skipped` with `reason: "secret_needed"`; the rest is applied and the result is `partial`.
+
+**Settings that run programs.** Transmission script settings and Custom Script connections make an app host run a program. `config diff` marks them `runs_program: true`, and `apply` skips them without `--allow-scripts`, because D may come from someone else.
+
+An indexer, download client or connection whose test fails is saved disabled and reported. Jackett indexers with stored cookies or credentials are `skipped`. Jackett is applied last, because it may restart.
 
 ### Tool
 
-`api <service> <path> [-X M] [-d JSON]` M, `schema [command]`, `skill show [file]`, `skill install` M, `completions <shell>`.
+`api <service> <path> [-X M] [-d JSON|@file|-]` M, `schema [command]`, `skill show [file]`, `skill install [--dir D]` M, `completions <shell>`.
 
-`api` is always `mutating`: a GET on a Plex refresh path starts a scan.
+- `api` is always `mutating`: a GET on a Plex refresh path starts a scan. The method is GET, or POST with `-d`.
+- `path` for each app. Radarr and Sonarr: below `/api/v3/`, unless it starts with `api/`, `ping` or `feed`. Tdarr: below `/api/v2/`. Plex, Jackett, FlareSolverr: below the service URL; Jackett gets its key added. Transmission: the RPC method, `-d` is its arguments, and `-X` is `usage`.
+- A JSON answer is returned as it is, apart from redaction. Any other body is `{"body","content_type"}`. A `-d` body that contains `<redacted>` is refused with `usage`, because sending it would overwrite a real secret.
+- A body that holds a credential goes through `-d -` or `-d @file`. The skill says so.
+- `skill install` replaces only `<dir>/mediactl/`, and only when the SKILL.md in it is mediactl's own.
 
 ## 6. Adapters
 
@@ -238,19 +340,30 @@ An adapter knows one app: type, default port and path, container image names, se
 
 ## 7. Logs
 
-`LogSource` yields `LogLine { time: Option<Timestamp>, level: Option<Level>, text }`. Sources: `api`, `docker = "name"`, `kubernetes = { namespace, target, context? }`, `journald = "unit"`, `file = "path"`, `command = [...]`. External programs run without a shell. Names that start with `-` are rejected.
+`LogSource` yields `LogLine { time: Option<Timestamp>, level: Option<Level>, text }`. Sources: `api`, `docker = "name"`, `kubernetes = { namespace, target, context? }`, `journald = "unit"`, `file = "path"`, `command = [...]`. Names that start with `-` are rejected. `[logs.sources.<name>]` defines a source that belongs to no app, for example a backup unit; `logs <name>` and `errors` read it.
+
+**Time.** Docker and Kubernetes give UTC timestamps. journald uses `-o short-iso-precise`. `errors` reads Radarr and Sonarr from `/api/v3/log`, in UTC. Everything else is the local time of the app: the zone is `timezone` when set. Otherwise it comes from the newest line against the HTTP `Date` header, and only when the difference is within 2 minutes of a multiple of 15 minutes. Otherwise `--since` is not applied, and the result says so.
+
+Every `logs` result has `time_zone_source: "source"|"config"|"derived"|null`, `since_applied`, `reaches_since` and `oldest_at`. `--limit` keeps the newest lines.
 
 A line without its own time belongs to the line above it. `--errors` keeps warnings and errors, and drops known harmless lines: a built-in list per app, plus `[logs] ignore = ["regex"]`. Grouping replaces numbers, hex strings and UUIDs, then counts.
 
 ## 8. Tests
 
 1. **Unit tests** beside the code.
-2. **Integration tests** run whole commands against fake apps: success, wrong key, app down, slow app, HTML answer, empty library, one app of several broken. Every mutating command has a test that asserts the exact request it sends, and one that proves it sends nothing when it must not.
-3. **Property tests:** redaction never lets a registered secret through; URL building never leaves the origin; parsers never panic on arbitrary bytes; config edits keep unrelated text.
-4. **Contract tests:** the schema validates against The CLI Spec; each JSON result has every declared output field; the skill and README name only real commands and flags.
-5. **End-to-end tests** against real apps in containers, with writes. Never against a user's stack.
-6. Supported platforms in CI: Linux x86_64 and arm64 (static musl), macOS arm64 and x86_64, Windows x86_64.
+2. **Integration tests** run whole commands against fake apps: success, wrong key, app down, slow app, HTML answer, empty library, one app of several broken. Every mutating command has a test that asserts the exact request it sends, and one that proves it sends nothing when it must not. With `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` set to a fake, the fake gets no connection. A redirect to a second fake causes no connection to it.
+3. **Property tests:** redaction never lets a registered secret of 6 or more characters through in any of its forms, and never changes the JSON structure; URL building never leaves the origin; parsers never panic on arbitrary bytes; config edits keep unrelated text.
+4. **Contract tests:** the schema validates against The CLI Spec; each JSON result has every declared output field, on every element of `items`; the skill and README name only real commands and flags.
+5. **End-to-end tests** against real apps in containers, with writes. Never against a user's stack. They run the oldest supported and the latest version of each app, and `doctor` warns below the oldest.
+6. **Guard tests** kill a pass between every two steps and prove that the next pass repairs it.
+7. Platforms in CI: Linux x86_64 and arm64 (static musl), macOS arm64 and x86_64.
 
 ## 9. Release
 
-A `v*` tag builds every target, runs the tests on it, and creates a GitHub release with one archive per target, `SHA256SUMS`, and a build provenance attestation. `install.sh` picks the archive, checks its SHA-256, and installs to `~/.local/bin`. No package registry.
+A `v*` tag builds each target on its own kind of machine with `--locked`, runs the tests there, runs the packaged binary, and publishes a GitHub release with one archive per target, `SHA256SUMS`, `install.sh` and a build provenance attestation. The release stays a draft until every file is attached. Every action is pinned by commit, and only the publish job can write. CI runs `cargo deny` for advisories, licenses and sources.
+
+`install.sh` comes from the release, not from a branch. Its body is one function that is called on the last line, so a cut download runs nothing. It checks the SHA-256 and installs with a rename, so an upgrade is safe while mediactl runs. The checksum finds a damaged download. It does not prove the origin, because it comes from the same place; `gh attestation verify` does, and the README shows how. No package registry.
+
+## 10. Not carried over
+
+The private script that came before mediactl also showed Kubernetes pods and warning events, the last backup, and the size of a folder of originals. These belong to one site. `[checks]` and `[logs.sources]` cover them.
