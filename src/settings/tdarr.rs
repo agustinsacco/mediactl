@@ -5,10 +5,11 @@ use std::collections::BTreeSet;
 
 use serde_json::{Map, Value, json};
 
-use super::value::{compare, hidden, holds_marker, restored, same};
+use super::value::{compare, hidden, holds_marker, is_empty, restored, same};
 use super::{
     Action, Change, Exported, Files, Plan, Reason, STATE_COMMAND, Sent, Target, after_write,
-    bad_file, object, objects, only_in_app, repeated, split_programs, text, unknown_settings,
+    bad_file, object, objects, only_in_app, repeated, runs_program, split_by, split_programs, text,
+    unknown_settings,
 };
 use crate::adapters::tdarr::TdarrClient;
 use crate::core::config::Service;
@@ -54,6 +55,22 @@ const NOT_LIBRARY_SETTINGS: &[&str] = &[
 
 /// The switches that start work on the files of a library.
 const PROCESSING: [&str; 3] = ["processLibrary", "processTranscodes", "processHealthChecks"];
+
+/// What the encoder and the plugins do, and to which files. A node runs them with these settings.
+const ENCODING: &[&str] = &[
+    "preset",
+    "ffmpeg",
+    "handbrake",
+    "pluginIDs",
+    "flowId",
+    "decisionMaker",
+    "folder",
+    "output",
+];
+
+fn is_encoding(name: &str) -> bool {
+    ENCODING.contains(&name) || name.starts_with("folderToFolder") || runs_program(name)
+}
 
 type Document = Map<String, Value>;
 
@@ -219,9 +236,7 @@ impl TdarrLive {
             |switch: &str| live.is_some_and(|live| live.get(switch) == Some(&Value::Bool(true)));
         let mut off = Vec::new();
         for switch in PROCESSING {
-            // In a new library the other two do nothing while the first one is off.
-            let is_guarded = live.is_some() || switch == "processLibrary";
-            if is_guarded && wanted.get(switch) == Some(&Value::Bool(true)) && !is_on(switch) {
+            if wanted.get(switch) == Some(&Value::Bool(true)) && !is_on(switch) {
                 off.push(switch);
                 wanted.remove(switch);
             }
@@ -233,8 +248,15 @@ impl TdarrLive {
             ));
         }
         let Some(live) = live else {
-            wanted.insert("processLibrary".into(), false.into());
-            let change = Change::create(AREA, id, wanted);
+            for switch in PROCESSING {
+                wanted.insert(switch.into(), false.into());
+            }
+            let is_set = |value: &Value| !is_empty(value) && *value != false;
+            let encodes = wanted
+                .iter()
+                .any(|(name, value)| is_encoding(name) && is_set(value));
+            let mut change = Change::create(AREA, id, wanted);
+            change.runs_program = encodes;
             plan.changes
                 .push(if holds_marker(&Value::Object(file.clone())) {
                     change.skipped(Reason::SecretNeeded)
@@ -255,14 +277,15 @@ impl TdarrLive {
         if found.changed.is_empty() && found.missing_secrets.is_empty() {
             return Ok(());
         }
+        if is_known && found.missing_secrets.is_empty() {
+            plan.changes
+                .extend(split_by(AREA, id, found.changed, is_encoding));
+            return Ok(());
+        }
         let mut change = Change::update(AREA, id, found.changed);
-        change.fields.extend(found.missing_secrets.iter().cloned());
-        plan.changes
-            .push(if is_known && found.missing_secrets.is_empty() {
-                change
-            } else {
-                change.skipped(Reason::SecretNeeded)
-            });
+        change.fields.extend(found.missing_secrets);
+        change.runs_program = change.fields.iter().any(|name| is_encoding(name));
+        plan.changes.push(change.skipped(Reason::SecretNeeded));
         Ok(())
     }
 }

@@ -228,6 +228,15 @@ fn runs_program(name: &str) -> bool {
 
 /// One change for the ordinary settings and one for those that run a program, so each can be left out alone.
 fn split_programs(area: &str, item: &str, changed: Map<String, Value>) -> Vec<Change> {
+    split_by(area, item, changed, runs_program)
+}
+
+fn split_by(
+    area: &str,
+    item: &str,
+    changed: Map<String, Value>,
+    runs_program: impl Fn(&str) -> bool,
+) -> Vec<Change> {
     let (programs, ordinary): (Map<_, _>, Map<_, _>) = changed
         .into_iter()
         .partition(|(name, _)| runs_program(name));
