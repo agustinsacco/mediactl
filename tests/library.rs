@@ -390,7 +390,7 @@ fn a_choice_that_is_not_made_is_asked_for_and_nothing_is_sent() {
         .with(|state| {
             state
                 .root_folders
-                .push(json!({"path": "/b", "accessible": true}))
+                .push(json!({"path": "/b", "accessible": true}));
         })
         .start();
     let home = home(&[("radarr", &fake.url)]);

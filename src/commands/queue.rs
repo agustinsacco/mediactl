@@ -122,7 +122,6 @@ const RETRIED: &[Field] = &[
 
 /// The download queues, and a new try for a bad download
 #[derive(Debug, clap::Args)]
-#[command(args_conflicts_with_subcommands = true)]
 pub struct Args {
     #[command(subcommand)]
     command: Option<QueueCommand>,
@@ -147,6 +146,11 @@ struct Retry {
 
 pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
     match &args.command {
+        // Ignoring them could remove a download of another service.
+        Some(_) if args.limit.limit.is_some() || !args.scope.services.is_empty() => {
+            Err(Error::usage("The options must come after retry")
+                .with_hint("Example: mediactl queue retry 12 --service radarr"))
+        }
         Some(QueueCommand::Retry(args)) => retry(args, runtime),
         None => show(args, runtime),
     }

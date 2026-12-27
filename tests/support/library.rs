@@ -122,7 +122,7 @@ impl Library {
 
     pub fn reply(&self, request: &Seen) -> Reply {
         if request.header("x-api-key") != Some(RADARR_KEY) {
-            return self.recorded("wrong-key.txt").status(401);
+            return self.recorded("wrong-key.json");
         }
         let path = request.path().strip_prefix("/api/v3/").unwrap_or("");
         let parts: Vec<&str> = path.split('/').collect();
@@ -138,7 +138,7 @@ impl Library {
                 let is_wanted = |entry: &&Value| {
                     wanted
                         .as_ref()
-                        .is_none_or(|id| entry[id_field].to_string() == *id)
+                        .is_none_or(|id| is_number(&entry[id_field], id))
                 };
                 Reply::json(&state.items.iter().filter(is_wanted).cloned().collect())
             }
@@ -157,7 +157,7 @@ impl Library {
                 let entry = state
                     .items
                     .iter_mut()
-                    .find(|entry| entry["id"].to_string() == *id);
+                    .find(|entry| is_number(&entry["id"], id));
                 *entry.unwrap() = body.clone();
                 Reply::json(&body).status(202)
             }
@@ -166,7 +166,7 @@ impl Library {
                     ["seriesId", "seasonNumber"].iter().all(|name| {
                         request
                             .query(name)
-                            .is_none_or(|value| entry[*name].to_string() == value)
+                            .is_none_or(|value| is_number(&entry[*name], &value))
                     })
                 };
                 Reply::json(&state.episodes.iter().filter(fits).cloned().collect())
@@ -226,7 +226,7 @@ impl Library {
             .as_array()
             .unwrap()
             .iter()
-            .find(|entry| entry["tmdbId"].to_string() == tmdb_id)
+            .find(|entry| is_number(&entry["tmdbId"], tmdb_id))
         {
             Some(entry) => Reply::json(entry),
             None => not_found(),
@@ -242,7 +242,7 @@ impl Library {
                 "series-lookup-empty.json"
             });
         };
-        let is_wanted = |entry: &&Value| entry["tvdbId"].to_string() == id;
+        let is_wanted = |entry: &&Value| is_number(&entry["tvdbId"], id);
         Reply::json(
             &known
                 .as_array()
@@ -275,6 +275,11 @@ impl Library {
     }
 }
 
+/// Whether this is the number that a path or a query names.
+fn is_number(value: &Value, text: &str) -> bool {
+    text.parse::<u64>().is_ok_and(|number| *value == number)
+}
+
 fn not_found() -> Reply {
     Reply::json(&json!({"message": "NotFound"})).status(404)
 }
@@ -282,7 +287,7 @@ fn not_found() -> Reply {
 fn found(items: &[Value], id: &str) -> Reply {
     items
         .iter()
-        .find(|entry| entry["id"].to_string() == id)
+        .find(|entry| is_number(&entry["id"], id))
         .map_or_else(not_found, Reply::json)
 }
 
@@ -304,7 +309,7 @@ fn remove(state: &mut State, id: &str, request: &Seen) -> Reply {
     let Some(item) = state
         .queue
         .iter()
-        .find(|entry| entry["id"].to_string() == id)
+        .find(|entry| is_number(&entry["id"], id))
         .cloned()
     else {
         return not_found();

@@ -92,7 +92,22 @@ fn the_metadata_is_complete() {
         .filter(|meta| meta.mutating)
         .map(|meta| meta.name)
         .collect();
-    for name in ["init", "secret set", "secret rm", "api", "skill install"] {
+    for name in [
+        "init",
+        "secret set",
+        "secret rm",
+        "api",
+        "skill install",
+        "queue retry",
+        "indexers",
+        "movie add",
+        "movie search",
+        "movie grab",
+        "show add",
+        "show search",
+        "show grab",
+        "show monitor",
+    ] {
         assert!(mutating.contains(&name), "{name} changes something");
     }
     for name in [
@@ -102,6 +117,15 @@ fn the_metadata_is_complete() {
         "secret list",
         "schema",
         "skill show",
+        "queue",
+        "history",
+        "torrents",
+        "movie find",
+        "movie list",
+        "movie releases",
+        "show find",
+        "show list",
+        "show releases",
     ] {
         assert!(!mutating.contains(&name), "{name} changes nothing");
     }

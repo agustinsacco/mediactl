@@ -68,7 +68,9 @@ pub struct Event {
 impl ArrClient {
     /// Everything since this time, the newest first.
     pub fn history(&self, since: Timestamp) -> Result<Vec<Event>> {
-        let records: Vec<HistoryRecord> = self.read("history/since").query("date", since).json()?;
+        // Whole seconds, because no app promises to read more digits. The exact time counts below.
+        let date = Timestamp::from_second(since.as_second()).unwrap_or(since);
+        let records: Vec<HistoryRecord> = self.read("history/since").query("date", date).json()?;
         let mut events = records
             .into_iter()
             .map(|record| event(record).ok_or_else(|| self.bad_date()))
