@@ -123,6 +123,25 @@ impl TrustedFile {
 
 /// Reads a file that nobody else can change. `None` when it does not exist.
 pub fn read_trusted(path: &Path) -> Result<Option<TrustedFile>> {
+    let Some((bytes, mode)) = read_checked(path)? else {
+        return Ok(None);
+    };
+    let text = String::from_utf8(bytes)
+        .map_err(|_| cannot("read", path, &io::ErrorKind::InvalidData.into()))?;
+    Ok(Some(TrustedFile {
+        text,
+        mode,
+        path: path.to_owned(),
+    }))
+}
+
+/// Like `read_trusted`, for a caller that can repair a file whose text is damaged.
+pub fn read_trusted_bytes(path: &Path) -> Result<Option<Vec<u8>>> {
+    Ok(read_checked(path)?.map(|(bytes, _)| bytes))
+}
+
+/// The content and the mode.
+fn read_checked(path: &Path) -> Result<Option<(Vec<u8>, u32)>> {
     let file = match File::open(path) {
         Ok(file) => file,
         Err(error) if is_absent(&error) => return Ok(None),
@@ -140,21 +159,17 @@ pub fn read_trusted(path: &Path) -> Result<Option<TrustedFile>> {
     }
     require_trusted(path, &metadata)?;
     require_trusted_directory(path)?;
-    let mut text = String::new();
+    let mut bytes = Vec::new();
     file.take(MAX_FILE_BYTES + 1)
-        .read_to_string(&mut text)
+        .read_to_end(&mut bytes)
         .map_err(|error| cannot("read", path, &error))?;
-    if text.len() as u64 > MAX_FILE_BYTES {
+    if bytes.len() as u64 > MAX_FILE_BYTES {
         return Err(Error::not_configured(format!(
             "{} is too large",
             path.display()
         )));
     }
-    Ok(Some(TrustedFile {
-        text,
-        mode: metadata.mode(),
-        path: path.to_owned(),
-    }))
+    Ok(Some((bytes, metadata.mode())))
 }
 
 /// Who can write to the directory can replace the file. With a symlink there are two directories.
@@ -490,6 +505,19 @@ mod tests {
             .unwrap();
         fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o770)).unwrap();
         assert_eq!(kind(read_trusted(&path)), Some(ErrorKind::InsecureConfig));
+    }
+
+    #[test]
+    fn a_text_that_is_not_utf8_can_still_be_read_as_bytes() {
+        let (_directory, path) = scratch();
+        assert_eq!(read_trusted_bytes(&path).unwrap(), None);
+        put(&path, 0o600);
+        fs::write(&path, b"a\xc3").unwrap();
+        assert_eq!(kind(read_trusted(&path)), Some(ErrorKind::NotConfigured));
+        assert_eq!(read_trusted_bytes(&path).unwrap().unwrap(), b"a\xc3");
+        put(&path, 0o660);
+        let error = read_trusted_bytes(&path).unwrap_err();
+        assert_eq!(error.kind, ErrorKind::InsecureConfig);
     }
 
     #[test]
