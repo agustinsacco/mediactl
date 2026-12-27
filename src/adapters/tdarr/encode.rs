@@ -1,0 +1,663 @@
+//! The calls behind `encode`: nodes and their workers, the pause, the staging section, files, jobs and statistics.
+//!
+//! "Checked" in a comment means: seen on a real Tdarr 2.17 and 3.14, see `tests/fixtures/tdarr`.
+
+use std::collections::BTreeMap;
+
+use jiff::Timestamp;
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+
+use super::TdarrClient;
+use crate::core::error::{Error, ErrorKind, Result};
+use crate::core::http::{Method, Request};
+
+/// The status of a file that waits for a worker.
+pub const QUEUED: &str = "Queued";
+const STATE_COMMAND: &str = "mediactl encode status";
+/// One page. A longer list is read again as a whole, because the meaning of `start` is not documented.
+const PAGE: usize = 1000;
+/// Tdarr counts sizes in GiB, whatever the names of its fields say. Checked against `file_size`.
+const GIB: f64 = 1_073_741_824.0;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct EncodeNode {
+    pub id: String,
+    pub name: String,
+    pub is_paused: bool,
+    pub workers: Vec<Worker>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Worker {
+    pub id: String,
+    pub kind: String,
+    /// The file that it works on. In a later step that can be a file in the cache.
+    pub file: Option<String>,
+    /// The file in the library, when the worker tells it.
+    pub original_file: Option<String>,
+    pub job: Option<JobRef>,
+    /// From 0 to 1.
+    pub progress: Option<f64>,
+    pub fps: Option<f64>,
+    pub eta: Option<String>,
+}
+
+/// What Tdarr needs to find the report of a job.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JobRef {
+    pub job_id: String,
+    pub footprint_id: String,
+    /// The name of the report.
+    pub file_id: String,
+    #[serde(rename = "type", default)]
+    pub kind: String,
+}
+
+impl JobRef {
+    /// A report is named `footprint()version()type()job()start.txt`. Checked.
+    fn from_report_name(name: &str) -> Option<(Self, Option<Timestamp>)> {
+        let parts: Vec<&str> = name.split("()").collect();
+        let [footprint, _version, kind, job, start] = parts.as_slice() else {
+            return None;
+        };
+        let start = start.trim_end_matches(".txt").parse().ok();
+        let reference = Self {
+            job_id: (*job).to_owned(),
+            footprint_id: (*footprint).to_owned(),
+            file_id: name.to_owned(),
+            kind: (*kind).to_owned(),
+        };
+        Some((
+            reference,
+            start.and_then(|ms| Timestamp::from_millisecond(ms).ok()),
+        ))
+    }
+}
+
+/// An item of the staging section. While a cancelled one is there, Tdarr never starts its file again.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Staged {
+    pub job_id: Option<String>,
+    pub status: String,
+    /// The ID of its file record.
+    pub file: String,
+    /// The whole item: Tdarr wants it back to reset it.
+    pub item: Value,
+}
+
+#[derive(Debug, Clone)]
+pub struct Library {
+    pub id: String,
+    pub name: String,
+    pub is_processed: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct LibraryStats {
+    pub files: u64,
+    pub transcoded: u64,
+    /// Files for each transcode status, such as `Queued`.
+    pub by_status: BTreeMap<String, u64>,
+    /// Negative when the new files are larger.
+    pub saved_bytes: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct JobRecord {
+    pub file: String,
+    pub status: String,
+    pub started_at: Option<Timestamp>,
+    pub ended_at: Option<Timestamp>,
+    pub node: Option<String>,
+    pub reference: JobRef,
+}
+
+#[derive(Debug, Clone)]
+pub struct FileInError {
+    pub file: String,
+    pub status: String,
+    pub footprint_id: Option<String>,
+    pub at: Option<Timestamp>,
+    /// Only a new Tdarr tells it.
+    pub reason: Option<String>,
+}
+
+impl TdarrClient {
+    pub fn global_pause(&self) -> Result<bool> {
+        let settings = self
+            .document("SettingsGlobalJSONDB", "globalsettings")?
+            .unwrap_or_default();
+        settings["pauseAllNodes"]
+            .as_bool()
+            .ok_or_else(|| self.unexpected("did not tell whether all nodes are paused"))
+    }
+
+    pub fn set_global_pause(&self, is_paused: bool) -> Result<()> {
+        self.update(
+            "SettingsGlobalJSONDB",
+            "globalsettings",
+            &json!({ "pauseAllNodes": is_paused }),
+        )
+    }
+
+    /// The connected nodes, by name.
+    pub fn encode_nodes(&self) -> Result<Vec<EncodeNode>> {
+        let raw: BTreeMap<String, RawNode> = self.read("get-nodes").json()?;
+        let mut nodes = raw
+            .into_iter()
+            // An old Tdarr makes an entry without a name for an update of a node that it does not know. Checked.
+            .filter_map(|(id, node)| Some((id, node.name.clone()?, node)))
+            .map(|(id, name, node)| {
+                let is_paused = node
+                    .is_paused
+                    .ok_or_else(|| self.unexpected("did not tell whether a node is paused"))?;
+                let workers = node.workers.into_iter();
+                Ok(EncodeNode {
+                    id,
+                    name,
+                    is_paused,
+                    workers: workers.map(|(id, raw)| raw.into_worker(id)).collect(),
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
+        nodes.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
+        Ok(nodes)
+    }
+
+    /// `id` must be one that `encode_nodes` gave, or an old Tdarr makes a node of it.
+    pub fn set_node_paused(&self, id: &str, is_paused: bool) -> Result<()> {
+        self.change(
+            "update-node",
+            &json!({ "nodeID": id, "nodeUpdates": { "nodePaused": is_paused } }),
+        )
+    }
+
+    /// The worker ends some seconds later. An unknown worker is no error. Checked.
+    pub fn cancel_worker(&self, node_id: &str, worker_id: &str) -> Result<()> {
+        self.change(
+            "cancel-worker-item",
+            &json!({ "nodeID": node_id, "workerID": worker_id, "cause": "user" }),
+        )
+    }
+
+    pub fn staged(&self) -> Result<Vec<Staged>> {
+        let items: Vec<Value> = self.crud("getAll", "StagedJSONDB", None).json()?;
+        items
+            .into_iter()
+            .map(|item| {
+                let text = |value: &Value| value.as_str().map(str::to_owned);
+                let file = text(&item["originalLibraryFile"]["_id"]).or_else(|| text(&item["_id"]));
+                Ok(Staged {
+                    job_id: text(&item["job"]["jobId"]),
+                    status: text(&item["status"]).unwrap_or_default(),
+                    file: file.ok_or_else(|| self.unexpected("has a staged item without an ID"))?,
+                    item,
+                })
+            })
+            .collect()
+    }
+
+    /// The same as the button "Requeue" in the staging section.
+    pub fn reset_staged(&self, item: &Value) -> Result<()> {
+        self.change(
+            "transcode-user-verdict",
+            &json!({ "obj": item, "verdict": "reset" }),
+        )
+    }
+
+    /// The transcode status of a file. `None` when Tdarr does not know the file.
+    pub fn file_status(&self, id: &str) -> Result<Option<String>> {
+        let Some(file) = self.document("FileJSONDB", id)? else {
+            return Ok(None);
+        };
+        match file["TranscodeDecisionMaker"].as_str() {
+            Some(status) => Ok(Some(status.to_owned())),
+            None => Err(self.unexpected("did not tell the status of a file")),
+        }
+    }
+
+    pub fn queue_file(&self, id: &str) -> Result<()> {
+        self.update(
+            "FileJSONDB",
+            id,
+            &json!({ "TranscodeDecisionMaker": QUEUED }),
+        )
+    }
+
+    /// How many files Tdarr has transcoded since its statistics began.
+    pub fn transcode_count(&self) -> Result<u64> {
+        let statistics = self.statistics()?;
+        statistics["totalTranscodeCount"]
+            .as_f64()
+            .map(count)
+            .ok_or_else(|| self.unexpected("did not tell how many files it has transcoded"))
+    }
+
+    pub fn libraries(&self) -> Result<Vec<Library>> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Raw {
+            #[serde(rename = "_id")]
+            id: String,
+            name: String,
+            process_library: bool,
+        }
+        let raw: Vec<Raw> = self.crud("getAll", "LibrarySettingsJSONDB", None).json()?;
+        let library = |raw: Raw| Library {
+            id: raw.id,
+            name: raw.name,
+            is_processed: raw.process_library,
+        };
+        Ok(raw.into_iter().map(library).collect())
+    }
+
+    /// The statistics of each library, in the same order.
+    pub fn library_stats(&self, libraries: &[Library]) -> Result<Vec<LibraryStats>> {
+        let mut found = Vec::new();
+        for library in libraries {
+            match self.pies(&library.id) {
+                Ok(stats) => found.push(stats),
+                // An old Tdarr has no such call, but keeps the same numbers in its statistics. Checked.
+                Err(error) if error.kind == ErrorKind::NotFound => {
+                    return self.old_library_stats(libraries);
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(found)
+    }
+
+    fn pies(&self, library: &str) -> Result<LibraryStats> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Answer {
+            pie_stats: Pies,
+        }
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Pies {
+            total_files: f64,
+            total_transcode_count: f64,
+            size_diff: f64,
+            status: Status,
+        }
+        #[derive(Deserialize)]
+        struct Status {
+            transcode: Vec<Slice>,
+        }
+        let body = json!({ "data": { "libraryId": library } });
+        let answer: Answer = self.read_with_body("stats/get-pies", &body).json()?;
+        let pies = answer.pie_stats;
+        Ok(LibraryStats {
+            files: count(pies.total_files),
+            transcoded: count(pies.total_transcode_count),
+            by_status: by_status(pies.status.transcode),
+            saved_bytes: gib_to_bytes(pies.size_diff),
+        })
+    }
+
+    fn old_library_stats(&self, libraries: &[Library]) -> Result<Vec<LibraryStats>> {
+        let statistics = self.statistics()?;
+        let pies = statistics["pies"].as_array().cloned().unwrap_or_default();
+        libraries
+            .iter()
+            .map(|library| {
+                // [name, library ID, files, transcodes, GiB saved, health checks, transcode status, ...]
+                let pie = pies.iter().find(|pie| pie[1] == library.id.as_str());
+                let Some(pie) = pie else {
+                    // A new library has no numbers yet.
+                    return Ok(LibraryStats::default());
+                };
+                let number = |index: usize| {
+                    pie[index]
+                        .as_f64()
+                        .ok_or_else(|| self.unexpected("has statistics that mediactl can't read"))
+                };
+                Ok(LibraryStats {
+                    files: count(number(2)?),
+                    transcoded: count(number(3)?),
+                    by_status: by_status(
+                        serde_json::from_value(pie[6].clone()).unwrap_or_default(),
+                    ),
+                    saved_bytes: gib_to_bytes(number(4)?),
+                })
+            })
+            .collect()
+    }
+
+    fn statistics(&self) -> Result<Value> {
+        let all: Vec<Value> = self.crud("getAll", "StatisticsJSONDB", None).json()?;
+        all.into_iter()
+            .next()
+            .ok_or_else(|| self.unexpected("has no statistics"))
+    }
+
+    /// Failed jobs, the newest first, until one that started before `since`. An old Tdarr keeps no list of jobs, and
+    /// then the answer is empty. Checked.
+    pub fn failed_jobs(&self, since: Timestamp) -> Result<Vec<JobRecord>> {
+        // The filter looks for a part of the text, so it also finds failed health checks.
+        let filters = json!([{ "id": "status", "value": "error" }]);
+        let is_enough = |jobs: &[JobRecord]| {
+            let oldest = jobs.last().and_then(|job| job.started_at);
+            oldest.is_some_and(|time| time < since)
+        };
+        let mut jobs = self.jobs(&filters, is_enough)?;
+        jobs.retain(|job| {
+            job.status.to_ascii_lowercase().contains("error")
+                && job.started_at.is_none_or(|time| time >= since)
+        });
+        Ok(jobs)
+    }
+
+    /// The newest failed jobs, and how many there are.
+    pub fn latest_failed_jobs(&self, most: usize) -> Result<(Vec<JobRecord>, usize)> {
+        let filters = json!([{ "id": "status", "value": "error" }]);
+        let table = self.table::<RawJob>("client/jobs", &job_query(&filters, most))?;
+        let jobs = table.array.into_iter().map(RawJob::into_record).collect();
+        Ok((jobs, table.total_count))
+    }
+
+    pub fn job(&self, id: &str) -> Result<Option<JobRecord>> {
+        let filters = json!([{ "id": "_id", "value": id }]);
+        let jobs = self.jobs(&filters, |_| false)?;
+        Ok(jobs.into_iter().find(|job| job.reference.job_id == id))
+    }
+
+    fn jobs(
+        &self,
+        filters: &Value,
+        is_enough: impl Fn(&[JobRecord]) -> bool,
+    ) -> Result<Vec<JobRecord>> {
+        let read = |size: usize| {
+            let table = self.table::<RawJob>("client/jobs", &job_query(filters, size))?;
+            let jobs: Vec<JobRecord> = table.array.into_iter().map(RawJob::into_record).collect();
+            Ok((jobs, table.total_count))
+        };
+        let (jobs, total) = read(PAGE)?;
+        if jobs.len() >= total || is_enough(&jobs) {
+            return Ok(jobs);
+        }
+        Ok(read(total)?.0)
+    }
+
+    /// The files whose last transcode failed or was cancelled, whenever that was.
+    pub fn files_in_error(&self) -> Result<Vec<FileInError>> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Raw {
+            #[serde(rename = "_id")]
+            id: String,
+            #[serde(rename = "TranscodeDecisionMaker")]
+            status: String,
+            footprint_id: Option<String>,
+            last_transcode_date: Option<f64>,
+            transcode_error_reason: Option<String>,
+        }
+        let query = |size: usize| json!({ "start": 0, "pageSize": size, "filters": [], "sorts": [], "opts": { "table": "table3" } });
+        let mut table = self.table::<Raw>("client/status-tables", &query(PAGE))?;
+        if table.array.len() < table.total_count {
+            table = self.table("client/status-tables", &query(table.total_count))?;
+        }
+        let file = |raw: Raw| FileInError {
+            file: raw.id,
+            status: raw.status,
+            footprint_id: raw.footprint_id,
+            at: raw.last_transcode_date.and_then(time),
+            reason: raw.transcode_error_reason.filter(|text| !text.is_empty()),
+        };
+        // The table of an old Tdarr can be behind its files. Checked.
+        let is_failed = |raw: &Raw| {
+            let status = raw.status.to_ascii_lowercase();
+            status.contains("error") || status.contains("cancelled")
+        };
+        Ok(table
+            .array
+            .into_iter()
+            .filter(is_failed)
+            .map(file)
+            .collect())
+    }
+
+    /// The jobs of a file for which a report exists, the newest first.
+    pub fn reports_of(&self, footprint_id: &str) -> Result<Vec<(JobRef, Option<Timestamp>)>> {
+        let body = json!({ "data": { "footprintId": footprint_id } });
+        let names: Vec<String> = self
+            .read_with_body("list-footprintId-reports", &body)
+            .json()?;
+        let mut reports: Vec<_> = names
+            .iter()
+            .filter_map(|name| JobRef::from_report_name(name))
+            .collect();
+        reports.sort_by_key(|report| std::cmp::Reverse(report.1));
+        Ok(reports)
+    }
+
+    /// The report of a job. `None` when Tdarr has deleted it.
+    pub fn report_text(&self, job: &JobRef) -> Result<Option<String>> {
+        #[derive(Deserialize)]
+        struct Report {
+            text: String,
+        }
+        let body = json!({ "data": {
+            "footprintId": job.footprint_id, "jobId": job.job_id, "jobFileId": job.file_id,
+        } });
+        // An empty text, with 200 or 400, is the answer for a report that is not there. Checked.
+        let answer = self
+            .read_with_body("read-job-file", &body)
+            .accept_status(&[400])
+            .send()?;
+        let report: Report = answer.json()?;
+        Ok(Some(report.text).filter(|text| !text.is_empty()))
+    }
+
+    fn table<T: DeserializeOwned>(&self, path: &str, query: &Value) -> Result<Table<T>> {
+        self.read_with_body(path, &json!({ "data": query })).json()
+    }
+
+    fn crud(&self, mode: &str, collection: &str, id: Option<&str>) -> Request<'_> {
+        let mut data = json!({ "collection": collection, "mode": mode });
+        if let Some(id) = id {
+            data["docID"] = id.into();
+        }
+        self.read_with_body("cruddb", &json!({ "data": data }))
+    }
+
+    /// `None` when there is no such document: Tdarr then answers with an empty body. Checked.
+    fn document(&self, collection: &str, id: &str) -> Result<Option<Value>> {
+        let answer = self.crud("getById", collection, Some(id)).send()?;
+        if answer.body.trim_ascii().is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(answer.json::<Value>()?).filter(|document| !document.is_null()))
+    }
+
+    fn update(&self, collection: &str, id: &str, fields: &Value) -> Result<()> {
+        self.change(
+            "cruddb",
+            &json!({ "collection": collection, "mode": "update", "docID": id, "obj": fields }),
+        )
+    }
+
+    fn change(&self, path: &str, data: &Value) -> Result<()> {
+        let answer = self
+            .write(Method::POST, path)
+            .json_body(&json!({ "data": data }))
+            .state_command(STATE_COMMAND)
+            .send()?;
+        // Tdarr says "OK" or nothing. A login page with the status 200 must not count as done.
+        if answer.text().trim_start().starts_with('<') {
+            return Err(self
+                .unexpected("answered a change with a web page")
+                .with_hint("The url may point at a login page or a proxy."));
+        }
+        Ok(())
+    }
+
+    fn unexpected(&self, what: &str) -> Error {
+        Error::new(
+            ErrorKind::BadResponse,
+            format!("{} {what}", self.http.name()),
+        )
+    }
+}
+
+fn job_query(filters: &Value, size: usize) -> Value {
+    json!({
+        "start": 0, "pageSize": size, "filters": filters, "sorts": [{ "id": "start", "desc": true }], "opts": {},
+    })
+}
+
+#[derive(Deserialize)]
+struct RawNode {
+    #[serde(rename = "nodeName")]
+    name: Option<String>,
+    #[serde(rename = "nodePaused")]
+    is_paused: Option<bool>,
+    #[serde(default)]
+    workers: BTreeMap<String, RawWorker>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawWorker {
+    worker_type: Option<String>,
+    file: Option<String>,
+    original_library_file: Option<Value>,
+    job: Option<Value>,
+    percentage: Option<f64>,
+    fps: Option<f64>,
+    #[serde(rename = "ETA")]
+    eta: Option<Value>,
+}
+
+impl RawWorker {
+    fn into_worker(self, id: String) -> Worker {
+        let original = self.original_library_file;
+        Worker {
+            id,
+            kind: self.worker_type.unwrap_or_default(),
+            file: self.file.filter(|file| !file.is_empty()),
+            original_file: original.and_then(|file| file["_id"].as_str().map(str::to_owned)),
+            // An idle worker can have an empty one.
+            job: self.job.and_then(|job| serde_json::from_value(job).ok()),
+            progress: self
+                .percentage
+                .map(|percent| (percent / 100.0).clamp(0.0, 1.0)),
+            fps: self.fps,
+            eta: self.eta.and_then(|eta| eta.as_str().map(str::to_owned)),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Table<T> {
+    array: Vec<T>,
+    total_count: usize,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawJob {
+    file: String,
+    status: String,
+    start: Option<f64>,
+    end: Option<f64>,
+    #[serde(default)]
+    node_names: Vec<String>,
+    job: JobRef,
+}
+
+impl RawJob {
+    fn into_record(self) -> JobRecord {
+        JobRecord {
+            file: self.file,
+            status: self.status,
+            started_at: self.start.and_then(time),
+            ended_at: self.end.and_then(time),
+            node: self.node_names.into_iter().next(),
+            reference: self.job,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct Slice {
+    name: String,
+    value: f64,
+}
+
+fn by_status(slices: Vec<Slice>) -> BTreeMap<String, u64> {
+    slices
+        .into_iter()
+        .map(|slice| (slice.name, count(slice.value)))
+        .collect()
+}
+
+/// A new Tdarr writes a count as `1.0`.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a count is small, and the cast stops at the limits"
+)]
+fn count(value: f64) -> u64 {
+    value as u64
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the cast stops at the limits"
+)]
+fn gib_to_bytes(value: f64) -> i64 {
+    (value * GIB).round() as i64
+}
+
+/// Milliseconds since 1970. 0 is "never".
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the cast stops at the limits"
+)]
+fn time(milliseconds: f64) -> Option<Timestamp> {
+    Timestamp::from_millisecond(milliseconds as i64)
+        .ok()
+        .filter(|_| milliseconds > 0.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_report_name_gives_the_job_and_its_start() {
+        let name = "qPwU3AeGK()2.17.01()transcode()0OYUzWD0njb()1798406746342.txt";
+        let (job, start) = JobRef::from_report_name(name).unwrap();
+        assert_eq!(
+            (job.job_id.as_str(), job.footprint_id.as_str()),
+            ("0OYUzWD0njb", "qPwU3AeGK")
+        );
+        assert_eq!(
+            (job.file_id.as_str(), job.kind.as_str()),
+            (name, "transcode")
+        );
+        assert_eq!(start.unwrap().as_millisecond(), 1_798_406_746_342);
+        assert!(JobRef::from_report_name("notes.txt").is_none());
+    }
+
+    #[test]
+    fn sizes_are_gib_and_can_be_negative() {
+        // From the recording: a file of 132497 bytes became one of 33000 bytes.
+        assert_eq!(gib_to_bytes(9.266_380_220_651_628e-05), 99_497);
+        assert_eq!(gib_to_bytes(-1.0), -1_073_741_824);
+        assert_eq!(gib_to_bytes(f64::MIN), i64::MIN);
+    }
+
+    #[test]
+    fn a_time_of_zero_is_never() {
+        assert_eq!(time(0.0), None);
+        assert_eq!(time(1000.0).unwrap().to_string(), "1970-01-01T00:00:01Z");
+        assert_eq!(time(f64::MAX), None);
+    }
+}

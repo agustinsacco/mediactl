@@ -1,0 +1,842 @@
+//! The guard against a small model of Plex and Tdarr. A pass can be stopped before each of its effects.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use jiff::{SignedDuration, Timestamp};
+use proptest::prelude::*;
+use serde_json::json;
+
+use super::pass::{Report, World, pass};
+use super::state::GuardState;
+use super::step::{
+    Action, Activity, CancelledView, CpuLimits, Job, NodeView, Rules, Skip, TdarrView,
+};
+use crate::core::error::{Error, ErrorKind, Result};
+
+const QUIET: i64 = 300;
+const OURS: &str = "node-ours";
+const OTHER: &str = "node-other";
+/// How long a cancelled worker lives on. The recording says 2 to 5 seconds.
+const LATE: i64 = 3;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Owner {
+    Guard,
+    Person,
+}
+
+#[derive(Debug, Clone)]
+struct Running {
+    job: Job,
+    cancelled_at: Option<Timestamp>,
+}
+
+#[derive(Debug, Clone, Default)]
+struct SimNode {
+    paused_by: Option<Owner>,
+    jobs: Vec<Running>,
+}
+
+#[derive(Debug, Clone)]
+struct SimStaged {
+    file: String,
+    job: String,
+    status: &'static str,
+}
+
+/// How Tdarr treats a cancelled job.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Library {
+    /// Checked on the real app: the staged item becomes `transcodeCancelled`, and the file stays `Queued`.
+    Classic,
+    /// The older observation: the late worker sets the file to `Transcode error`, whatever was done before.
+    Flow,
+}
+
+#[derive(Debug, Clone)]
+struct Sim {
+    now: Timestamp,
+    library: Library,
+    transcodes: usize,
+    is_plex_down: bool,
+    is_tdarr_down: bool,
+    is_globally_paused: bool,
+    nodes: BTreeMap<&'static str, SimNode>,
+    files: BTreeMap<String, String>,
+    staged: Vec<SimStaged>,
+    next_job: usize,
+    encoded: u64,
+    refreshes: usize,
+    /// What is in `guard.json`.
+    disk: GuardState,
+    /// The effects that still happen. At 0 the pass is dead.
+    effects_left: Option<usize>,
+    effects: usize,
+    sent: Vec<Action>,
+    cancelled_files: BTreeSet<String>,
+}
+
+fn dead() -> Error {
+    Error::internal("the pass was killed")
+}
+
+impl Sim {
+    fn new(library: Library) -> Self {
+        let mut sim = Self {
+            now: "2026-06-15T12:00:00Z".parse().unwrap(),
+            library,
+            transcodes: 0,
+            is_plex_down: false,
+            is_tdarr_down: false,
+            is_globally_paused: false,
+            nodes: BTreeMap::from([(OURS, SimNode::default()), (OTHER, SimNode::default())]),
+            files: (0..8)
+                .map(|number| (format!("/m/{number}.mkv"), "Queued".to_owned()))
+                .collect(),
+            staged: Vec::new(),
+            next_job: 0,
+            encoded: 0,
+            refreshes: 0,
+            disk: GuardState::default(),
+            effects_left: None,
+            effects: 0,
+            sent: Vec::new(),
+            cancelled_files: BTreeSet::new(),
+        };
+        sim.start_jobs();
+        sim
+    }
+
+    /// Each running node works on two files. A file with a staged item never starts, as on the real app.
+    fn start_jobs(&mut self) {
+        if self.is_globally_paused {
+            return;
+        }
+        for (name, node) in &mut self.nodes {
+            while node.paused_by.is_none() && node.jobs.len() < 2 {
+                let is_free = |file: &String| {
+                    let staged = self.staged.iter().any(|item| item.file == *file);
+                    !staged && !node.jobs.iter().any(|running| running.job.file == *file)
+                };
+                let queued = self
+                    .files
+                    .iter()
+                    .find(|(file, status)| *status == "Queued" && is_free(file));
+                let Some((file, _)) = queued else { break };
+                self.next_job += 1;
+                let job = Job {
+                    id: format!("job-{}", self.next_job),
+                    worker: format!("{name}-worker-{}", self.next_job),
+                    file: file.clone(),
+                };
+                self.staged.push(SimStaged {
+                    file: job.file.clone(),
+                    job: job.id.clone(),
+                    status: "processing",
+                });
+                node.jobs.push(Running {
+                    job,
+                    cancelled_at: None,
+                });
+            }
+        }
+    }
+
+    /// Time passes: cancelled workers report, and free workers take the next file.
+    fn wait(&mut self, seconds: i64) {
+        self.now += SignedDuration::from_secs(seconds);
+        for node in self.nodes.values_mut() {
+            node.jobs.retain(|running| {
+                let is_late = running
+                    .cancelled_at
+                    .is_some_and(|time| self.now.duration_since(time).as_secs() >= LATE);
+                if is_late {
+                    let is_own = |item: &SimStaged| item.job == running.job.id;
+                    if self.library == Library::Flow {
+                        self.staged.retain(|item| !is_own(item));
+                        self.files
+                            .insert(running.job.file.clone(), "Transcode error".into());
+                    }
+                    for item in self.staged.iter_mut().filter(|item| is_own(item)) {
+                        item.status = "transcodeCancelled";
+                    }
+                }
+                !is_late
+            });
+        }
+        self.start_jobs();
+    }
+
+    fn jump_back(&mut self, seconds: i64) {
+        let back = SignedDuration::from_secs(seconds);
+        self.now -= back;
+        // The app has a clock of its own, and time goes on for a worker.
+        for running in self.nodes.values_mut().flat_map(|node| &mut node.jobs) {
+            running.cancelled_at = running.cancelled_at.map(|time| time - back);
+        }
+    }
+
+    fn finish_a_job(&mut self, node: &'static str) {
+        let jobs = &mut self.nodes.get_mut(node).unwrap().jobs;
+        let Some(index) = jobs
+            .iter()
+            .position(|running| running.cancelled_at.is_none())
+        else {
+            return;
+        };
+        let running = jobs.remove(index);
+        self.staged.retain(|item| item.job != running.job.id);
+        self.files
+            .insert(running.job.file, "Transcode success".into());
+        self.encoded += 1;
+        self.start_jobs();
+    }
+
+    fn ours(&self) -> &SimNode {
+        &self.nodes[OURS]
+    }
+
+    fn person_pauses(&mut self) {
+        // The guard can't tell this pause from its own: a hold is on the disk, and the node runs because a pass was
+        // killed or a person resumed the node since the last pass. `encode pause` is the way that is always clear.
+        let is_ambiguous = self.disk.hold.is_some();
+        let node = self.nodes.get_mut(OURS).unwrap();
+        if node.paused_by.is_none() && !is_ambiguous {
+            node.paused_by = Some(Owner::Person);
+        }
+    }
+
+    fn person_resumes(&mut self) {
+        self.nodes.get_mut(OURS).unwrap().paused_by = None;
+        self.start_jobs();
+    }
+
+    fn pass(&mut self) -> (Report, Result<()>) {
+        self.pass_with(&rules())
+    }
+
+    fn pass_with(&mut self, rules: &Rules) -> (Report, Result<()>) {
+        let mut state = self.disk.clone();
+        self.effects = 0;
+        pass(self, rules, Some(3600), &mut state)
+    }
+
+    /// The process dies when it wants to make this effect, counted from 0.
+    fn pass_killed_at(&mut self, effect: usize) {
+        self.effects_left = Some(effect);
+        let _ = self.pass();
+        self.effects_left = None;
+    }
+
+    fn is_dead(&self) -> bool {
+        self.effects_left == Some(0)
+    }
+
+    fn effect(&mut self) -> Result<()> {
+        match &mut self.effects_left {
+            Some(0) => return Err(dead()),
+            Some(left) => *left -= 1,
+            None => {}
+        }
+        self.effects += 1;
+        Ok(())
+    }
+
+    /// Every cancelled file can run again: it runs, or waits without an old item that blocks it, or is done.
+    fn check_cancelled_files_run_again(&self) {
+        for file in &self.cancelled_files {
+            let status = self.files[file].as_str();
+            let staged = self.staged.iter().find(|item| item.file == *file);
+            let is_fine = match staged {
+                Some(item) => item.status == "processing",
+                None => status != "Transcode error",
+            };
+            assert!(is_fine, "{file} is lost: {status}, {staged:?}");
+        }
+    }
+
+    /// Everything works again and nobody watches. After the quiet time nothing of the guard may be left.
+    fn check_it_recovers(&mut self) {
+        self.transcodes = 0;
+        self.is_plex_down = false;
+        self.is_tdarr_down = false;
+        self.is_globally_paused = false;
+        // Longer than an hour: a cancel that never arrived is remembered that long while its job just goes on.
+        for _ in 0..70 {
+            self.wait(60);
+            let (_, result) = self.pass();
+            result.unwrap();
+        }
+        assert_ne!(self.ours().paused_by, Some(Owner::Guard), "held for ever");
+        assert_eq!(self.disk.hold, None);
+        assert_eq!(self.disk.requeue, []);
+        self.check_cancelled_files_run_again();
+    }
+}
+
+impl World for Sim {
+    fn now(&self) -> Timestamp {
+        self.now
+    }
+
+    fn activity(&mut self) -> Result<Activity> {
+        if self.is_plex_down || self.is_dead() {
+            return Err(Error::new(ErrorKind::Unreachable, "Plex is down"));
+        }
+        Ok(Activity {
+            transcodes: self.transcodes,
+            cpu_percent: None,
+        })
+    }
+
+    fn tdarr(&mut self, state: &GuardState) -> Result<TdarrView> {
+        if self.is_tdarr_down || self.is_dead() {
+            return Err(Error::new(ErrorKind::Unreachable, "Tdarr is down"));
+        }
+        let ours = self.ours();
+        let view = |job: &str, file: &str| CancelledView {
+            file_status: self.files.get(file).cloned(),
+            staged: self
+                .staged
+                .iter()
+                .find(|item| item.job == job)
+                .map(|item| (item.status.to_owned(), json!({ "job": item.job }))),
+        };
+        Ok(TdarrView {
+            is_globally_paused: self.is_globally_paused,
+            node: Some(NodeView {
+                id: OURS.into(),
+                is_paused: ours.paused_by.is_some(),
+                jobs: ours
+                    .jobs
+                    .iter()
+                    .map(|running| running.job.clone())
+                    .collect(),
+            }),
+            cancelled: state
+                .requeue
+                .iter()
+                .map(|known| (known.job.clone(), view(&known.job, &known.file)))
+                .collect(),
+        })
+    }
+
+    fn save(&mut self, state: &GuardState) -> Result<()> {
+        self.effect()?;
+        self.disk = state.clone();
+        Ok(())
+    }
+
+    fn send(&mut self, action: &Action) -> Result<()> {
+        if self.is_tdarr_down {
+            return Err(Error::new(ErrorKind::Unreachable, "Tdarr is down"));
+        }
+        self.effect()?;
+        self.sent.push(action.clone());
+        match action {
+            Action::Pause { node_id } => {
+                assert_eq!(node_id, OURS, "another node was touched");
+                let node = self.nodes.get_mut(OURS).unwrap();
+                assert_eq!(node.paused_by, None, "it was paused already");
+                assert_eq!(self.disk.hold.as_ref().unwrap().node, OURS, "no intent");
+                node.paused_by = Some(Owner::Guard);
+            }
+            Action::Resume { node_id } => {
+                assert_eq!(node_id, OURS, "another node was touched");
+                let node = self.nodes.get_mut(OURS).unwrap();
+                assert_ne!(
+                    node.paused_by,
+                    Some(Owner::Person),
+                    "undid the pause of a person"
+                );
+                node.paused_by = None;
+                self.start_jobs();
+            }
+            Action::Cancel { node_id, job } => {
+                assert_eq!(node_id, OURS, "a job on another node was cancelled");
+                let is_known = self.disk.requeue.iter().any(|known| known.job == job.id);
+                assert!(is_known, "no intent");
+                let now = self.now;
+                for running in &mut self.nodes.get_mut(OURS).unwrap().jobs {
+                    if running.job == *job {
+                        running.cancelled_at.get_or_insert(now);
+                        self.cancelled_files.insert(job.file.clone());
+                    }
+                }
+            }
+            Action::ResetStaged { item, .. } => {
+                self.staged
+                    .retain(|staged| item["job"] != staged.job.as_str());
+            }
+            Action::QueueFile { file, .. } => {
+                self.files.insert(file.clone(), "Queued".into());
+            }
+        }
+        Ok(())
+    }
+
+    fn transcode_count(&mut self) -> Result<u64> {
+        Ok(self.encoded)
+    }
+
+    fn refresh_plex(&mut self) -> Result<()> {
+        self.effect()?;
+        self.refreshes += 1;
+        Ok(())
+    }
+}
+
+fn rules() -> Rules {
+    Rules {
+        service: "tdarr".into(),
+        node: OURS.into(),
+        quiet_seconds: QUIET,
+        cancel_running: true,
+        cpu: None,
+    }
+}
+
+fn names(report: &Report) -> Vec<&'static str> {
+    report.done.iter().map(|done| done.name).collect()
+}
+
+#[test]
+fn busy_pauses_cancels_and_queues_again_and_quiet_resumes() {
+    for library in [Library::Classic, Library::Flow] {
+        let mut sim = Sim::new(library);
+        let (report, _) = sim.pass();
+        assert_eq!((names(&report).len(), report.is_busy), (0, Some(false)));
+
+        sim.transcodes = 1;
+        let (report, _) = sim.pass();
+        assert_eq!(
+            names(&report),
+            ["pause", "cancel", "cancel", "requeue", "requeue"]
+        );
+        let others: Vec<_> = sim.nodes[OTHER]
+            .jobs
+            .iter()
+            .map(|job| job.cancelled_at)
+            .collect();
+        assert_eq!(others, [None, None]);
+
+        sim.transcodes = 0;
+        for minute in 1..=5 {
+            assert_eq!(sim.ours().paused_by, Some(Owner::Guard), "minute {minute}");
+            sim.wait(60);
+            sim.pass().1.unwrap();
+        }
+        assert_eq!(sim.ours().paused_by, None, "after {QUIET} quiet seconds");
+        sim.check_it_recovers();
+    }
+}
+
+#[test]
+fn without_cancel_running_a_job_goes_on() {
+    let mut sim = Sim::new(Library::Classic);
+    sim.transcodes = 1;
+    let rules = Rules {
+        cancel_running: false,
+        ..rules()
+    };
+    for _ in 0..3 {
+        sim.pass_with(&rules).1.unwrap();
+        sim.wait(60);
+    }
+    assert_eq!(sim.sent.len(), 1, "{:?}", sim.sent);
+    assert_eq!(sim.ours().jobs.len(), 2);
+}
+
+/// Every effect of every kind of pass is a place to die. The list comes from a run that is not killed.
+#[test]
+fn a_pass_killed_at_any_step_is_repaired_by_the_next() {
+    type Prepare = fn(&mut Sim);
+    let prepare: [(&str, Prepare, &[&str]); 4] = [
+        (
+            "pause and cancel",
+            |sim| sim.transcodes = 1,
+            &["pause", "cancel", "cancel", "requeue", "requeue"],
+        ),
+        (
+            "late reports",
+            |sim| {
+                sim.transcodes = 1;
+                // Killed after both cancels were sent: nothing is queued again yet.
+                sim.pass_killed_at(8);
+                sim.wait(60);
+            },
+            &["requeue", "requeue"],
+        ),
+        (
+            "resume",
+            |sim| {
+                sim.transcodes = 1;
+                sim.pass().1.unwrap();
+                sim.wait(60);
+                sim.pass().1.unwrap();
+                sim.transcodes = 0;
+                sim.wait(QUIET);
+            },
+            &["resume"],
+        ),
+        (
+            "refresh",
+            |sim| {
+                sim.pass().1.unwrap();
+                sim.wait(3600);
+                sim.finish_a_job(OTHER);
+            },
+            &["refresh_plex"],
+        ),
+    ];
+    let mut kills = 0;
+    for library in [Library::Classic, Library::Flow] {
+        for (name, prepare, expected) in &prepare {
+            let mut start = Sim::new(library);
+            prepare(&mut start);
+            let mut whole = start.clone();
+            let (report, result) = whole.pass();
+            result.unwrap();
+            assert_eq!(names(&report), *expected, "{name} {library:?}");
+            assert!(whole.effects >= 2, "{name}");
+            for effect in 0..whole.effects {
+                // The next pass comes at once, or after a minute. Plex goes on, or has stopped.
+                for (seconds, transcodes) in [(0, 0), (60, 0), (0, 1), (60, 1)] {
+                    let mut sim = start.clone();
+                    sim.pass_killed_at(effect);
+                    kills += 1;
+                    sim.wait(seconds);
+                    sim.transcodes = transcodes;
+                    let (_, result) = sim.pass();
+                    result.unwrap_or_else(|error| panic!("{name} {effect}: {error}"));
+                    if transcodes > 0 {
+                        let hold = sim.disk.hold.as_ref().unwrap();
+                        assert_eq!(hold.phase, super::Phase::Held, "{name} {effect}");
+                        assert_eq!(sim.ours().paused_by, Some(Owner::Guard), "{name} {effect}");
+                        let jobs = &sim.ours().jobs;
+                        assert!(
+                            jobs.iter().all(|job| job.cancelled_at.is_some()),
+                            "{name} {effect}"
+                        );
+                    }
+                    sim.check_it_recovers();
+                }
+            }
+        }
+    }
+    assert!(kills > 150, "{kills} is too few to be every step");
+}
+
+#[test]
+fn what_cannot_be_read_changes_nothing_and_quiet_does_not_advance() {
+    let mut sim = Sim::new(Library::Classic);
+    sim.transcodes = 1;
+    sim.pass().1.unwrap();
+    sim.wait(60);
+    sim.pass().1.unwrap();
+    sim.transcodes = 0;
+    let before = (sim.disk.clone(), sim.sent.len());
+    for break_it in [
+        (|sim: &mut Sim| sim.is_plex_down = true) as fn(&mut Sim),
+        |sim| {
+            sim.is_plex_down = false;
+            sim.is_tdarr_down = true;
+        },
+    ] {
+        break_it(&mut sim);
+        sim.wait(QUIET);
+        let (report, result) = sim.pass();
+        assert_eq!(result.unwrap_err().kind, ErrorKind::Unreachable);
+        assert_eq!((report.is_busy, report.done.len()), (None, 0));
+        assert_eq!((sim.disk.clone(), sim.sent.len()), before);
+    }
+    // Plex transcoded behind the back of the guard, so the first pass that sees it again starts the time again.
+    sim.is_tdarr_down = false;
+    sim.transcodes = 1;
+    sim.pass().1.unwrap();
+    sim.transcodes = 0;
+    sim.wait(QUIET - 1);
+    sim.pass().1.unwrap();
+    assert_eq!(sim.ours().paused_by, Some(Owner::Guard));
+}
+
+#[test]
+fn a_person_or_the_global_switch_wins() {
+    let mut sim = Sim::new(Library::Classic);
+    sim.person_pauses();
+    for transcodes in [1, 0] {
+        sim.transcodes = transcodes;
+        sim.wait(QUIET);
+        let (report, result) = sim.pass();
+        result.unwrap();
+        assert_eq!(report.skipped, Some(Skip::PausedBySomeoneElse));
+    }
+    sim.person_resumes();
+    sim.is_globally_paused = true;
+    sim.transcodes = 1;
+    let (report, _) = sim.pass();
+    assert_eq!(report.skipped, Some(Skip::GlobalPause));
+    assert_eq!(sim.sent, []);
+}
+
+#[test]
+fn a_node_that_someone_resumed_is_paused_again_only_while_busy() {
+    let mut sim = Sim::new(Library::Classic);
+    sim.transcodes = 1;
+    sim.pass().1.unwrap();
+    sim.person_resumes();
+    sim.transcodes = 0;
+    sim.pass().1.unwrap();
+    assert_eq!(sim.disk.hold, None, "the hold is forgotten");
+    sim.person_pauses();
+    sim.wait(QUIET);
+    sim.pass().1.unwrap();
+    assert_eq!(sim.ours().paused_by, Some(Owner::Person));
+}
+
+#[test]
+fn a_clock_that_goes_backwards_counts_as_no_quiet_time() {
+    let mut sim = Sim::new(Library::Classic);
+    sim.transcodes = 1;
+    sim.pass().1.unwrap();
+    sim.transcodes = 0;
+    sim.wait(QUIET - 10);
+    sim.jump_back(400 * 86_400);
+    sim.pass().1.unwrap();
+    assert_eq!(sim.ours().paused_by, Some(Owner::Guard));
+    sim.wait(QUIET - 1);
+    sim.pass().1.unwrap();
+    assert_eq!(sim.ours().paused_by, Some(Owner::Guard));
+    sim.wait(1);
+    sim.pass().1.unwrap();
+    assert_eq!(
+        sim.ours().paused_by,
+        None,
+        "and it does not wait for a year"
+    );
+}
+
+#[test]
+fn a_file_that_is_never_confirmed_is_given_up_after_an_hour_with_a_warning() {
+    let mut sim = Sim::new(Library::Classic);
+    sim.transcodes = 1;
+    sim.pass_killed_at(8);
+    sim.wait(60);
+    for item in sim
+        .staged
+        .iter_mut()
+        .filter(|item| item.status == "transcodeCancelled")
+    {
+        item.status = "a new status";
+    }
+    let files = sim.disk.requeue.len();
+    assert_eq!(files, 2);
+    sim.wait(3500);
+    sim.pass().1.unwrap();
+    assert_eq!(sim.disk.requeue.len(), files);
+    sim.wait(100);
+    sim.pass().1.unwrap();
+    assert_eq!(sim.disk.requeue, []);
+    let warnings = sim
+        .disk
+        .log
+        .iter()
+        .filter(|entry| entry.text.contains("did not confirm"));
+    assert_eq!(warnings.count(), files);
+}
+
+#[test]
+fn a_file_is_queued_again_also_when_tdarr_was_down_for_longer_than_an_hour() {
+    for library in [Library::Classic, Library::Flow] {
+        let mut sim = Sim::new(library);
+        sim.transcodes = 1;
+        sim.pass_killed_at(8);
+        assert_eq!(sim.cancelled_files.len(), 2);
+        sim.is_tdarr_down = true;
+        for _ in 0..3 {
+            sim.wait(3600);
+            sim.pass().1.unwrap_err();
+        }
+        sim.check_it_recovers();
+    }
+}
+
+#[test]
+fn a_file_that_looks_queued_right_after_the_cancel_is_still_watched() {
+    let mut sim = Sim::new(Library::Classic);
+    sim.transcodes = 1;
+    sim.pass().1.unwrap();
+    let files: Vec<String> = sim.cancelled_files.iter().cloned().collect();
+    // The workers are gone at once, and their report comes after the next look.
+    sim.nodes.get_mut(OURS).unwrap().jobs.clear();
+    sim.now += SignedDuration::from_secs(5);
+    sim.pass().1.unwrap();
+    assert_eq!(sim.disk.requeue.len(), files.len());
+    for file in &files {
+        sim.files.insert(file.clone(), "Transcode error".into());
+    }
+    sim.pass().1.unwrap();
+    for file in &files {
+        assert_eq!(sim.files[file], "Queued");
+    }
+}
+
+#[test]
+fn a_finished_encode_that_waits_for_its_verdict_is_never_reset() {
+    let mut sim = Sim::new(Library::Classic);
+    sim.transcodes = 1;
+    sim.pass_killed_at(8);
+    sim.wait(60);
+    for item in &mut sim.staged {
+        item.status = "transcodeSuccess";
+    }
+    let before = sim.sent.len();
+    sim.pass().1.unwrap();
+    assert_eq!(sim.sent.len(), before);
+}
+
+#[test]
+fn a_hold_on_another_node_stops_the_guard_with_a_clear_error() {
+    let mut sim = Sim::new(Library::Classic);
+    sim.transcodes = 1;
+    sim.pass().1.unwrap();
+    let (sent, state) = (sim.sent.len(), sim.disk.clone());
+    let moved = Rules {
+        node: OTHER.into(),
+        ..rules()
+    };
+    let error = sim.pass_with(&moved).1.unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Conflict);
+    assert_eq!((sim.sent.len(), sim.disk), (sent, state));
+}
+
+#[test]
+fn the_cpu_has_one_limit_to_pause_and_a_lower_one_to_resume() {
+    let rules = Rules {
+        cpu: Some(CpuLimits {
+            max: 50.0,
+            resume: 30.0,
+        }),
+        ..rules()
+    };
+    let now: Timestamp = "2026-06-15T12:00:00Z".parse().unwrap();
+    let decide = |state: GuardState, is_paused: bool, cpu: f64| {
+        let tdarr = TdarrView {
+            node: Some(NodeView {
+                id: OURS.into(),
+                is_paused,
+                jobs: Vec::new(),
+            }),
+            ..TdarrView::default()
+        };
+        let activity = Activity {
+            transcodes: 0,
+            cpu_percent: Some(cpu),
+        };
+        super::step::step(state, activity, &tdarr, now, &rules)
+    };
+    assert_eq!(decide(GuardState::default(), false, 50.0).busy, None);
+    let paused = decide(GuardState::default(), false, 50.1);
+    assert!(matches!(paused.actions[..], [Action::Pause { .. }]));
+    for (cpu, is_busy) in [(49.0, true), (30.0, true), (29.9, false)] {
+        assert_eq!(
+            decide(paused.state.clone(), true, cpu).busy.is_some(),
+            is_busy,
+            "{cpu}"
+        );
+    }
+    // Someone resumed it, so the limit for a running node counts.
+    let mut held = paused.state;
+    held.hold.as_mut().unwrap().phase = super::Phase::Held;
+    assert_eq!(decide(held, false, 40.0).busy, None);
+}
+
+#[test]
+fn plex_is_refreshed_only_after_new_encodes_and_not_too_often() {
+    let mut sim = Sim::new(Library::Classic);
+    let mut refreshes = Vec::new();
+    for finished in [0, 1, 1, 0, 0, 0] {
+        for _ in 0..finished {
+            sim.finish_a_job(OTHER);
+        }
+        sim.wait(1800);
+        sim.pass().1.unwrap();
+        refreshes.push(sim.refreshes);
+    }
+    // The first pass only counts. The second is due after the hour, and then nothing new was encoded.
+    assert_eq!(refreshes, [0, 0, 1, 1, 1, 1]);
+}
+
+#[derive(Debug, Clone)]
+enum Event {
+    PlexStarts,
+    PlexStops,
+    PlexDown(bool),
+    TdarrDown(bool),
+    PersonPauses,
+    PersonResumes,
+    GlobalPause(bool),
+    ClockBack(i64),
+    Wait(i64),
+    JobEnds(bool),
+    Pass,
+    KilledPass(usize),
+}
+
+fn event() -> impl Strategy<Value = Event> {
+    prop_oneof![
+        3 => Just(Event::PlexStarts),
+        3 => Just(Event::PlexStops),
+        1 => any::<bool>().prop_map(Event::PlexDown),
+        1 => any::<bool>().prop_map(Event::TdarrDown),
+        2 => Just(Event::PersonPauses),
+        2 => Just(Event::PersonResumes),
+        1 => any::<bool>().prop_map(Event::GlobalPause),
+        1 => (1..100_000_i64).prop_map(Event::ClockBack),
+        6 => prop_oneof![0..90_i64, 0..8000_i64].prop_map(Event::Wait),
+        2 => any::<bool>().prop_map(Event::JobEnds),
+        8 => Just(Event::Pass),
+        5 => (0..14_usize).prop_map(Event::KilledPass),
+    ]
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(1000))]
+
+    /// `Sim::send` checks each action: only our node, only a pause of the guard, only a job with a written intent.
+    #[test]
+    fn no_sequence_of_events_breaks_a_promise(
+        is_flow in any::<bool>(),
+        events in prop::collection::vec(event(), 1..60),
+    ) {
+        let mut sim = Sim::new(if is_flow { Library::Flow } else { Library::Classic });
+        for event in events {
+            let was = (sim.ours().paused_by, sim.sent.len());
+            match event {
+                Event::PlexStarts => sim.transcodes = 1,
+                Event::PlexStops => sim.transcodes = 0,
+                Event::PlexDown(is_down) => sim.is_plex_down = is_down,
+                Event::TdarrDown(is_down) => sim.is_tdarr_down = is_down,
+                Event::PersonPauses => sim.person_pauses(),
+                Event::PersonResumes => sim.person_resumes(),
+                Event::GlobalPause(is_paused) => {
+                    sim.is_globally_paused = is_paused;
+                    sim.start_jobs();
+                }
+                Event::ClockBack(seconds) => sim.jump_back(seconds),
+                Event::Wait(seconds) => sim.wait(seconds),
+                Event::JobEnds(is_ours) => sim.finish_a_job(if is_ours { OURS } else { OTHER }),
+                Event::Pass => {
+                    let is_blind = sim.is_plex_down || sim.is_tdarr_down;
+                    let (_, result) = sim.pass();
+                    prop_assert_eq!(result.is_err(), is_blind);
+                    if is_blind {
+                        prop_assert_eq!((sim.ours().paused_by, sim.sent.len()), was);
+                    }
+                }
+                Event::KilledPass(effect) => sim.pass_killed_at(effect),
+            }
+        }
+        sim.check_it_recovers();
+    }
+}

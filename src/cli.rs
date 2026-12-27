@@ -8,7 +8,9 @@ use clap::{
 };
 
 use crate::commands::meta::{CommandMeta, Output as CommandOutput};
-use crate::commands::{api, completions, discover, doctor, init, schema, secret, skill, status};
+use crate::commands::{
+    api, completions, discover, doctor, encode, init, schema, secret, skill, status,
+};
 use crate::core::error::{Error, Result};
 use crate::core::files::Env;
 use crate::core::output::{Format, Outcome};
@@ -57,6 +59,7 @@ command_groups! {
     // Plex
 
     // Encode
+    Encode => encode,
 
     // Settings as code
 

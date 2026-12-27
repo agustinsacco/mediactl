@@ -1,5 +1,7 @@
 //! Tdarr. It may run without a login, so the key is optional.
 
+pub mod encode;
+
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
@@ -43,7 +45,9 @@ impl TdarrClient {
 
     fn nodes(&self) -> Result<Vec<Node>> {
         let nodes: BTreeMap<String, Node> = self.read("get-nodes").json()?;
-        Ok(nodes.into_values().collect())
+        // An old Tdarr makes an entry without a name for an update of a node that it does not know.
+        let is_real = |node: &Node| !node.name.is_empty();
+        Ok(nodes.into_values().filter(is_real).collect())
     }
 }
 
@@ -60,7 +64,7 @@ struct Status {
 
 #[derive(Deserialize)]
 struct Node {
-    #[serde(rename = "nodeName")]
+    #[serde(rename = "nodeName", default)]
     name: String,
     #[serde(rename = "nodePaused", default)]
     is_paused: bool,

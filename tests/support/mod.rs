@@ -5,6 +5,7 @@ pub mod apps;
 pub mod home;
 pub mod run;
 pub mod server;
+pub mod tdarr;
 
 pub use home::Home;
 pub use run::{Clock, Input, Run, feed};

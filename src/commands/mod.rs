@@ -18,6 +18,7 @@ pub mod status;
 // Plex
 
 // Encode
+pub mod encode;
 
 // Settings as code
 
