@@ -24,7 +24,8 @@ struct All<'s> {
     warnings: Vec<String>,
 }
 
-/// Reads all files, then all apps, then compares. A mistake in a file stops everything, before anything is sent.
+/// Reads and checks all files, then reads all apps, then compares. A mistake in a file stops everything, before
+/// anything is sent.
 fn plan<'r>(place: &Place, runtime: &'r Runtime) -> Result<All<'r>> {
     let selected = runtime
         .config()?
@@ -56,6 +57,9 @@ fn plan<'r>(place: &Place, runtime: &'r Runtime) -> Result<All<'r>> {
             ));
         }
     }
+    for (service, files) in &with_files {
+        settings::check(service.app, files).map_err(|error| in_service(service, error))?;
+    }
     // Jackett can restart, and the tests of the other apps need it.
     with_files.sort_by_key(|(service, _)| service.app == App::Jackett);
     let apps = in_parallel(&with_files, |(service, files)| {
@@ -65,10 +69,8 @@ fn plan<'r>(place: &Place, runtime: &'r Runtime) -> Result<All<'r>> {
     for ((service, files), app) in with_files.iter().zip(apps) {
         let app = match app {
             Ok(target) => {
-                let plan = target.plan(runtime, files).map_err(|error| Error {
-                    message: format!("{}: {}", service.name, error.message),
-                    ..error
-                })?;
+                let plan = target.plan(runtime, files);
+                let plan = plan.map_err(|error| in_service(service, error))?;
                 warnings.extend(
                     plan.warnings
                         .iter()
@@ -81,6 +83,13 @@ fn plan<'r>(place: &Place, runtime: &'r Runtime) -> Result<All<'r>> {
         services.push(Planned { service, app });
     }
     Ok(All { services, warnings })
+}
+
+fn in_service(service: &Service, error: Error) -> Error {
+    Error {
+        message: format!("{}: {}", service.name, error.message),
+        ..error
+    }
 }
 
 fn no_export(place: &Place, name: &str) -> Error {

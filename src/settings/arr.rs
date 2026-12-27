@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 
 use super::value::{
     Difference, compare, has_private_part, hidden, holds_marker, is_empty, is_marker, is_private,
-    marker, normal, plain_secret, restored,
+    marker, normal, restored,
 };
 use super::{
     Action, Change, Exported, Files, Plan, Reason, STATE_COMMAND, Sent, Target, arr_profile,
@@ -497,6 +497,14 @@ fn checked(area: &str, item: &Item) -> Result<Item> {
             return Err(wrong("fields must be an object of names and simple values"));
         }
     }
+    for (key, _) in REFERENCES {
+        if !item
+            .get(key)
+            .is_none_or(|name| name.is_string() || name.is_null())
+        {
+            return Err(wrong(&format!("{key} must be a name")));
+        }
+    }
     if let Some(tags) = item.get_mut("tags") {
         let labels = tags.as_array().and_then(|tags| {
             tags.iter()
@@ -560,6 +568,37 @@ fn check_orders(items: &[Item]) -> Result<()> {
     Ok(())
 }
 
+/// The items of each area that is a list, checked for everything that shows without the app.
+fn checked_lists(files: &Files) -> Result<BTreeMap<&'static str, Vec<Item>>> {
+    let mut lists = BTreeMap::new();
+    for area in AREAS.iter().filter(|area| !is_single(area)) {
+        let Some(content) = files.get(*area) else {
+            continue;
+        };
+        let items = objects(area, content)?.into_iter();
+        let items: Vec<Item> = items
+            .map(|item| checked(area, item))
+            .collect::<Result<_>>()?;
+        if let Some(name) = repeated(identities(area, &items).iter().map(String::as_str)) {
+            return Err(bad_file(area, &format!("{name} is there twice")));
+        }
+        match *area {
+            "delayprofile" => check_orders(&items)?,
+            "qualityprofile" => items.iter().try_for_each(arr_profile::check)?,
+            _ => {}
+        }
+        lists.insert(*area, items);
+    }
+    Ok(lists)
+}
+
+pub fn check(files: &Files) -> Result<()> {
+    for (area, content) in files.iter().filter(|(area, _)| is_single(area)) {
+        object(area, content)?;
+    }
+    checked_lists(files).map(drop)
+}
+
 /// Finds each name that an item uses, in the app or in the files.
 struct Names<'p> {
     live: &'p ArrLive,
@@ -604,10 +643,10 @@ impl Names<'_> {
         }
         for (key, target) in REFERENCES {
             match item.get(key) {
-                None | Some(Value::Null) => {}
-                Some(Value::String(name)) if self.all(target).contains(name) => {}
-                Some(Value::String(name)) => return Err(missing(target, name)),
-                Some(_) => return Err(bad_file(area, &format!("{key} must be a name"))),
+                Some(Value::String(name)) if !self.all(target).contains(name) => {
+                    return Err(missing(target, name));
+                }
+                _ => {}
             }
         }
         Ok(())
@@ -637,15 +676,7 @@ impl ArrLive {
     }
 
     pub fn plan(&self, runtime: &Runtime, files: &Files) -> Result<Plan> {
-        let mut checked_files = BTreeMap::new();
-        for area in AREAS.iter().filter(|area| !is_single(area)) {
-            if let Some(content) = files.get(*area) {
-                let items = objects(area, content)?
-                    .into_iter()
-                    .map(|item| checked(area, item));
-                checked_files.insert(*area, items.collect::<Result<Vec<_>>>()?);
-            }
-        }
+        let checked_files = checked_lists(files)?;
         let names = Names {
             live: self,
             files: &checked_files,
@@ -661,13 +692,7 @@ impl ArrLive {
             let Some(items) = checked_files.get(area) else {
                 continue;
             };
-            if *area == "delayprofile" {
-                check_orders(items)?;
-            }
             let mut identities = identities(area, items);
-            if let Some(name) = repeated(identities.iter().map(String::as_str)) {
-                return Err(bad_file(area, &format!("{name} is there twice")));
-            }
             let live = self.entries(area, &mut BTreeSet::new())?;
             if *area == "releaseprofile" {
                 match_unnamed(&mut identities, items, &live);
@@ -826,16 +851,6 @@ impl ArrLive {
             Some(Value::Object(fields)) => fields.clone(),
             _ => return Ok(change),
         };
-        if now.is_none()
-            && let Some(name) = changed
-                .iter()
-                .find(|(name, value)| !is_marker(value) && is_private(name, value))
-        {
-            return Err(bad_file(
-                &change.area,
-                &format!("{}: {}", change.item, plain_secret(name.0)),
-            ));
-        }
         let empty = Item::new();
         let before = now
             .and_then(|now| now.shown.get("fields")?.as_object())

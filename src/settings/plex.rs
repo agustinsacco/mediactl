@@ -4,7 +4,7 @@
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use super::value::{compare, hidden, is_empty, same};
+use super::value::{compare, hidden, is_empty, is_marker, same};
 use super::{
     Action, Change, Exported, Files, Plan, Reason, STATE_COMMAND, Sent, Target, after_write,
     bad_file, object, objects, only_in_app, repeated, runs_program, text, unknown_settings,
@@ -107,6 +107,39 @@ impl Section {
     }
 }
 
+pub fn check(files: &Files) -> Result<()> {
+    const AREA: &str = "libraries";
+    if let Some(content) = files.get("prefs") {
+        for (name, value) in object("prefs", content)? {
+            if name == NETWORKS_WITHOUT_LOGIN {
+                return Err(bad_file("prefs", &format!("mediactl does not set {name}")));
+            }
+            let is_simple = !value.is_null() && !value.is_array() && !value.is_object();
+            if !is_simple && !is_marker(value) {
+                return Err(bad_file("prefs", &format!("{name} needs a simple value")));
+            }
+        }
+    }
+    let Some(content) = files.get(AREA) else {
+        return Ok(());
+    };
+    let mut titles = Vec::new();
+    for library in objects(AREA, content)? {
+        for key in ["title", "type", "agent", "scanner", "language"] {
+            text(AREA, library, key)?;
+        }
+        let locations = library.get("locations").and_then(Value::as_array);
+        if !locations.is_some_and(|paths| !paths.is_empty() && paths.iter().all(Value::is_string)) {
+            return Err(bad_file(AREA, "locations must be a list of paths"));
+        }
+        titles.push(text(AREA, library, "title")?);
+    }
+    match repeated(titles) {
+        Some(title) => Err(bad_file(AREA, &format!("{title} is there twice"))),
+        None => Ok(()),
+    }
+}
+
 impl PlexLive {
     fn shown_preferences(&self) -> Map<String, Value> {
         let shown = self
@@ -156,12 +189,7 @@ impl PlexLive {
     fn plan(&self, files: &Files) -> Result<Plan> {
         let mut plan = Plan::default();
         if let Some(content) = files.get("prefs") {
-            let file = object("prefs", content)?;
-            if file.contains_key(NETWORKS_WITHOUT_LOGIN) {
-                let problem = format!("mediactl does not set {NETWORKS_WITHOUT_LOGIN}");
-                return Err(bad_file("prefs", &problem));
-            }
-            let found = compare(file, &self.shown_preferences())
+            let found = compare(object("prefs", content)?, &self.shown_preferences())
                 .map_err(|problem| bad_file("prefs", &problem))?;
             plan.warnings
                 .extend(unknown_settings("prefs", &found.unknown));
@@ -170,9 +198,6 @@ impl PlexLive {
                     .push(Change::new("prefs", name, Action::Skip).skipped(Reason::SecretNeeded));
             }
             for (name, value) in found.changed {
-                if value.is_null() || value.is_array() || value.is_object() {
-                    return Err(bad_file("prefs", &format!("{name} needs a simple value")));
-                }
                 let is_program = runs_program(&name);
                 let mut change =
                     Change::update("prefs", &name, Map::from_iter([(name.clone(), value)]));
@@ -191,15 +216,6 @@ impl PlexLive {
         self.export()?;
         let mut titles = Vec::new();
         for file in files {
-            for key in ["title", "type", "agent", "scanner", "language"] {
-                text(AREA, file, key)?;
-            }
-            let locations = file.get("locations").and_then(Value::as_array);
-            if !locations
-                .is_some_and(|paths| !paths.is_empty() && paths.iter().all(Value::is_string))
-            {
-                return Err(bad_file(AREA, "locations must be a list of paths"));
-            }
             let title = text(AREA, file, "title")?;
             titles.push(title);
             let Some(live) = self.sections.iter().find(|section| section.title == title) else {
@@ -224,10 +240,7 @@ impl PlexLive {
         }
         let in_app = self.sections.iter().map(|section| section.title.as_str());
         plan.warnings.extend(only_in_app(AREA, in_app, &titles));
-        match repeated(titles) {
-            Some(title) => Err(bad_file(AREA, &format!("{title} is there twice"))),
-            None => Ok(()),
-        }
+        Ok(())
     }
 }
 

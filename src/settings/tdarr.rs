@@ -132,6 +132,39 @@ fn shown(document: &Document, is_setting: impl Fn(&str) -> bool) -> Document {
         .collect()
 }
 
+pub fn check(files: &Files) -> Result<()> {
+    const AREA: &str = "libraries";
+    let refused = |area: &str, name: &str| bad_file(area, &format!("mediactl does not set {name}"));
+    if let Some(content) = files.get("global") {
+        let mut names = object("global", content)?.keys();
+        if let Some(name) = names.find(|name| !is_global_setting(name)) {
+            return Err(refused("global", name));
+        }
+    }
+    let Some(content) = files.get(AREA) else {
+        return Ok(());
+    };
+    let libraries = objects(AREA, content)?;
+    for library in &libraries {
+        for key in ["_id", "name"] {
+            text(AREA, library, key)?;
+        }
+        for switch in PROCESSING {
+            if !library.get(switch).is_none_or(Value::is_boolean) {
+                return Err(bad_file(AREA, &format!("{switch} must be true or false")));
+            }
+        }
+        let mut names = library.keys();
+        if let Some(name) = names.find(|name| NOT_LIBRARY_SETTINGS.contains(&name.as_str())) {
+            return Err(refused(AREA, name));
+        }
+    }
+    match repeated(libraries.into_iter().map(id_of)) {
+        Some(id) => Err(bad_file(AREA, &format!("{id} is there twice"))),
+        None => Ok(()),
+    }
+}
+
 impl TdarrLive {
     fn shown_global(&self) -> Document {
         shown(&self.global, is_global_setting)
@@ -160,11 +193,7 @@ impl TdarrLive {
     fn plan(&self, files: &Files) -> Result<Plan> {
         let mut plan = Plan::default();
         if let Some(content) = files.get("global") {
-            let file = object("global", content)?;
-            if let Some(name) = file.keys().find(|name| !is_global_setting(name)) {
-                return Err(bad_file("global", &format!("mediactl does not set {name}")));
-            }
-            let found = compare(file, &self.shown_global())
+            let found = compare(object("global", content)?, &self.shown_global())
                 .map_err(|problem| bad_file("global", &problem))?;
             plan.warnings
                 .extend(unknown_settings("global", &found.unknown));
@@ -195,9 +224,6 @@ impl TdarrLive {
             let in_app = self.libraries.iter().map(id_of);
             plan.warnings
                 .extend(only_in_app("libraries", in_app, &in_files));
-            if let Some(id) = repeated(libraries.iter().map(|library| id_of(library))) {
-                return Err(bad_file("libraries", &format!("{id} is there twice")));
-            }
         }
         Ok(plan)
     }
@@ -206,17 +232,6 @@ impl TdarrLive {
         const AREA: &str = "libraries";
         let id = text(AREA, file, "_id")?;
         let name = text(AREA, file, "name")?;
-        for switch in PROCESSING {
-            if !file.get(switch).is_none_or(Value::is_boolean) {
-                return Err(bad_file(AREA, &format!("{switch} must be true or false")));
-            }
-        }
-        if let Some(setting) = file
-            .keys()
-            .find(|setting| NOT_LIBRARY_SETTINGS.contains(&setting.as_str()))
-        {
-            return Err(bad_file(AREA, &format!("mediactl does not set {setting}")));
-        }
         let live = self.library(id);
         if let Some(flow) = file
             .get("flowId")

@@ -158,18 +158,23 @@ fn export(session: &Map<String, Value>) -> Exported {
     }
 }
 
+pub fn check(files: &Files) -> Result<()> {
+    let Some(content) = files.get(AREA) else {
+        return Ok(());
+    };
+    let mut names = object(AREA, content)?.keys();
+    match names.find(|name| NOT_SETTABLE.contains(&name.as_str())) {
+        Some(name) => Err(bad_file(AREA, &format!("{name} can't be set"))),
+        None => Ok(()),
+    }
+}
+
 fn plan(session: &Map<String, Value>, files: &Files) -> Result<Plan> {
     let mut plan = Plan::default();
     let Some(content) = files.get(AREA) else {
         return Ok(plan);
     };
     let file = object(AREA, content)?;
-    if let Some(name) = file
-        .keys()
-        .find(|name| NOT_SETTABLE.contains(&name.as_str()))
-    {
-        return Err(bad_file(AREA, &format!("{name} can't be set")));
-    }
     let found = compare(file, &settable(session)).map_err(|problem| bad_file(AREA, &problem))?;
     plan.warnings.extend(unknown_settings(AREA, &found.unknown));
     if !found.missing_secrets.is_empty() {

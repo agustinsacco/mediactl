@@ -268,6 +268,43 @@ fn hidden_preferences_of_plex_are_left_out() {
     }
 }
 
+/// It says who needs no login, so it is neither exported nor taken from a file.
+#[test]
+fn the_networks_that_need_no_login_are_not_exported() {
+    let plex = settings::plex("latest");
+    plex.state()
+        .add_preference("allowedNetworks", "192.0.2.0/24");
+    let lab = Lab::new(&[service("plex", "plex", &plex.app)]);
+    let run = lab.run("export", &[]);
+    assert_eq!(run.code, 0, "{}", run.err);
+    assert_eq!(lab.read("plex/prefs").get("allowedNetworks"), None);
+    let warnings = run.json["items"][0]["warnings"].to_string();
+    assert!(warnings.contains("allowedNetworks"), "{warnings}");
+    assert_eq!(lab.diff(), Vec::<Value>::new());
+}
+
+/// Jackett gives no sign of what is private, so a text with an ID that nobody knows counts as a secret.
+#[test]
+fn a_text_of_an_indexer_that_is_not_known_to_be_harmless_is_a_secret_and_is_reported() {
+    for version in VERSIONS {
+        let jackett = settings::jackett(version);
+        let lab = Lab::new(&[service("jackett", "jackett", &jackett.app)]);
+        let run = lab.run("export", &[]);
+        let indexer = lab.read("jackett/indexers/mediactl-lab");
+        assert_eq!(indexer["mam_id"], json!({"secret": true}));
+        assert_eq!(indexer["sitelink"], "http://indexer/");
+        assert_eq!(indexer["sortrequestedfromsite"], "added");
+        let warnings = run.json["items"][0]["warnings"].to_string();
+        assert!(
+            warnings.contains("mediactl-lab") && warnings.contains("mam_id"),
+            "{warnings}"
+        );
+        // The names that everybody knows need no words.
+        assert!(!warnings.contains("password"), "{warnings}");
+        assert_eq!(lab.diff(), Vec::<Value>::new());
+    }
+}
+
 /// The last search before a file is written. The secret can belong to another service, and to one that is not exported.
 #[test]
 fn a_secret_of_the_config_in_a_setting_stops_the_export() {

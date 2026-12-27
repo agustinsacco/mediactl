@@ -315,7 +315,7 @@ Service names match `^[a-z][a-z0-9-]{0,40}$`. The environment name is `MEDIACTL_
 
 **The result.** Each item has `service`, `area`, `item`, `action` (`create`, `update`, `skip`), `fields`, `runs_program`, `reason` and `warnings`; `apply` adds `changed` and `problem`. `fields` names what differs and never shows a value, because a value of the app could be a secret that nobody recognized. `reason` says why an item is not completely as the file says: `secret_needed`, `stored_credentials`, `runs_program`, `different_type`, `unsupported_change`, `unknown_item`, `test_failed`, `stopped`. The list has `warnings` for what the files do not cover: items that are only in the app, settings that this version does not have, services without an export.
 
-**Files are input from outside.** `diff` and `apply` read and check all of them before they connect to an app. Not valid is `usage`: a symlink, a file over 4 MiB, an unknown area, a wrong type of value, a secret in plain text, a `.mediactl-export` of another app or format.
+**Files are input from outside.** `diff` and `apply` read and check all of them before they connect to an app. Not valid is `usage`: a symlink, a file over 4 MiB, an unknown area, a wrong form, a secret in plain text, a `.mediactl-export` of another app or format. Some mistakes show only beside the settings of the app: another type of value than the app has, or a plain text where the app has a secret. They are `usage` too, before anything is sent to any app.
 
 **Export owns only `D/<service>/`.** It never renames, changes or deletes anything else in D.
 

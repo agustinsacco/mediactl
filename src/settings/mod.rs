@@ -17,6 +17,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value};
 
+use self::value::{find_plain_secret, plain_secret};
 use crate::core::app::App;
 use crate::core::config::Service;
 use crate::core::error::{Error, ErrorKind, Result};
@@ -202,10 +203,32 @@ pub enum Sent {
 pub trait Target: Send {
     fn export(&self) -> Result<Exported>;
 
-    /// An error is a mistake in the files. Nothing may be sent then, also not to another app.
+    /// For files that `check` accepted. An error is a mistake in the files that only the app shows. Nothing may be sent
+    /// then, also not to another app.
     fn plan(&self, runtime: &Runtime, files: &Files) -> Result<Plan>;
 
     fn send(&mut self, runtime: &Runtime, change: &Change) -> Result<Sent>;
+}
+
+/// Finds the mistakes in the files that show without the app. `Target::plan` finds the rest.
+pub fn check(app: App, files: &Files) -> Result<()> {
+    for (area, content) in files {
+        let items = match content {
+            Value::Array(_) => objects(area, content)?,
+            _ => vec![object(area, content)?],
+        };
+        if let Some(name) = items.into_iter().find_map(find_plain_secret) {
+            return Err(bad_file(area, &plain_secret(name)));
+        }
+    }
+    match app {
+        App::Radarr | App::Sonarr => arr::check(files),
+        App::Transmission => transmission::check(files),
+        App::Jackett => jackett::check(files),
+        App::Plex => plex::check(files),
+        App::Tdarr => tdarr::check(files),
+        App::Flaresolverr => Ok(()),
+    }
 }
 
 /// Connects and reads. `files` tells what will be compared.

@@ -263,6 +263,15 @@ pub fn plain_secret(key: &str) -> String {
     )
 }
 
+/// The name of the first setting, at any depth, that holds a secret in plain text.
+#[must_use]
+pub fn find_plain_secret(fields: &Map<String, Value>) -> Option<&str> {
+    let is_plain = |(name, value): &(&String, &Value)| !same(&hidden(name, value), value);
+    let (name, value) = fields.iter().find(is_plain)?;
+    let below = value.as_object().and_then(find_plain_secret);
+    Some(below.unwrap_or(name))
+}
+
 /// Puts the app's own secrets back in place of the markers. `None` when one of them has no counterpart, or when
 /// something beside it changed: a secret must not go along to another address.
 #[must_use]

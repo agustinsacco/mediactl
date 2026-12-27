@@ -116,8 +116,53 @@ fn names_of(entry: &Value) -> Result<Vec<&str>> {
         .collect())
 }
 
-/// Checks a profile of a file, and adds what it does not name but the app needs: qualities that are new in this version
-/// are not allowed, and custom formats keep the score that they have.
+/// The names of all qualities in a profile of a file, when it has `items`.
+fn named_qualities(file: &Map<String, Value>) -> Result<Option<Vec<&str>>> {
+    let Some(items) = file.get("items") else {
+        return Ok(None);
+    };
+    let items = items
+        .as_array()
+        .ok_or_else(|| bad("items must be a list"))?;
+    let mut named = Vec::new();
+    for entry in items {
+        named.extend(names_of(entry)?);
+    }
+    match super::repeated(named.iter().copied()) {
+        Some(twice) => Err(bad(&format!("the quality {twice} is there twice"))),
+        None => Ok(Some(named)),
+    }
+}
+
+fn given_scores(file: &Map<String, Value>) -> Result<Vec<(&str, &Value)>> {
+    let Some(given) = file.get("formatItems") else {
+        return Ok(Vec::new());
+    };
+    let score = |item: &'_ Value| item["name"].is_string() && item["score"].is_i64();
+    let given = given
+        .as_array()
+        .filter(|items| items.iter().all(score))
+        .ok_or_else(|| {
+            bad("formatItems must be a list, and each entry needs a name and a whole score")
+        })?;
+    let scores: Vec<(&str, &Value)> = given
+        .iter()
+        .filter_map(|item| Some((item["name"].as_str()?, &item["score"])))
+        .collect();
+    match super::repeated(scores.iter().map(|(format, _)| *format)) {
+        Some(twice) => Err(bad(&format!("the custom format {twice} is there twice"))),
+        None => Ok(scores),
+    }
+}
+
+/// What shows without the app.
+pub fn check(file: &Map<String, Value>) -> Result<()> {
+    named_qualities(file)?;
+    given_scores(file).map(drop)
+}
+
+/// Resolves the names in a profile of a file, and adds what it does not name but the app needs: qualities that are new
+/// in this version are not allowed, and custom formats keep the score that they have.
 pub fn completed(
     file: &Map<String, Value>,
     live: Option<&Map<String, Value>>,
@@ -127,19 +172,9 @@ pub fn completed(
     let name = file.get("name").and_then(Value::as_str).unwrap_or_default();
     let mut wanted = file.clone();
     let known = |quality: &str| qualities.iter().any(|item| item["name"] == quality);
-    if let Some(items) = file.get("items") {
-        let items = items
-            .as_array()
-            .ok_or_else(|| bad("items must be a list"))?;
-        let mut named = Vec::new();
-        for entry in items {
-            named.extend(names_of(entry)?);
-        }
+    if let Some(named) = named_qualities(file)? {
         if let Some(quality) = named.iter().find(|quality| !known(quality)) {
             return Err(unresolved("quality", quality, name));
-        }
-        if let Some(twice) = super::repeated(named.iter().copied()) {
-            return Err(bad(&format!("{name} has the quality {twice} twice")));
         }
         let missing = qualities
             .iter()
@@ -147,7 +182,9 @@ pub fn completed(
             .map(|quality| json!({ "quality": quality["name"], "allowed": false }));
         wanted.insert(
             "items".into(),
-            missing.chain(items.iter().cloned()).collect(),
+            missing
+                .chain(members(&Value::Object(file.clone())).iter().cloned())
+                .collect(),
         );
     } else if live.is_none() {
         return Err(bad(&format!("{name} has no items")));
@@ -169,33 +206,15 @@ pub fn completed(
     }
     let before = live.and_then(|live| live.get("formatItems")?.as_array());
     let mut scores: Vec<(&str, Value)> = Vec::new();
-    if let Some(given) = file.get("formatItems") {
-        for item in given
-            .as_array()
-            .ok_or_else(|| bad("formatItems must be a list"))?
-        {
-            let (Some(format), true) = (item["name"].as_str(), item["score"].is_i64()) else {
-                return Err(bad(
-                    "each entry of formatItems needs a name and a whole score",
-                ));
-            };
-            if !formats.contains(&format) {
-                return Err(unresolved("custom format", format, name));
-            }
-            // The app gives a format that the profile does not have yet the score 0 by itself.
-            let is_there = |format: &str| {
-                before
-                    .into_iter()
-                    .flatten()
-                    .any(|item| item["name"] == format)
-            };
-            if live.is_none() || item["score"] != 0 || is_there(format) {
-                scores.push((format, item["score"].clone()));
-            }
+    for (format, score) in given_scores(file)? {
+        if !formats.contains(&format) {
+            return Err(unresolved("custom format", format, name));
         }
-    }
-    if let Some(twice) = super::repeated(scores.iter().map(|(format, _)| *format)) {
-        return Err(bad(&format!("{name} has the custom format {twice} twice")));
+        // The app gives a format that the profile does not have yet the score 0 by itself.
+        let mut known = before.into_iter().flatten();
+        if live.is_none() || *score != 0 || known.any(|item| item["name"] == format) {
+            scores.push((format, score.clone()));
+        }
     }
     for item in before.into_iter().flatten() {
         if let Some(format) = item["name"].as_str()

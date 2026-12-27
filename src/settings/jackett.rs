@@ -157,6 +157,17 @@ fn shown_server(server: &Fields) -> Fields {
         .collect()
 }
 
+/// Whether the value of this item of an indexer can stand in a file. A kind that is new in Jackett can be anything.
+fn is_open(item: &Value) -> bool {
+    let id = item["id"].as_str().unwrap_or_default();
+    !is_private_name(id)
+        && match item["type"].as_str().unwrap_or_default() {
+            "inputstring" => OPEN_TEXTS.contains(&id),
+            "inputbool" | "inputselect" | "inputtags" | "inputcheckbox" => true,
+            _ => false,
+        }
+}
+
 impl Indexer {
     /// The items by ID. Texts and pictures for the web page are no settings.
     fn shown(&self) -> Fields {
@@ -166,17 +177,10 @@ impl Indexer {
             let Some(id) = item["id"].as_str().filter(|_| !kind.starts_with("display")) else {
                 continue;
             };
-            // A kind that is new in Jackett can be anything.
-            let is_open = !is_private_name(id)
-                && match kind {
-                    "inputstring" => OPEN_TEXTS.contains(&id),
-                    "inputbool" | "inputselect" | "inputtags" | "inputcheckbox" => true,
-                    _ => false,
-                };
             let value = &item["value"];
             let value = if is_empty(value) || value.is_boolean() {
                 value.clone()
-            } else if is_open {
+            } else if is_open(item) {
                 hidden(id, value)
             } else {
                 marker()
@@ -197,18 +201,16 @@ impl Indexer {
             .collect()
     }
 
-    /// Whether the file has a text that `shown` would hide.
+    /// The first setting of the file that `shown` would hide. Jackett may have no value for it yet.
     fn plain_secret<'f>(&self, file: &'f Fields) -> Option<&'f str> {
-        let is_text = |id: &str| {
+        let is_hidden = |id: &str| {
             let mut items = self.items.iter();
-            items.any(|item| item["id"] == id && item["type"] == "inputstring")
+            items.any(|item| item["id"] == id && !is_open(item))
         };
         let mut settings = file.iter();
         let found = settings.find(|(id, value)| {
-            is_text(id)
-                && !OPEN_TEXTS.contains(&id.as_str())
-                && !is_empty(value)
-                && !is_marker(value)
+            let is_told = !is_empty(value) && !value.is_boolean() && !is_marker(value);
+            is_told && is_hidden(id)
         });
         found.map(|(id, _)| id.as_str())
     }
@@ -217,6 +219,18 @@ impl Indexer {
     fn has_credentials(&self) -> bool {
         self.is_configured && (!self.is_public || self.shown().values().any(is_marker))
     }
+}
+
+pub fn check(files: &Files) -> Result<()> {
+    for (area, content) in files {
+        let mut names = object(area, content)?.keys();
+        if area == "server"
+            && let Some(name) = names.find(|name| NOT_SETTINGS.contains(&name.as_str()))
+        {
+            return Err(bad_file(area, &format!("mediactl does not set {name}")));
+        }
+    }
+    Ok(())
 }
 
 impl JackettLive {
@@ -270,12 +284,6 @@ impl JackettLive {
 
     fn plan_server(&self, file: &Fields, plan: &mut Plan) -> Result<()> {
         const AREA: &str = "server";
-        if let Some(name) = file
-            .keys()
-            .find(|name| NOT_SETTINGS.contains(&name.as_str()))
-        {
-            return Err(bad_file(AREA, &format!("mediactl does not set {name}")));
-        }
         let live = shown_server(&self.server);
         let mut found = compare(file, &live).map_err(|problem| bad_file(AREA, &problem))?;
         plan.warnings.extend(unknown_settings(AREA, &found.unknown));

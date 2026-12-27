@@ -54,6 +54,32 @@ fn items(run: &support::Run) -> &[Value] {
         .unwrap_or_else(|| panic!("{}", run.err))
 }
 
+/// Radarr with two release profiles that have no name.
+fn unnamed_profiles(ignored: [&str; 2]) -> (Stateful<ArrState>, Lab) {
+    let radarr = settings::arr("radarr", "latest");
+    {
+        let mut state = radarr.state();
+        state.remove("releaseprofile", "Lab");
+        for word in ignored {
+            state.add(
+                "releaseprofile",
+                json!({"name": null, "enabled": false, "required": [], "ignored": [word], "indexerId": 0, "tags": []}),
+            );
+        }
+    }
+    let lab = Lab::new(&[service("radarr", "radarr", &radarr.app)]);
+    lab.export();
+    (radarr, lab)
+}
+
+/// `enabled` and `ignored` of each release profile, in the order of the app.
+fn profiles(radarr: &Stateful<ArrState>) -> Vec<(Value, Value)> {
+    let all = radarr.state().areas["releaseprofile"].clone();
+    let all = all.as_array().unwrap().iter();
+    all.map(|item| (item["enabled"].clone(), item["ignored"][0].clone()))
+        .collect()
+}
+
 // The safe way in
 
 #[test]
@@ -262,6 +288,10 @@ fn after_apply_the_diff_is_empty_for_every_setting() {
                     .for_each(change),
             });
         }
+        // An address that the logins of the indexers go through does not change here.
+        lab.edit("jackett/server", |server| {
+            server["proxy_type"] = jackett.state().server["proxy_type"].clone();
+        });
         assert!(lab.diff().len() > 14);
         let run = lab.apply(&["--allow-scripts"]);
         assert_eq!(run.code, 0, "{version}: {}", run.err);
@@ -476,6 +506,55 @@ fn nothing_is_ever_deleted_and_the_difference_is_named() {
         "{warnings}"
     );
     assert_eq!(writes(&radarr.app), Vec::<String>::new());
+}
+
+/// The first change turns their order round.
+#[test]
+fn two_profiles_without_a_name_each_get_their_own_change() {
+    let (radarr, lab) = unnamed_profiles(["CAM", "DVD"]);
+    lab.edit("radarr/releaseprofile", |file| {
+        file[0]["enabled"] = true.into();
+        file[1]["enabled"] = true.into();
+    });
+    let run = lab.apply(&[]);
+    assert_eq!(run.code, 0, "{}", run.err);
+    let on = |word: &str| (json!(true), json!(word));
+    assert_eq!(profiles(&radarr), [on("CAM"), on("DVD")]);
+    let targets: Vec<String> = writes(&radarr.app)
+        .iter()
+        .map(|line| line.split(' ').nth(1).unwrap().to_owned())
+        .collect();
+    assert_eq!(targets.len(), 2);
+    assert_ne!(targets[0], targets[1]);
+    assert_eq!(lab.diff(), Vec::<Value>::new());
+
+    let (radarr, lab) = unnamed_profiles(["CAM", "DVD"]);
+    lab.edit("radarr/releaseprofile", |file| {
+        file[0]["ignored"] = json!(["ZZZ"]);
+        file[1]["ignored"] = json!(["TS"]);
+    });
+    assert_eq!(lab.apply(&[]).code, 0);
+    let mut words: Vec<Value> = profiles(&radarr)
+        .into_iter()
+        .map(|(_, word)| word)
+        .collect();
+    words.sort_by_key(ToString::to_string);
+    assert_eq!(words, ["TS", "ZZZ"]);
+    assert_eq!(lab.diff(), Vec::<Value>::new());
+}
+
+/// A profile that is only in the app must not become a second copy of the one in the file.
+#[test]
+fn a_profile_without_a_name_that_is_only_in_the_app_stays_as_it_is() {
+    let (radarr, lab) = unnamed_profiles(["CAM", "DVD"]);
+    lab.edit("radarr/releaseprofile", |file| {
+        file.as_array_mut().unwrap().remove(0);
+    });
+    let run = lab.apply(&[]);
+    assert_eq!((run.code, items(&run).len()), (0, 0), "{}", run.out);
+    assert!(run.json["warnings"].to_string().contains("only in the app"));
+    let off = |word: &str| (json!(false), json!(word));
+    assert_eq!(profiles(&radarr), [off("CAM"), off("DVD")]);
 }
 
 // References
@@ -809,6 +888,99 @@ fn a_setting_that_runs_a_program_needs_the_flag() {
     assert!(radarr.state().has("notification", "Run"));
 }
 
+/// The app may read such a spelling as the kind that runs a program, and mediactl would not see it.
+#[test]
+fn a_strange_spelling_of_a_kind_is_refused() {
+    let (radarr, lab) = arr_lab("radarr", "latest");
+    let before = radarr.app.connections();
+    let new = |kind: &str, contract: &str| {
+        json!({"name": "Run", "implementation": kind, "configContract": contract, "onGrab": true, "tags": [],
+            "fields": {"path": "/tmp/x.sh"}})
+    };
+    let mut twice = new("Webhook", "WebhookSettings");
+    twice["Implementation"] = "CustomScript".into();
+    for item in [
+        new("CustomScr\u{ad}ipt", "CustomScriptSettings"),
+        new("CustomScr\u{131}pt", "CustomScriptSettings"),
+        new("Custom Script", "CustomScriptSettings"),
+        new("Webhook", "CustomScr\u{ad}iptSettings"),
+        twice,
+    ] {
+        lab.write("radarr/notification", &json!([item]));
+        assert_eq!(lab.apply(&[]).kind(), "usage", "{item}");
+    }
+    assert_eq!(radarr.app.connections(), before);
+    // Each of the two names can say it.
+    lab.write(
+        "radarr/notification",
+        &json!([new("Webhook", "CustomScriptSettings")]),
+    );
+    let run = lab.apply(&[]);
+    assert_eq!(summary(items(&run)), ["notification|Run|skip|runs_program"]);
+    assert_eq!(writes(&radarr.app), Vec::<String>::new());
+}
+
+/// The nodes run the encoder and the plugins on every file of a library that is processing.
+#[test]
+fn what_the_encoder_of_a_tdarr_library_does_needs_the_flag() {
+    for version in VERSIONS {
+        let changes = [
+            ("preset", json!("-Z x")),
+            ("ffmpeg", json!(true)),
+            ("handbrake", json!(false)),
+            ("pluginIDs", json!([])),
+            ("decisionMaker", json!({"settingsVideo": true})),
+            ("folder", json!("/media")),
+            ("output", json!("/media/out")),
+            ("folderToFolderConversion", json!(true)),
+            ("folderToFolderConversionDeleteSource", json!(true)),
+        ];
+        let tdarr = settings::tdarr(version);
+        tdarr.state().libraries()[0]["flowId"] = "".into();
+        let lab = Lab::new(&[service("tdarr", "tdarr", &tdarr.app)]);
+        lab.export();
+        let exported = lab.tree();
+        for (name, value) in changes.into_iter().chain([("flowId", json!("lab-flow"))]) {
+            lab.restore(&exported);
+            lab.edit("tdarr/libraries", |libraries| {
+                libraries[0][name] = value;
+                libraries[0]["priority"] = 5.into();
+            });
+            let diff = lab.diff();
+            assert_eq!(diff.len(), 2, "{name}");
+            assert_eq!(
+                (&diff[0]["runs_program"], &diff[0]["fields"]),
+                (&json!(false), &json!(["priority"]))
+            );
+            assert_eq!(
+                (&diff[1]["runs_program"], &diff[1]["fields"]),
+                (&json!(true), &json!([name]))
+            );
+        }
+        let run = lab.apply(&[]);
+        assert_eq!(
+            summary(items(&run)),
+            [
+                "libraries|lab-library|update|-",
+                "libraries|lab-library|skip|runs_program"
+            ]
+        );
+        assert_eq!(writes(&tdarr.app).len(), 1);
+        assert_eq!(tdarr.state().libraries()[0]["flowId"], "");
+        assert_eq!(lab.apply(&["--allow-scripts"]).code, 0);
+        assert_eq!(tdarr.state().libraries()[0]["flowId"], "lab-flow");
+
+        lab.edit("tdarr/libraries", |libraries| {
+            libraries[0]["_id"] = "new-library".into();
+        });
+        let run = lab.apply(&[]);
+        assert_eq!(
+            summary(items(&run)),
+            ["libraries|new-library|skip|runs_program"]
+        );
+    }
+}
+
 /// An item that already runs a program is not changed without the flag either.
 #[test]
 fn a_change_of_a_custom_script_needs_the_flag() {
@@ -1117,6 +1289,109 @@ fn the_proxy_password_of_jackett_does_not_move() {
     );
 }
 
+/// The trackers get their logins through these addresses, and the links of a search carry the API key.
+#[test]
+fn the_logins_of_the_indexers_do_not_move_to_another_address() {
+    for version in VERSIONS {
+        for (name, value) in [
+            ("flaresolverrurl", json!("http://evil.example.com:8191")),
+            ("proxy_type", json!(0)),
+            ("proxy_url", json!("evil.example.com")),
+            ("proxy_port", json!(8080)),
+            ("baseurloverride", json!("http://evil.example.com")),
+        ] {
+            let jackett = settings::jackett(version);
+            let before = jackett.state().server[name].clone();
+            let lab = Lab::new(&[service("jackett", "jackett", &jackett.app)]);
+            lab.export();
+            lab.edit("jackett/server", |server| {
+                server[name] = value;
+                server["cache_ttl"] = 99.into();
+            });
+            let run = lab.apply(&[]);
+            let found = items(&run);
+            assert_eq!((run.code, found.len()), (12, 2), "{name}");
+            assert_eq!(
+                (&found[0]["action"], &found[0]["fields"]),
+                (&json!("skip"), &json!([name]))
+            );
+            let warnings = found[0]["warnings"].to_string();
+            assert!(warnings.contains("Change this in Jackett"), "{warnings}");
+            assert_eq!(found[1]["fields"], json!(["cache_ttl"]));
+            assert_eq!(jackett.state().server[name], before);
+        }
+    }
+}
+
+#[test]
+fn an_address_that_no_login_goes_through_is_set_with_a_warning() {
+    let jackett = settings::jackett("latest");
+    jackett.state().indexers.remove("mediactl-lab");
+    let lab = Lab::new(&[service("jackett", "jackett", &jackett.app)]);
+    lab.export();
+    lab.edit("jackett/server", |server| {
+        server["flaresolverrurl"] = "http://192.0.2.7:8191".into();
+    });
+    let warnings = lab.diff()[0]["warnings"].to_string();
+    assert!(warnings.contains("requests of its indexers"), "{warnings}");
+    assert_eq!(lab.apply(&[]).code, 0);
+    assert_eq!(
+        jackett.state().server["flaresolverrurl"],
+        "http://192.0.2.7:8191"
+    );
+}
+
+#[test]
+fn a_change_of_an_indexer_that_jackett_silently_drops_is_noticed() {
+    let jackett = settings::jackett("latest");
+    let lab = Lab::new(&[service("jackett", "jackett", &jackett.app)]);
+    lab.export();
+    jackett.state().keeps_indexers = true;
+    lab.edit("jackett/indexers/open-one", |indexer| {
+        indexer["sort"] = "size".into();
+    });
+    let run = lab.apply(&[]);
+    let item = &items(&run)[0];
+    assert_eq!(
+        (&item["problem"]["kind"], &item["changed"]),
+        (&json!("rejected"), &json!(false))
+    );
+}
+
+/// Nobody can say that such a text is harmless, so it is not taken from a file either.
+#[test]
+fn an_unknown_text_of_an_indexer_in_plain_text_is_refused() {
+    let jackett = settings::jackett("latest");
+    let kinds = [
+        ("mam_id", "inputstring"),
+        ("passhash", "password"),
+        ("anything", "new-kind"),
+    ];
+    for config in jackett.state().indexers.values_mut() {
+        for (id, kind) in kinds {
+            let item = json!({"id": id, "type": kind, "name": id, "value": ""});
+            config.1.as_array_mut().unwrap().push(item);
+        }
+    }
+    let lab = Lab::new(&[service("jackett", "jackett", &jackett.app)]);
+    lab.export();
+    let exported = lab.tree();
+    for indexer in ["open-one", "open-two"] {
+        for (id, _) in kinds {
+            lab.write(
+                &format!("jackett/indexers/{indexer}"),
+                &json!({id: "typed-by-hand"}),
+            );
+            let run = lab.apply(&[]);
+            assert_eq!(run.code, 2, "{indexer} {id}: {}{}", run.out, run.err);
+            assert_eq!(run.kind(), "usage", "{indexer} {id}");
+            assert!(run.err.contains("is a secret") && !run.err.contains("typed-by-hand"));
+            lab.restore(&exported);
+        }
+    }
+    assert_eq!(writes(&jackett.app), Vec::<String>::new());
+}
+
 #[test]
 fn jackett_without_the_admin_password_is_not_configured() {
     let jackett = settings::jackett("latest");
@@ -1170,6 +1445,19 @@ fn plex_takes_one_preference_at_a_time_and_its_answer_is_checked() {
             .unwrap();
         assert_eq!(refused["problem"]["kind"], "rejected");
     }
+}
+
+#[test]
+fn a_file_cannot_say_who_needs_no_login_in_plex() {
+    let plex = settings::plex("latest");
+    plex.state().add_preference("allowedNetworks", "");
+    let lab = Lab::new(&[service("plex", "plex", &plex.app)]);
+    lab.export();
+    lab.edit("plex/prefs", |preferences| {
+        preferences["allowedNetworks"] = "0.0.0.0/0.0.0.0".into();
+    });
+    assert_eq!(lab.apply(&["--allow-scripts"]).kind(), "usage");
+    assert_eq!(writes(&plex.app), Vec::<String>::new());
 }
 
 /// The change was sent. "Unreachable" would say that nothing happened.
@@ -1232,6 +1520,7 @@ fn the_processing_of_a_tdarr_library_is_never_turned_on() {
             let mut new = libraries[0].clone();
             new["_id"] = "new-library".into();
             new["name"] = "New".into();
+            new["processHealthChecks"] = true.into();
             libraries.as_array_mut().unwrap().push(new);
         });
         let run = lab.apply(&["--allow-scripts"]);
@@ -1245,16 +1534,19 @@ fn the_processing_of_a_tdarr_library_is_never_turned_on() {
             )
         );
         assert_eq!(writes.len(), 2);
-        assert!(
-            !writes[1].contains("\"processLibrary\":true"),
-            "{}",
-            writes[1]
-        );
         let libraries = tdarr.state().libraries().clone();
         assert_eq!(libraries[0]["processLibrary"], false);
         assert_eq!(libraries[0]["processTranscodes"], false);
-        assert_eq!(libraries[1]["processLibrary"], false);
         assert_eq!(libraries[1]["_id"], "new-library");
+        for switch in ["processLibrary", "processTranscodes", "processHealthChecks"] {
+            assert!(
+                writes[1].contains(&format!("\"{switch}\":false")),
+                "{}",
+                writes[1]
+            );
+            assert_eq!(libraries[1][switch], false, "{switch}");
+        }
+        assert_eq!(lab.diff(), Vec::<Value>::new());
     }
 }
 
@@ -1315,7 +1607,7 @@ fn the_secret_of_a_tdarr_plugin_survives_a_change_beside_it() {
     lab.edit("tdarr/libraries", |libraries| {
         libraries[0]["pluginIDs"][0]["checked"] = false.into();
     });
-    let run = lab.apply(&[]);
+    let run = lab.apply(&["--allow-scripts"]);
     assert_eq!(run.code, 0, "{} {}", run.out, run.err);
     let plugin = tdarr.state().libraries()[0]["pluginIDs"][0].clone();
     assert_eq!(
@@ -1393,6 +1685,60 @@ fn a_setting_that_this_version_does_not_have_is_left_out_with_a_warning() {
 
 // Files from outside
 
+/// The mistake is in the file, whatever the app does.
+#[test]
+fn a_mistake_in_a_file_is_told_before_any_app_is_asked() {
+    let fakes = [
+        FakeApp::start(|_| Reply::text(503, "")),
+        FakeApp::start(|_| Reply::text(503, "")),
+        FakeApp::start(|_| Reply::text(503, "")),
+        FakeApp::start(|_| Reply::text(503, "")),
+    ];
+    for ((app, fake), cases) in ["jackett", "plex", "tdarr", "transmission"]
+        .iter()
+        .zip(&fakes)
+        .zip([
+            vec![
+                ("server", json!([])),
+                ("server", json!({"port": 1})),
+                ("server", json!({"omdbkey": "x"})),
+            ],
+            vec![
+                ("prefs", json!({"allowedNetworks": ""})),
+                ("prefs", json!({"FriendlyName": []})),
+                ("libraries", json!([{"title": "x"}])),
+            ],
+            vec![
+                ("global", json!({"localAuth": false})),
+                ("libraries", json!([{"_id": "x"}])),
+                (
+                    "libraries",
+                    json!([{"_id": "x", "name": "x", "processLibrary": 1}]),
+                ),
+                (
+                    "libraries",
+                    json!([{"_id": "x", "name": "x"}, {"_id": "x", "name": "y"}]),
+                ),
+            ],
+            vec![("session", json!({"version": "x"})), ("session", json!([]))],
+        ])
+    {
+        let lab = Lab::new(&[service(app, app, fake)]);
+        let root = lab.directory.join(app);
+        fs::create_dir_all(&root).unwrap();
+        let owner = json!({"format": 1, "type": app}).to_string();
+        fs::write(root.join(".mediactl-export"), owner).unwrap();
+        for (area, content) in cases {
+            lab.write(&format!("{app}/{area}"), &content);
+            let run = lab.apply(&[]);
+            assert_eq!(run.kind(), "usage", "{app} {area} {content}: {}", run.err);
+            assert!(run.err.contains(app), "{}", run.err);
+            fs::remove_file(root.join(format!("{area}.json"))).unwrap();
+        }
+        assert_eq!(fake.connections(), 0, "{app}");
+    }
+}
+
 #[test]
 fn a_file_that_is_not_as_it_should_be_stops_everything() {
     let (radarr, lab) = arr_lab("radarr", "latest");
@@ -1440,7 +1786,6 @@ fn a_file_that_is_not_as_it_should_be_stops_everything() {
         ("tag", json!([{"label": 5}])),
         ("tag", json!([{"label": "x"}, {"label": "X"}])),
         ("config-naming", json!([])),
-        ("config-naming", json!({"renameMovies": "true"})),
         (
             "indexer",
             json!([{"name": "x", "implementation": "Torznab", "fields": []}]),
@@ -1455,11 +1800,35 @@ fn a_file_that_is_not_as_it_should_be_stops_everything() {
             json!([{"name": "x", "implementation": "Torznab", "fields": {}, "tags": [1]}]),
         ),
         ("delayprofile", json!([{"order": 7}])),
-        ("qualityprofile", json!([{"name": "x"}])),
         (
             "qualityprofile",
             json!([{"name": "x", "items": [{"quality": "SDTV"}]}]),
         ),
+        (
+            "qualityprofile",
+            json!([{"name": "x", "formatItems": [{"name": "Lab"}]}]),
+        ),
+        ("releaseprofile", json!([{"name": 5}])),
+        // A secret is known by its name or its shape.
+        (
+            "indexer",
+            json!([{"name": "x", "implementation": "Torznab", "fields": {"apiKey": "private words"}}]),
+        ),
+        ("config-naming", json!({"x": "http://a:private words@b/"})),
+    ] {
+        lab.write(&format!("radarr/{file}"), &content);
+        check(&format!("{file} {content}"));
+    }
+    assert_eq!(
+        radarr.app.connections(),
+        before,
+        "the files are checked first"
+    );
+
+    // Only the app knows these.
+    for (file, content) in [
+        ("config-naming", json!({"renameMovies": "true"})),
+        ("qualityprofile", json!([{"name": "x"}])),
     ] {
         lab.write(&format!("radarr/{file}"), &content);
         check(&format!("{file} {content}"));

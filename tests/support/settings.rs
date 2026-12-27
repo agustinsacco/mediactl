@@ -23,6 +23,8 @@ pub const CLIENT_PASSWORD: &str = "client-password-0123";
 pub const JACKETT_HASH: &str = "0123456789abcdef-admin-password-hash";
 pub const TRACKER_PASSWORD: &str = "lab-tracker-password";
 pub const TRACKER_PASSKEY: &str = "lab-tracker-passkey";
+/// Its ID says nothing to a program that does not know the site.
+pub const TRACKER_SESSION: &str = "lab-tracker-session-0123";
 pub const PROXY_PASSWORD: &str = "proxy-password-0123";
 pub const WEBHOOK: &str = "https://chat.example.com/hooks/a1b2c3d4e5f6a7b8c9";
 
@@ -33,6 +35,7 @@ pub const STORED_SECRETS: &[&str] = &[
     JACKETT_HASH,
     TRACKER_PASSWORD,
     TRACKER_PASSKEY,
+    TRACKER_SESSION,
     PROXY_PASSWORD,
     WEBHOOK,
 ];
@@ -517,6 +520,8 @@ pub struct JackettState {
     pub indexers: BTreeMap<String, (Value, Value)>,
     /// How many requests it does not answer after a change of the server, because it starts again.
     pub away_after_write: usize,
+    /// Answers 204 to a change of an indexer, and keeps the old values.
+    pub keeps_indexers: bool,
     away: usize,
 }
 
@@ -525,7 +530,10 @@ pub fn jackett(version: &'static str) -> Stateful<JackettState> {
     server["api_key"] = JACKETT_KEY.into();
     let mut indexers = BTreeMap::new();
     let listed = fixture("jackett", version, "indexers-configured");
-    let config = fixture("jackett", version, "indexer-config");
+    let mut config = fixture("jackett", version, "indexer-config");
+    let session =
+        json!({"id": "mam_id", "type": "inputstring", "name": "mam_id", "value": TRACKER_SESSION});
+    config.as_array_mut().unwrap().push(session);
     indexers.insert("mediactl-lab".to_owned(), (listed[0].clone(), config));
     // A public indexer without a login, once in use and once not.
     for (id, is_configured) in [("open-one", true), ("open-two", false)] {
@@ -543,6 +551,7 @@ pub fn jackett(version: &'static str) -> Stateful<JackettState> {
         indexers,
         away_after_write: 0,
         away: 0,
+        keeps_indexers: false,
     };
     Stateful::start(state, JackettState::answer)
 }
@@ -614,7 +623,9 @@ impl JackettState {
                     return Reply::text(500, "");
                 };
                 if method == "POST" {
-                    *config = request.json();
+                    if !self.keeps_indexers {
+                        *config = request.json();
+                    }
                     entry["configured"] = true.into();
                     return Reply::text(204, "");
                 }
@@ -651,6 +662,12 @@ pub fn plex(version: &'static str) -> Stateful<PlexState> {
 }
 
 impl PlexState {
+    pub fn add_preference(&mut self, id: &str, value: &str) {
+        let all = self.preferences["MediaContainer"]["Setting"].as_array_mut();
+        let new = json!({"id": id, "value": value, "hidden": false, "type": "text"});
+        all.unwrap().push(new);
+    }
+
     pub fn preference(&mut self, id: &str) -> &mut Value {
         let all = self.preferences["MediaContainer"]["Setting"]
             .as_array_mut()
