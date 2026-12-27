@@ -3,6 +3,7 @@
 
 pub mod apps;
 pub mod home;
+pub mod library;
 pub mod run;
 pub mod server;
 
