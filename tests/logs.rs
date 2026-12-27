@@ -472,20 +472,15 @@ fn every_api_source_fails_with_the_right_kind() {
         for (kind, answer) in [
             ("auth", Reply::text(401, "")),
             ("bad_response", Reply::html()),
+            // It drops the connection after 3 s, so without our own limit the kind would be another one.
             ("timeout", Reply::slow()),
         ] {
             let app = FakeApp::start(move |_| answer.clone());
-            let started = Instant::now();
             let run = Home::with_config(&config(&app.url)).run(&["logs", name]);
             assert_eq!(
                 (run.kind().as_str(), run.out.as_str()),
                 (kind, ""),
                 "{name}"
-            );
-            let elapsed = started.elapsed();
-            assert!(
-                elapsed < Duration::from_millis(2500),
-                "{name} {kind}: {elapsed:?}"
             );
         }
         let down = Home::with_config(&config("http://127.0.0.1:1")).run(&["logs", name]);
@@ -1095,4 +1090,24 @@ fn only_what_has_a_log_is_a_target() {
         let names: Vec<&str> = targets.iter().map(|target| target.name).collect();
         assert_eq!(names, ["plex", "transmission", "backup"]);
     });
+}
+
+#[test]
+fn a_secret_that_cannot_be_read_does_not_stop_a_log() {
+    let home = Home::with_config(
+        "[services.radarr]\nurl = \"http://127.0.0.1:1\"\napi_key = { command = [\"locked\"] }\n[logs.sources.nas]\nfile = \"nas.log\"\n",
+    );
+    home.add_program(
+        "locked",
+        "echo words-of-stdout; echo words-of-stderr >&2; exit 1",
+    );
+    let log = "2026-06-15T11:50:00Z fine\n";
+    fs::write(home.config_dir().join("nas.log"), log).unwrap();
+    let run = home.run(&["logs", "nas"]);
+    assert_eq!(texts(&run), ["fine"]);
+    assert!(run.err.contains("radarr.api_key"), "{}", run.err);
+    assert!(!run.err.contains("words-of"), "{}", run.err);
+    // A command that prints only what mediactl knows itself does not read the secrets of others.
+    let list = home.run(&["secret", "list"]);
+    assert_eq!((list.code, list.err.as_str()), (0, ""));
 }

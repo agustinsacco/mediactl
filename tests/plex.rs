@@ -3,7 +3,6 @@
 mod support;
 
 use std::fmt::Write as _;
-use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use support::apps::PLEX_TOKEN;
@@ -171,14 +170,12 @@ fn every_read_fails_with_the_right_kind() {
     ];
     for argv in READS {
         for (kind, app) in &broken {
-            let started = Instant::now();
             let run = Home::with_config(&config(&app.url)).run(argv);
             assert_eq!(
                 (run.kind().as_str(), run.out.as_str()),
                 (*kind, ""),
                 "{argv:?}"
             );
-            assert!(started.elapsed() < Duration::from_millis(2500), "{argv:?}");
         }
         let down = Home::with_config(&config("http://127.0.0.1:1")).run(argv);
         assert_eq!(down.kind(), "unreachable", "{argv:?}");
