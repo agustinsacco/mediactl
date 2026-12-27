@@ -694,6 +694,24 @@ impl Response {
         String::from_utf8_lossy(&self.body)
     }
 
+    /// For an answer that is not JSON, where a login page of a proxy would else pass for the real one.
+    pub fn reject_web_page(&self, expected: &str) -> Result<()> {
+        if is_web_page(&self.body) {
+            return Err(self.web_page_error(expected));
+        }
+        Ok(())
+    }
+
+    fn web_page_error(&self, expected: &str) -> Error {
+        Error::new(
+            ErrorKind::BadResponse,
+            format!("{} answered with a web page instead of {expected}", self.name),
+        )
+        .with_hint(
+            "The url may point at a login page or a proxy. Use the direct address of the app, or set headers for the proxy.",
+        )
+    }
+
     pub fn json<T: DeserializeOwned>(&self) -> Result<T> {
         serde_json::from_slice(&self.body).map_err(|error| {
             let name = &self.name;
@@ -703,9 +721,7 @@ impl Response {
                 bad(format!("{name} answered with JSON that mediactl does not understand"))
                     .with_hint("Check that the url belongs to this app. The version of the app may not be supported.")
             } else if is_web_page(&self.body) {
-                bad(format!("{name} answered with a web page instead of JSON")).with_hint(
-                    "The url may point at a login page or a proxy. Use the direct address of the app, or set headers for the proxy.",
-                )
+                self.web_page_error("JSON")
             } else {
                 bad(format!("{name} answered with something that is not JSON"))
                     .with_hint("Check that the url and its path belong to this app.")
