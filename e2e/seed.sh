@@ -87,8 +87,20 @@ plex_has_item() { http plex GET /library/sections/1/all | jq -e '.MediaContainer
 
 tdarr_node_id() { http tdarr GET /api/v2/get-nodes | jq -er 'to_entries[] | select(.value.nodeName == "lab-node") | .key'; }
 
+# The node stays paused until record.sh resumes it, so nothing is encoded too early.
+seed_tdarr_node() {
+  local node
+  node=$(tdarr_node_id)
+  http tdarr POST /api/v2/update-node "{\"data\": {\"nodeID\": \"$node\", \"nodeUpdates\": {\"nodePaused\": true}}}" >/dev/null
+  # The oldest version ignores the worker limits in the environment of the node.
+  if [ "$(http tdarr GET /api/v2/get-nodes | jq --arg n "$node" '.[$n].workerLimits.transcodecpu')" = 0 ]; then
+    http tdarr POST /api/v2/alter-worker-limit "{\"data\": {\"nodeID\": \"$node\", \"process\": \"increase\", \"workerType\": \"transcodecpu\"}}" >/dev/null
+  fi
+}
+
 seed_tdarr() {
   wait_for 180 "Tdarr node" tdarr_node_id
+  seed_tdarr_node
   mkdir -p "$WORK/tdarr/server/Tdarr/Plugins/Local"
   cp "$E2E_DIR/tdarr/Tdarr_Plugin_lab1_Encode.js" "$WORK/tdarr/server/Tdarr/Plugins/Local/"
   http tdarr POST /api/v2/cruddb "$(jq -n --slurpfile library "$E2E_DIR/tdarr/library.json" \

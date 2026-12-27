@@ -49,3 +49,22 @@ jobs:
           path: fixtures
           if-no-files-found: ignore
           retention-days: 7
+
+  # Takes half an hour, so a push runs it only when the commit message asks for it.
+  release-expiry:
+    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[expiry]')
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [oldest, latest]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      E2E_VERSION: ${{ matrix.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: e2e/up.sh
+      - run: e2e/seed.sh
+      - run: e2e/expiry.sh

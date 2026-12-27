@@ -17,7 +17,7 @@ search_id() {
     api GET $v3/movie | jq -e --arg title "${name% *}" '.[] | select(.title | ascii_downcase == ($title | ascii_downcase)) | .id'
   else
     local series
-    series=$(api GET $v3/series | jq '.[0].id')
+    series=$(api GET $v3/series | jq '.[] | select(.tvdbId == 170551) | .id')
     api GET "$v3/episode?seriesId=$series" | jq -e --argjson n "${1: -1}" '.[] | select(.seasonNumber == 1 and .episodeNumber == $n) | .id'
   fi
 }
@@ -57,7 +57,7 @@ else
   rec sonarr series-lookup.keep2.json GET "$v3/series/lookup?term=pioneer%20one"
   rec sonarr series-lookup-empty.json GET "$v3/series/lookup?term=zzqxjkvbpwmf"
   rec sonarr series-lookup-tvdb.json GET "$v3/series/lookup?term=tvdb%3A170551"
-  series=$(api GET $v3/series | jq '.[0].id')
+  series=$(api GET $v3/series | jq '.[] | select(.tvdbId == 170551) | .id')
   rec sonarr episodes.keep3.json GET "$v3/episode?seriesId=$series"
   existing=$(api GET "$v3/series/lookup?term=tvdb%3A170551" | jq '.[0]')
   missing=$(api GET "$v3/series/lookup?term=tvdb%3A78874" | jq '.[0]')
@@ -71,7 +71,10 @@ add_body "$missing" 9999 "$root"
 rec "$app" add-bad-profile.json POST "$v3/$item" "${json_type[@]}" --data-binary "@$WORK/add.json"
 add_body "$missing" "$profile" /data/not-a-root
 rec "$app" add-bad-root.json POST "$v3/$item" "${json_type[@]}" --data-binary "@$WORK/add.json"
-fact "$app" items_after_refused_adds "$(api GET "$v3/$item" | jq 'length')"
+# The oldest versions accept a root folder that they do not know. Remove what they added.
+if [ "$LAST_STATUS" = 201 ]; then
+  rec "$app" "$item-delete.json" DELETE "$v3/$item/$(jq .id "$RAW/$app/add-bad-root.json")?deleteFiles=false"
+fi
 
 # Saving with a mask, and with a test that fails.
 lab_indexer=$(api GET $v3/indexer | jq '.[] | select(.name == "Lab")')
@@ -147,7 +150,7 @@ rec "$app" blocklist.json GET "$v3/blocklist?pageSize=20"
 if [ "$app" = radarr ]; then files=moviefile parent=movieId parent_id=$main_id; else files=episodefile parent=seriesId parent_id=$series; fi
 file_id=$(api GET "$v3/$files?$parent=$parent_id" | jq -e '.[0].id')
 naming=$(api GET $v3/config/naming | jq '.renameMovies = true | .renameEpisodes = true
-  | if has("standardMovieFormat") then .standardMovieFormat = "{Movie Title} renamed" else .standardEpisodeFormat = "{Series Title} S{season:00}E{episode:00} renamed" end')
+  | if has("standardMovieFormat") then .standardMovieFormat = "{Movie Title} ({Release Year}) renamed" else .standardEpisodeFormat = "{Series Title} S{season:00}E{episode:00} renamed" end')
 api PUT "$v3/config/naming/$(jq .id <<<"$naming")" "$naming" >/dev/null
 rec "$app" command-rename.json POST $v3/command "${json_type[@]}" --data "{\"name\": \"RenameFiles\", \"$parent\": $parent_id, \"files\": [$file_id]}"
 has_event() { api GET "$v3/history?pageSize=100" | jq -e --arg type "$1" 'any(.records[]; .eventType | endswith($type))'; }

@@ -54,14 +54,19 @@ state_of_long() {
     '{file: $file, staged: ($staged | if . then (.status // "no status") else null end), worker: ($worker != null)}'
 }
 no_worker() { [ -z "$(worker)" ]; }
-timeline() { # SECONDS REQUEUE_AFTER_MS|never: every change of state, as a list
+# Two ways to queue the file again: its own status, or the "Requeue" button of the staging section.
+requeue_long() { # file|staging
+  if [ "$1" = file ]; then set_file long '{"TranscodeDecisionMaker": "Queued"}'; return; fi
+  post transcode-user-verdict "$(staged_long | jq -c '{obj: ., verdict: "reset"}')" >/dev/null
+}
+timeline() { # SECONDS REQUEUE_AFTER_MS|never file|staging: every change of state, as a list
   local start state last="" requeued=false now
   start=$(now_ms)
   while now=$(($(now_ms) - start)) && [ "$now" -lt $(($1 * 1000)) ]; do
     if [ "$requeued" = false ] && [ "$2" != never ] && [ "$now" -ge "$2" ]; then
-      set_file long '{"TranscodeDecisionMaker": "Queued"}'
+      requeue_long "$3"
       requeued=true
-      echo "{\"ms\": $now, \"event\": \"queued again\"}"
+      echo "{\"ms\": $now, \"event\": \"queued again through $3\"}"
     fi
     state=$(state_of_long)
     if [ "$state" != "$last" ]; then
@@ -72,7 +77,7 @@ timeline() { # SECONDS REQUEUE_AFTER_MS|never: every change of state, as a list
   done | jq -sc .
 }
 # One full round: encode, pause the node, cancel, maybe queue again, then resume the node and see if the file starts again.
-cancel_round() { # FACT AUTO_ACCEPT REQUEUE_AFTER_MS|never
+cancel_round() { # FACT AUTO_ACCEPT REQUEUE_AFTER_MS|never [file|staging]
   local changes restarts=true staged
   set_global "{\"autoAcceptTranscodes\": $2}"
   set_file long '{"TranscodeDecisionMaker": "Queued"}'
@@ -88,7 +93,7 @@ cancel_round() { # FACT AUTO_ACCEPT REQUEUE_AFTER_MS|never
     pause_node true
     post cancel-worker-item "$(cancel_body)" >/dev/null
   fi
-  changes=$(timeline 30 "$3")
+  changes=$(timeline 30 "$3" "${4:-file}")
   staged=$(staged_long)
   [ -f "$RAW/tdarr/file-after-cancel.json" ] ||
     rec_post file-after-cancel.json cruddb '{"collection": "FileJSONDB", "mode": "getById", "docID": "/media/tdarr/long.mkv"}'
@@ -96,7 +101,7 @@ cancel_round() { # FACT AUTO_ACCEPT REQUEUE_AFTER_MS|never
   wait_for 40 "Tdarr starts the file again after $1" worker_encodes || restarts=false
   pause_node true
   fact tdarr "$1" "$(jq -nc --argjson changes "$changes" --argjson restarts "$restarts" --argjson staged "${staged:-null}" \
-    '{changes: $changes, starts_again_when_the_node_resumes: $restarts, staged_item: ($staged | if . then del(.. | .ffProbeData?, .mediaInfo?, .meta?, .librarySettings?) else null end)}')"
+    '{changes: $changes, starts_again_when_the_node_resumes: $restarts, staged_item: ($staged | if . then {_id, status, handling, nodeID, job, inLimbo, log_start: (.stagedLog // "" | .[0:200])} else null end)}')"
   # Leave nothing behind for the next round.
   if ! no_worker; then
     post cancel-worker-item "$(cancel_body)" >/dev/null
@@ -107,10 +112,11 @@ cancel_round() { # FACT AUTO_ACCEPT REQUEUE_AFTER_MS|never
 nothing_staged() { [ -z "$(staged_long)" ]; }
 clear_staged() { crud StagedJSONDB removeOne "$(staged_long | jq -r ._id)" >/dev/null; }
 cancel_round cancel_and_no_requeue true never
-cancel_round cancel_and_requeue_at_once true 0
-cancel_round cancel_and_requeue_after_10s true 10000
+cancel_round cancel_and_queue_the_file_at_once true 0 file
+cancel_round cancel_and_queue_the_file_after_10s true 10000 file
+cancel_round cancel_and_reset_the_staged_item_at_once true 0 staging
+cancel_round cancel_and_reset_the_staged_item_after_10s true 10000 staging
 cancel_round cancel_and_no_requeue_without_auto_accept false never
-cancel_round cancel_and_requeue_after_10s_without_auto_accept false 10000
 set_global '{"autoAcceptTranscodes": true}'
 set_file long '{"TranscodeDecisionMaker": "Not required"}'
 rec_post cancel-unknown-worker.txt cancel-worker-item "{\"nodeID\": \"$node\", \"workerID\": \"no-such-worker\", \"cause\": \"user\"}"
@@ -127,13 +133,9 @@ rec_post pies.json stats/get-pies '{"libraryId": ""}'
 rec_post space-saved.json stats/get-space-saved '{"libraryId": "", "timeframe": "24h"}'
 footprint=$(crud FileJSONDB getById /media/tdarr/broken.mkv | jq -r .footprintId)
 rec_post reports-of-file.json list-footprintId-reports "{\"footprintId\": \"$footprint\"}"
-report=$(jq -c 'if type == "array" then .[0] else . end' "$RAW/tdarr/reports-of-file.json" 2>/dev/null || echo null)
-fact tdarr first_report "${report:-null}"
-job=$(jq -c '.array[0] // empty' "$RAW/tdarr/jobs-failed.json" 2>/dev/null || true)
-fact tdarr first_failed_job "${job:-null}"
-if [ -n "$job" ]; then
-  rec_post job-report.json read-job-file "$(jq -c '{footprintId, jobId: (.job.jobId // .jobId // ._id), jobFileId: (.job.fileId // .jobFileId // .fileId // "")}' <<<"$job")"
-fi
+# A report is named footprintId()version()type()jobId()start.txt
+report=$(jq -r '.[0] // ""' "$RAW/tdarr/reports-of-file.json")
+rec_post job-report.json read-job-file "$(jq -nc --arg name "$report" '$name | split("()") as $part | {footprintId: $part[0], jobId: $part[3], jobFileId: $name}')"
 rec_post read-job-file-unknown.json read-job-file '{"footprintId": "none", "jobId": "none", "jobFileId": "none"}'
 
 # Which calls work without a key, when there is a login?
