@@ -4,7 +4,7 @@
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use super::value::{compare, hidden, same};
+use super::value::{compare, hidden, is_empty, same};
 use super::{
     Action, Change, Exported, Files, Plan, Reason, STATE_COMMAND, Sent, Target, after_write,
     bad_file, object, objects, only_in_app, repeated, runs_program, text, unknown_settings,
@@ -17,6 +17,9 @@ use crate::core::runtime::Runtime;
 
 const PREFS: &str = "/:/prefs";
 const SECTIONS: &str = "/library/sections";
+
+/// Who is in one of these networks needs no login. A file must not say that.
+const NETWORKS_WITHOUT_LOGIN: &str = "allowedNetworks";
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Preference {
@@ -109,7 +112,7 @@ impl PlexLive {
         let shown = self
             .preferences
             .iter()
-            .filter(|preference| !preference.hidden);
+            .filter(|preference| !preference.hidden && preference.id != NETWORKS_WITHOUT_LOGIN);
         shown
             .map(|preference| {
                 (
@@ -134,19 +137,31 @@ impl PlexLive {
             .iter()
             .map(|section| Value::Object(section.shown()))
             .collect();
+        let mut preferences = self.preferences.iter();
+        let has_networks = preferences.any(|preference| {
+            preference.id == NETWORKS_WITHOUT_LOGIN && !is_empty(&preference.value)
+        });
+        let warning = format!(
+            "prefs: {NETWORKS_WITHOUT_LOGIN} is left out, because it says who needs no login"
+        );
         Ok(Exported {
             files: Files::from([
                 ("prefs".to_owned(), Value::Object(self.shown_preferences())),
                 ("libraries".to_owned(), libraries),
             ]),
-            warnings: Vec::new(),
+            warnings: has_networks.then_some(warning).into_iter().collect(),
         })
     }
 
     fn plan(&self, files: &Files) -> Result<Plan> {
         let mut plan = Plan::default();
         if let Some(content) = files.get("prefs") {
-            let found = compare(object("prefs", content)?, &self.shown_preferences())
+            let file = object("prefs", content)?;
+            if file.contains_key(NETWORKS_WITHOUT_LOGIN) {
+                let problem = format!("mediactl does not set {NETWORKS_WITHOUT_LOGIN}");
+                return Err(bad_file("prefs", &problem));
+            }
+            let found = compare(file, &self.shown_preferences())
                 .map_err(|problem| bad_file("prefs", &problem))?;
             plan.warnings
                 .extend(unknown_settings("prefs", &found.unknown));
