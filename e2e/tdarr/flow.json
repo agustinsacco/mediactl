@@ -1,0 +1,37 @@
+{
+  "_id": "lab-flow",
+  "name": "Lab Flow",
+  "description": "Runs the lab plugin inside a flow.",
+  "tags": "",
+  "flowPlugins": [
+    {
+      "name": "Input File",
+      "sourceRepo": "Community",
+      "pluginName": "inputFile",
+      "version": "1.0.0",
+      "id": "lab-input",
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "name": "Run Classic Transcode Plugin",
+      "sourceRepo": "Community",
+      "pluginName": "runClassicTranscodePlugin",
+      "version": "1.0.0",
+      "id": "lab-encode",
+      "position": { "x": 0, "y": 100 },
+      "inputsDB": { "pluginSourceId": "Local:Tdarr_Plugin_lab1_Encode" }
+    },
+    {
+      "name": "Replace Original File",
+      "sourceRepo": "Community",
+      "pluginName": "replaceOriginalFile",
+      "version": "1.0.0",
+      "id": "lab-replace",
+      "position": { "x": 0, "y": 200 }
+    }
+  ],
+  "flowEdges": [
+    { "source": "lab-input", "sourceHandle": "1", "target": "lab-encode", "targetHandle": null, "id": "lab-edge-1" },
+    { "source": "lab-encode", "sourceHandle": "1", "target": "lab-replace", "targetHandle": null, "id": "lab-edge-2" }
+  ]
+}

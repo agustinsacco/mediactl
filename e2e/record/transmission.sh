@@ -39,7 +39,7 @@ probe_keys() { # SET GET BUILDER RESULT_PATH
       elif type == "string" then . + "x" else . end' <<<"$before")
     case $key in
       encryption) value='"required"' ;;
-      preferred_transports) value='["tcp"]' ;;
+      preferred_transports) value=$(jq -c --arg k "$key" 'if .[$k] == ["tcp"] then ["utp", "tcp"] else ["tcp"] end' <<<"$before") ;;
     esac
     answer=$($3 "$1" "$(jq -nc --arg k "$key" --argjson v "$value" '{($k): $v}')" | raw_rpc)
     after=$($3 "$2" | raw_rpc | jq -c "$4")

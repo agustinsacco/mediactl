@@ -57,7 +57,9 @@ no_worker() { [ -z "$(worker)" ]; }
 # Two ways to queue the file again: its own status, or the "Requeue" button of the staging section.
 requeue_long() { # file|staging
   if [ "$1" = file ]; then set_file long '{"TranscodeDecisionMaker": "Queued"}'; return; fi
-  post transcode-user-verdict "$(staged_long | jq -c '{obj: ., verdict: "reset"}')" >/dev/null
+  local item
+  item=$(staged_long)
+  [ -z "$item" ] || post transcode-user-verdict "$(jq -c '{obj: ., verdict: "reset"}' <<<"$item")" >/dev/null
 }
 timeline() { # SECONDS REQUEUE_AFTER_MS|never file|staging: every change of state, as a list
   local start state last="" requeued=false now
@@ -85,6 +87,7 @@ cancel_round() { # FACT AUTO_ACCEPT REQUEUE_AFTER_MS|never [file|staging]
   wait_for 120 "Tdarr long encode for $1" worker_encodes
   if [ ! -f "$RAW/tdarr/nodes-busy.json" ]; then
     rec tdarr nodes-busy.json GET /api/v2/get-nodes
+    rec_post staged-busy.json cruddb '{"collection": "StagedJSONDB", "mode": "getAll"}'
     fact tdarr state_while_encoding "$(state_of_long)"
     pause_node true
     fact tdarr worker_survives_pause "$(sleep 5; no_worker && echo false || echo true)"
@@ -117,6 +120,14 @@ cancel_round cancel_and_queue_the_file_after_10s true 10000 file
 cancel_round cancel_and_reset_the_staged_item_at_once true 0 staging
 cancel_round cancel_and_reset_the_staged_item_after_10s true 10000 staging
 cancel_round cancel_and_no_requeue_without_auto_accept false never
+# The same with a flow, where Tdarr handles a cancelled job in another way.
+crud FlowsJSONDB insert lab-flow "$(cat "$E2E_DIR/tdarr/flow.json")" >/dev/null
+crud LibrarySettingsJSONDB update lab-library "$(jq -c '{flowId: "lab-flow", decisionMaker: (.decisionMaker + {settingsPlugin: false, settingsFlows: true})}' "$E2E_DIR/tdarr/library.json")" >/dev/null
+rec_post flows.json cruddb '{"collection": "FlowsJSONDB", "mode": "getAll"}'
+cancel_round flow_cancel_and_no_requeue true never
+cancel_round flow_cancel_and_queue_the_file_at_once true 0 file
+cancel_round flow_cancel_and_queue_the_file_after_10s true 10000 file
+cancel_round flow_cancel_and_reset_the_staged_item_at_once true 0 staging
 set_global '{"autoAcceptTranscodes": true}'
 set_file long '{"TranscodeDecisionMaker": "Not required"}'
 rec_post cancel-unknown-worker.txt cancel-worker-item "{\"nodeID\": \"$node\", \"workerID\": \"no-such-worker\", \"cause\": \"user\"}"

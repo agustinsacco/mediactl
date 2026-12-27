@@ -128,9 +128,6 @@ other_id=$(search_id "$other")
 releases=$(search "$other_id")
 grab grab-short.json "$(release "$releases" "$(find_release "$releases" "$other" -SHORT)")"
 grab grab-stalled.json "$(release "$releases" "$(find_release "$releases" "$other" -STALLED)")"
-compose stop transmission >/dev/null 2>&1
-grab grab-client-down.json "$(release "$releases" "$(find_release "$releases" "$other" -SHORT)")"
-compose up -d --wait transmission >/dev/null 2>&1
 
 short_is_stuck() { api POST $v3/command '{"name": "RefreshMonitoredDownloads"}' >/dev/null; api GET "$v3/queue?pageSize=100" | jq -e 'any(.records[]; (.title | contains("-SHORT")) and .trackedDownloadStatus == "warning")'; }
 queue_id() { api GET "$v3/queue?pageSize=100" | jq -e --arg t "$1" 'first(.records[] | select(.title | contains($t)) | .id)'; }
@@ -169,6 +166,11 @@ rec "$app" history-since.keep2.json GET "$v3/history/since?date=2020-01-01T00%3A
 
 rec "$app" command-search.json POST $v3/command "${json_type[@]}" --data "$([ "$app" = radarr ] && echo "{\"name\": \"MoviesSearch\", \"movieIds\": [$other_id]}" || echo "{\"name\": \"EpisodeSearch\", \"episodeIds\": [$other_id]}")"
 rec "$app" command-unknown.json POST $v3/command "${json_type[@]}" --data '{"name": "NoSuchCommand"}'
+
+# After the queue tests, because Transmission 3.00 does not go on with a download after a restart.
+compose stop transmission >/dev/null 2>&1
+grab grab-client-down.json "$(release "$releases" "$(find_release "$releases" "$other" -SHORT)")"
+compose up -d --wait transmission >/dev/null 2>&1
 
 # Logs: the table and the file, against the clock.
 rec "$app" log.keep5.json GET "$v3/log?page=1&pageSize=20&sortKey=time&sortDirection=descending"
