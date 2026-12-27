@@ -377,6 +377,22 @@ mod tests {
         assert_eq!(stuck, [true, true, false]);
     }
 
+    #[test]
+    fn an_entry_without_messages_hides_no_later_reason() {
+        let found = all(json!([{"id": 1, "statusMessages": [
+            {"title": "One or more movies were not imported", "messages": []},
+            {"title": "a.mkv", "messages": ["No audio tracks detected", "Sample"]}
+        ]}]));
+        assert_eq!(
+            found[0].messages,
+            [
+                "One or more movies were not imported",
+                "No audio tracks detected",
+                "Sample"
+            ]
+        );
+    }
+
     proptest! {
         #[test]
         fn a_time_left_never_panics(text in "[0-9:.-]{0,30}") {
