@@ -244,8 +244,9 @@ pub fn human_seconds(seconds: u64) -> String {
         .iter()
         .take(2)
         .filter(|(count, _)| *count > 0 || seconds == 0)
-        .map(|(count, unit)| format!("{count}{unit}"))
-        .collect()
+        .fold(String::new(), |out, (count, unit)| {
+            format!("{out}{count}{unit}")
+        })
 }
 
 /// `{"free_bytes": 1500}` is `free=1.5kB`. Other facts are `key=value`.
