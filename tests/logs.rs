@@ -9,7 +9,7 @@ use std::time::{Duration, Instant, SystemTime};
 use mediactl::core::error::ErrorKind;
 use mediactl::logs::{Target, errors_since};
 use serde_json::{Value, json};
-use support::apps::{JACKETT_KEY, RADARR_KEY};
+use support::apps::{ADMIN_PASSWORD, JACKETT_KEY, RADARR_KEY};
 use support::home::write;
 use support::logs::{
     arr_config, arr_with_files, arr_with_table, jackett, jackett_config, recorded_arr, tdarr,
@@ -1110,4 +1110,29 @@ fn a_secret_that_cannot_be_read_does_not_stop_a_log() {
     // A command that prints only what mediactl knows itself does not read the secrets of others.
     let list = home.run(&["secret", "list"]);
     assert_eq!((list.code, list.err.as_str()), (0, ""));
+}
+
+#[test]
+fn the_log_of_jackett_fails_with_the_right_kind() {
+    let app = jackett("latest");
+    let wrong = jackett_config(&app.url).replace(ADMIN_PASSWORD, "another-password");
+    let run = Home::with_config(&wrong).run(&["logs", "jackett"]);
+    assert_eq!((run.kind().as_str(), run.out.as_str()), ("auth", ""));
+    // Only after the login, because a page instead of a login is how Jackett refuses a password.
+    for (kind, answer) in [("bad_response", Reply::html()), ("timeout", Reply::slow())] {
+        let app = FakeApp::start(move |request| match request.path() {
+            "/UI/Login" => Reply::redirect("/UI/Dashboard")
+                .header("Set-Cookie", "Jackett=cookie-0123456789; path=/; httponly"),
+            _ => answer.clone(),
+        });
+        let config = jackett_config(&app.url) + "timeout_seconds = 1\n";
+        let run = Home::with_config(&config).run(&["logs", "jackett"]);
+        assert_eq!((run.kind().as_str(), run.out.as_str()), (kind, ""));
+        assert!(
+            app.lines()
+                .contains(&"GET /api/v2.0/server/logs".to_owned())
+        );
+    }
+    let down = Home::with_config(&jackett_config("http://127.0.0.1:1")).run(&["logs", "jackett"]);
+    assert_eq!(down.kind(), "unreachable");
 }
