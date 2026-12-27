@@ -30,6 +30,7 @@ pub mod skill;
 use serde_json::{Value, json};
 
 use crate::core::error::{Error, Result};
+use crate::core::output::line;
 
 /// `--service` of a command with the scope `one`.
 #[derive(Debug, Clone, clap::Args)]
@@ -59,8 +60,10 @@ pub fn service_entry<T>(service: &crate::core::config::Service, result: &Result<
 
 /// The lines of a problem in a text result.
 pub fn problem_text(error: &Error) -> String {
+    // The message can hold the words of an app. They must not make a line of their own.
+    let message = line(&error.message);
     match &error.hint {
-        Some(hint) => format!("  ! {}\n    {hint}", error.message),
-        None => format!("  ! {}", error.message),
+        Some(hint) => format!("  ! {message}\n    {}", line(hint)),
+        None => format!("  ! {message}"),
     }
 }

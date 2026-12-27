@@ -114,6 +114,7 @@ impl Adapter for Plex {
         let identity: Identity = container(http.read("/identity"))?;
         Ok(identity.machine_identifier.map(|_| Fingerprint {
             version: identity.version,
+            ..Fingerprint::default()
         }))
     }
 

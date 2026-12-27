@@ -53,6 +53,8 @@ pub struct Found {
     pub url: Option<String>,
     pub reachable: bool,
     pub version: Option<String>,
+    /// The app refused a call without a login, so its optional credentials are needed.
+    pub needs_login: bool,
     pub source: Source,
     /// Other addresses of the same app.
     pub also_at: Vec<String>,
@@ -250,6 +252,10 @@ fn name_all(items: Vec<Checked>, home: Option<&Path>) -> Vec<Found> {
             app,
             url: item.url,
             reachable: item.fingerprint.is_some(),
+            needs_login: item
+                .fingerprint
+                .as_ref()
+                .is_some_and(|fingerprint| fingerprint.needs_login),
             version: item.fingerprint.and_then(|fingerprint| fingerprint.version),
             local_keys: local_keys(
                 adapter(app),
@@ -349,7 +355,7 @@ mod tests {
                 is_named: true,
             },
             url: Some(url.to_owned()),
-            fingerprint: Some(Fingerprint { version: None }),
+            fingerprint: Some(Fingerprint::default()),
             also_at: Vec::new(),
         }
     }

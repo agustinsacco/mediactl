@@ -3,7 +3,9 @@
 mod support;
 
 use serde_json::{Value, json};
-use support::apps::{self, JACKETT_KEY, PLEX_TOKEN, RADARR_KEY, TDARR_KEY, TRANSMISSION_PASSWORD};
+use support::apps::{
+    self, ADMIN_PASSWORD, JACKETT_KEY, PLEX_TOKEN, RADARR_KEY, TDARR_KEY, TRANSMISSION_PASSWORD,
+};
 use support::home::write;
 use support::{FakeApp, Home, Reply};
 
@@ -294,4 +296,69 @@ fn jackett_gets_its_key_in_the_query() {
         "/api/v2.0/indexers/all/results/torznab/api?t=nope",
     ]);
     assert_eq!(refused.kind(), "rejected");
+}
+
+#[test]
+fn a_plex_path_that_starts_with_a_colon_works() {
+    let app = echo();
+    let home = home("plex", &app.url, &format!("token = \"{PLEX_TOKEN}\""));
+    for path in [":/prefs", "/:/prefs", ":/timeline?ratingKey=1"] {
+        assert_eq!(home.run(&["api", "plex", path]).code, 0, "{path}");
+    }
+    assert_eq!(
+        app.lines(),
+        [
+            "GET /:/prefs",
+            "GET /:/prefs",
+            "GET /:/timeline?ratingKey=1"
+        ]
+    );
+}
+
+#[test]
+fn the_management_api_of_jackett_gets_the_login() {
+    let app = apps::jackett();
+    let secrets = format!("api_key = \"{JACKETT_KEY}\"\nadmin_password = \"{ADMIN_PASSWORD}\"");
+    let admin = home("jackett", &app.url, &secrets);
+    for path in ["api/v2.0/server/config", "/api/v2.0/server/config"] {
+        let run = admin.run(&["api", "jackett", path]);
+        assert_eq!(
+            run.json,
+            json!({"app_version": "0.22.1000", "api_key": "<redacted>"}),
+            "{}",
+            run.err
+        );
+        let sent = app.seen().pop().unwrap();
+        assert_eq!(sent.target, "/api/v2.0/server/config", "it needs no key");
+    }
+    let before = app.seen().len();
+    let search = "api/v2.0/indexers/all/results/torznab/api?t=indexers";
+    assert_eq!(admin.run(&["api", "jackett", search]).code, 0);
+    let seen = app.seen();
+    assert_eq!(seen.len(), before + 1, "a search needs no login");
+    assert_eq!(seen[before].header("cookie"), None);
+}
+
+#[test]
+fn a_missing_jackett_password_is_named() {
+    let locked = apps::jackett();
+    let closed = FakeApp::start(|_| Reply::text(401, ""));
+    for app in [&locked, &closed] {
+        let home = home("jackett", &app.url, &format!("api_key = \"{JACKETT_KEY}\""));
+        let run = home.run(&["api", "jackett", "api/v2.0/server/config"]);
+        assert_eq!(run.kind(), "not_configured");
+        assert!(
+            run.hint().contains("jackett.admin_password"),
+            "{}",
+            run.hint()
+        );
+    }
+}
+
+#[test]
+fn a_jackett_without_a_password_needs_none() {
+    let app = apps::open_jackett();
+    let home = home("jackett", &app.url, &format!("api_key = \"{JACKETT_KEY}\""));
+    let run = home.run(&["api", "jackett", "api/v2.0/server/config"]);
+    assert_eq!(run.json["app_version"], "0.22.1000", "{}", run.err);
 }

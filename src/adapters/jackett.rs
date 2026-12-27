@@ -4,11 +4,12 @@
 use serde::Deserialize;
 use serde_json::json;
 
-use super::{Adapter, Fingerprint, KeyFile, RawAnswer, RawCall, Report, facts};
+use super::{Adapter, Fingerprint, KeyFile, RawAnswer, RawCall, Report, facts, is_session_token};
 use crate::core::app::{App, Field};
 use crate::core::config::Service;
 use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::http::{HttpClient, Method, Request, Response};
+use crate::core::output::app_words;
 use crate::core::runtime::Runtime;
 use crate::core::secret::Secret;
 
@@ -48,17 +49,22 @@ impl JackettClient {
 
     fn count_indexers(&self) -> Result<usize> {
         let xml = self.torznab(&[("t", "indexers"), ("configured", "true")])?;
-        let document = roxmltree::Document::parse(&xml).map_err(|_| {
+        let count = roxmltree::Document::parse(&xml).ok().and_then(|document| {
+            let root = document.root_element();
+            let indexers = root.children().filter(|node| node.has_tag_name("indexer"));
+            // Any other document is not an answer of Jackett, and proves nothing about the key.
+            root.has_tag_name("indexers").then(|| indexers.count())
+        });
+        count.ok_or_else(|| {
             Error::new(
                 ErrorKind::BadResponse,
-                format!("{} did not answer with Torznab XML", self.http.name()),
+                format!(
+                    "{} did not answer with a list of indexers",
+                    self.http.name()
+                ),
             )
             .with_hint("Check that the url belongs to Jackett.")
-        })?;
-        Ok(document
-            .descendants()
-            .filter(|node| node.has_tag_name("indexer"))
-            .count())
+        })
     }
 }
 
@@ -72,31 +78,43 @@ impl JackettAdmin {
     pub fn login(runtime: &Runtime, service: &Service) -> Result<Self> {
         let http = runtime.http(service)?;
         let mut cookies = Cookies::default();
-        let page = http.read("/UI/Login").accept_status(&[302]).send()?;
-        cookies.take(&page, runtime);
+        // The first visit only tests that the client keeps cookies. The second one is the login page, and it logs
+        // everybody in when Jackett has no password.
+        for page in ["/UI/Login", "/UI/Login?cookiesChecked=1"] {
+            let mut request = http.read(page).accept_status(&[302]);
+            if let Some(header) = cookies.header() {
+                request = request.secret_header("Cookie", &header);
+            }
+            cookies.take(&request.send()?, runtime, &service.name)?;
+            if cookies.has_login() {
+                break;
+            }
+        }
         if !cookies.has_login() {
             let password = runtime.required_secret(service, Field::AdminPassword)?;
             // A login changes nothing in the app, so it is a read.
-            let answer = http
+            let mut request = http
                 .read_with(Method::POST, "/UI/Dashboard")
-                .secret_header("Cookie", &cookies.header(runtime))
                 .form_body(&[("password", password.expose())])
-                .accept_status(&[302])
-                .send()?;
-            cookies.take(&answer, runtime);
+                .accept_status(&[302]);
+            if let Some(header) = cookies.header() {
+                request = request.secret_header("Cookie", &header);
+            }
+            cookies.take(&request.send()?, runtime, &service.name)?;
         }
-        if !cookies.has_login() {
-            return Err(Error::new(
+        match cookies.header().filter(|_| cookies.has_login()) {
+            Some(header) => Ok(Self {
+                http: http.with_secret_header("Cookie", &header)?,
+            }),
+            None => Err(Error::new(
                 ErrorKind::Auth,
                 format!("{} rejected the admin password", service.name),
             )
             .with_hint(format!(
                 "Store it again: mediactl secret set {}.admin_password",
                 service.name
-            )));
+            ))),
         }
-        let http = http.with_secret_header("Cookie", &cookies.header(runtime))?;
-        Ok(Self { http })
     }
 
     pub fn read(&self, path: &str) -> Request<'_> {
@@ -112,35 +130,46 @@ impl JackettAdmin {
 struct Cookies(Vec<(String, Secret)>);
 
 impl Cookies {
-    fn take(&mut self, response: &Response, runtime: &Runtime) {
+    fn take(&mut self, response: &Response, runtime: &Runtime, service: &str) -> Result<()> {
         for header in response.headers.get_all("set-cookie") {
             let pair = header
                 .to_str()
                 .ok()
                 .and_then(|text| text.split(';').next()?.split_once('='));
             let Some((name, value)) = pair else { continue };
-            let name = name.trim();
+            let (name, value) = (name.trim(), value.trim());
+            let value = if is_session_token(value) {
+                Secret::new(value, &runtime.redactor)
+            } else if name == LOGIN_COOKIE && !value.is_empty() {
+                return Err(Error::new(
+                    ErrorKind::BadResponse,
+                    format!("{service} gave a login cookie that is not valid"),
+                )
+                .with_hint("Check that the url belongs to Jackett."));
+            } else {
+                // Such as `TestCookie=1`. It gives access to nothing.
+                Secret::visible(value)
+            };
             self.0.retain(|(known, _)| known != name);
-            if !value.trim().is_empty() {
-                self.0.push((
-                    name.to_owned(),
-                    Secret::new(value.trim(), &runtime.redactor),
-                ));
+            if !value.expose().is_empty() {
+                self.0.push((name.to_owned(), value));
             }
         }
+        Ok(())
     }
 
     fn has_login(&self) -> bool {
         self.0.iter().any(|(name, _)| name == LOGIN_COOKIE)
     }
 
-    fn header(&self, runtime: &Runtime) -> Secret {
+    /// Its secret parts are registered already, one by one.
+    fn header(&self) -> Option<Secret> {
         let pairs: Vec<String> = self
             .0
             .iter()
             .map(|(name, value)| format!("{name}={}", value.expose()))
             .collect();
-        Secret::new(&pairs.join("; "), &runtime.redactor)
+        (!pairs.is_empty()).then(|| Secret::visible(&pairs.join("; ")))
     }
 }
 
@@ -155,13 +184,41 @@ fn reject_torznab_error(name: &str, xml: &str) -> Result<()> {
     }
     let code: Option<u32> = root.attribute("code").and_then(|code| code.parse().ok());
     let words = root.attribute("description").unwrap_or("no description");
-    let error = |kind| Error::new(kind, format!("{name}: {words}"));
+    let error = |kind| Error::new(kind, format!("{name}: {}", app_words(words)));
     Err(match code {
         Some(..200) => error(ErrorKind::Auth).with_hint(format!(
             "Store the key again: mediactl secret set {name}.api_key"
         )),
         Some(200..300) => error(ErrorKind::Rejected),
         _ => error(ErrorKind::BadResponse),
+    })
+}
+
+/// Everything in the API except the search results, which take the key.
+fn is_management_path(path: &str) -> bool {
+    let path = path
+        .split('?')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
+    match parts.as_slice() {
+        ["api", "v2.0", "indexers", _, "results", "torznab", ..] => false,
+        ["api", "v2.0", ..] => true,
+        _ => false,
+    }
+}
+
+/// Without an admin password in the config, a refused login means that it is needed.
+fn management_login(runtime: &Runtime, service: &Service) -> Result<JackettAdmin> {
+    let has_password = runtime.secret(service, Field::AdminPassword)?.is_some();
+    JackettAdmin::login(runtime, service).map_err(|error| {
+        if has_password || error.kind != ErrorKind::Auth {
+            return error;
+        }
+        let name = &service.name;
+        Error::not_configured(format!("{name} needs its admin password for this path"))
+            .with_hint(format!("Run: mediactl secret set {name}.admin_password"))
     })
 }
 
@@ -213,7 +270,7 @@ impl Adapter for Jackett {
                 .to_ascii_lowercase();
             root.has_tag_name("error") && words.contains("api") && words.contains("key")
         });
-        Ok(known.then_some(Fingerprint { version: None }))
+        Ok(known.then(Fingerprint::default))
     }
 
     fn check(&self, runtime: &Runtime, service: &Service) -> Result<Option<String>> {
@@ -238,6 +295,12 @@ impl Adapter for Jackett {
     }
 
     fn call(&self, runtime: &Runtime, service: &Service, call: RawCall) -> Result<RawAnswer> {
+        if is_management_path(&call.path) {
+            // An answer of the management API can hold the key, so the redactor must know it.
+            runtime.secret(service, Field::ApiKey)?;
+            let admin = management_login(runtime, service)?;
+            return call.send(admin.write(call.method(), &call.path));
+        }
         let client = JackettClient::new(runtime, service)?;
         let request = client
             .http
@@ -280,6 +343,26 @@ mod tests {
                 kind,
                 "{xml}"
             );
+        }
+    }
+
+    #[test]
+    fn only_the_search_works_without_a_login() {
+        for path in [
+            "api/v2.0/server/config",
+            "/API/v2.0/Indexers",
+            "/api/v2.0/indexers/one/config?x=/results/torznab",
+            "/api/v2.0/indexers/all/results?query=x",
+        ] {
+            assert!(is_management_path(path), "{path}");
+        }
+        for path in [
+            "/api/v2.0/indexers/all/results/torznab/api?t=caps",
+            "api/v2.0/indexers/one/results/torznab",
+            "/UI/Login",
+            "/dl/one/",
+        ] {
+            assert!(!is_management_path(path), "{path}");
         }
     }
 

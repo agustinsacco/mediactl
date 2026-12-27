@@ -27,10 +27,12 @@ pub struct KeyFile {
     pub pattern: &'static str,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Fingerprint {
     /// `None` when the app tells it only with a credential.
     pub version: Option<String>,
+    /// The app can run without a login, and this one refused a call without it.
+    pub needs_login: bool,
 }
 
 /// What `status` shows of an app that answered.
@@ -132,6 +134,15 @@ impl From<Response> for RawAnswer {
     }
 }
 
+/// Whether an app can have made this text as a session ID or a cookie. Those are registered as secrets, so an app that
+/// sends an ordinary text in their place could hide that text in the results of other services.
+fn is_session_token(text: &str) -> bool {
+    text.len() >= 16
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"-_+=%~".contains(&byte))
+}
+
 fn facts<const N: usize>(items: [(&str, Value); N]) -> Map<String, Value> {
     items
         .into_iter()
@@ -154,6 +165,21 @@ pub fn is_older(version: &str, oldest: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ordinary_text_is_no_session_token() {
+        for text in [
+            "5.14.0.9383",
+            "1.41.0.8992-8463ad060",
+            "The queue has a warning",
+            "short-token",
+            "/downloads/complete/movies",
+        ] {
+            assert!(!is_session_token(text), "{text}");
+        }
+        assert!(is_session_token("CfDJ8Nx-0_aZ%2B4k7Q"));
+        assert!(is_session_token(&"aB3".repeat(16)));
+    }
 
     #[test]
     fn versions_compare_by_number() {

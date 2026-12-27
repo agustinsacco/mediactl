@@ -29,8 +29,8 @@ pub fn arr(app: &'static str) -> FakeApp {
 }
 
 pub fn arr_reply(app: &str, request: &Seen) -> Reply {
+    let title = format!("{}{}", app[..1].to_uppercase(), &app[1..]);
     if request.path() == "/login" {
-        let title = format!("{}{}", app[..1].to_uppercase(), &app[1..]);
         return Reply::text(200, &format!("<html><title>Login - {title}</title></html>"))
             .header("Content-Type", "text/html");
     }
@@ -41,7 +41,9 @@ pub fn arr_reply(app: &str, request: &Seen) -> Reply {
         request.method.as_str(),
         request.path().trim_start_matches("/api/v3/"),
     ) {
-        ("GET", "system/status") => Reply::json(&json!({"version": "5.14.0.9383", "appName": app})),
+        ("GET", "system/status") => {
+            Reply::json(&json!({"version": "5.14.0.9383", "appName": title}))
+        }
         ("GET", "health") => {
             Reply::json(&json!([{"type": "warning", "message": "Indexer is slow"}]))
         }
@@ -75,7 +77,7 @@ pub fn transmission(is_json_rpc: bool, calls_per_session: usize) -> FakeApp {
         if state.1 == 0 {
             *state = (state.0 + 1, calls_per_session);
         }
-        let session = format!("session-{}", state.0);
+        let session = format!("session-000000000000000{}", state.0);
         if request.header("x-transmission-session-id") != Some(&session) {
             let refused = Reply::text(409, "<h1>409: Conflict</h1>")
                 .header("X-Transmission-Session-Id", &session);
@@ -115,6 +117,15 @@ fn transmission_answer(is_json_rpc: bool, call: &Value) -> Reply {
 }
 
 pub fn jackett() -> FakeApp {
+    jackett_with(true)
+}
+
+/// Without an admin password it gives a session to everybody who passes the cookie check.
+pub fn open_jackett() -> FakeApp {
+    jackett_with(false)
+}
+
+fn jackett_with(has_password: bool) -> FakeApp {
     let xml = |body: &str| Reply::text(200, body).header("Content-Type", "application/xml");
     FakeApp::start(move |request| {
         let logged_in = request
@@ -134,9 +145,13 @@ pub fn jackett() -> FakeApp {
                     _ => xml("<error code=\"202\" description=\"No such function\" />"),
                 }
             }
-            ("GET", "/UI/Login") => {
-                Reply::text(200, "<html>login</html>").header("Set-Cookie", "TestCookie=1; path=/")
+            // The cookie check comes first, for every visitor.
+            ("GET", "/UI/Login") if request.query("cookiesChecked").is_none() => {
+                Reply::redirect("/UI/TestCookie").header("Set-Cookie", "TestCookie=1; path=/")
             }
+            ("GET", "/UI/Login") if !has_password => Reply::redirect("/UI/Dashboard")
+                .header("Set-Cookie", "Jackett=cookie-0123456789; path=/; httponly"),
+            ("GET", "/UI/Login") => Reply::text(200, "<html>login</html>"),
             ("POST", "/UI/Dashboard") if request.body == b"password=jackett+admin+%26+password" => {
                 Reply::redirect("/UI/Dashboard")
                     .header("Set-Cookie", "Jackett=cookie-0123456789; path=/; httponly")

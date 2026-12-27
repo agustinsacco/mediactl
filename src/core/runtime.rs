@@ -242,7 +242,7 @@ impl<'h> Runtime<'h> {
 
     /// A note for a person, on stderr. Never a result.
     pub fn note(&self, text: &str) {
-        let text = super::output::printable(&self.redactor.text(text));
+        let text = super::output::shown_text(text, &self.redactor);
         // A note is not worth a failure when stderr is closed.
         let _ = writeln!(lock(&self.io).stderr, "{text}");
     }
@@ -250,7 +250,7 @@ impl<'h> Runtime<'h> {
     /// Asks a question and reads one line. The answer has no spaces around it.
     pub fn prompt(&self, question: &str) -> Result<String> {
         self.require_person()?;
-        let question = super::output::printable(&self.redactor.text(question));
+        let question = super::output::shown_text(question, &self.redactor);
         let mut io = lock(&self.io);
         write!(io.stderr, "{question} ")
             .and_then(|()| io.stderr.flush())
@@ -266,7 +266,7 @@ impl<'h> Runtime<'h> {
     /// Asks for a secret without echo. An empty answer is `None`.
     pub fn prompt_secret(&self, question: &str) -> Result<Option<Secret>> {
         self.require_person()?;
-        let question = super::output::printable(&self.redactor.text(question));
+        let question = super::output::shown_text(question, &self.redactor);
         let answer = (lock(&self.io).read_hidden)(&question).map_err(|_| {
             Error::new(
                 ErrorKind::InputRequired,

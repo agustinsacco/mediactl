@@ -1,9 +1,8 @@
 use serde_json::{Value, json};
 
 use super::meta::{CommandMeta, Field, Output, Scope, field};
-use crate::core::app::App;
 use crate::core::error::Result;
-use crate::core::output::{Outcome, list};
+use crate::core::output::{Outcome, line, list};
 use crate::core::runtime::Runtime;
 use crate::discovery::{self, Found, LocalKey};
 
@@ -91,16 +90,21 @@ fn item(found: &Found) -> Value {
         "version": found.version,
         "source": found.source.to_string(),
         "also_at": found.also_at,
-        "needs": needs(found.app),
+        "needs": needs(found),
         "local_keys": found.local_keys.iter().map(local_key).collect::<Vec<_>>(),
         "logs": found.source.logs(),
     })
 }
 
-fn needs(app: App) -> Vec<Value> {
-    app.secret_fields()
+fn needs(found: &Found) -> Vec<Value> {
+    found
+        .app
+        .secret_fields()
         .iter()
-        .map(|item| json!({ "field": item.field.as_str(), "required": item.required, "where": item.place }))
+        .map(|item| {
+            let required = item.required || found.needs_login;
+            json!({ "field": item.field.as_str(), "required": required, "where": item.place })
+        })
         .collect()
 }
 
@@ -125,15 +129,22 @@ fn lines(found: &Found) -> String {
     if !found.reachable {
         facts.push("does not answer".to_owned());
     }
+    if found.needs_login {
+        facts.push("needs a login".to_owned());
+    }
     facts.push(format!("({})", found.source));
-    let mut lines = vec![facts.join("  ")];
+    let mut lines = vec![line(&facts.join("  "))];
     lines.extend(found.local_keys.iter().map(|key| {
         let note = if key.readable {
             ""
         } else {
             ", which you can't read"
         };
-        format!("  {} is in {}{note}", key.field, key.path.display())
+        line(&format!(
+            "  {} is in {}{note}",
+            key.field,
+            key.path.display()
+        ))
     }));
     lines.join("\n")
 }

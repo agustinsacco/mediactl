@@ -7,11 +7,12 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Map, Value, json};
 
-use super::{Adapter, Fingerprint, RawAnswer, RawCall, Report, facts};
+use super::{Adapter, Fingerprint, RawAnswer, RawCall, Report, facts, is_session_token};
 use crate::core::app::{App, Field};
 use crate::core::config::Service;
 use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::http::{HttpClient, Method, Request, Response};
+use crate::core::output::app_words;
 use crate::core::runtime::Runtime;
 use crate::core::secret::Secret;
 
@@ -56,7 +57,7 @@ impl TransmissionClient {
             .accept_status(&[405, 409])
             .send()
             .map_err(explain_path)?;
-        let session = Session::from_response(&answer, runtime);
+        let session = Session::from_response(&answer, runtime, http.name())?;
         Ok(Self {
             http,
             session: RefCell::new(Some(session)),
@@ -118,8 +119,8 @@ impl TransmissionClient {
             if answer.status != 409 {
                 return self.read_answer(&answer);
             }
-            self.session
-                .replace(Some(Session::from_response(&answer, runtime)));
+            let renewed = Session::from_response(&answer, runtime, self.http.name())?;
+            self.session.replace(Some(renewed));
         }
         Err(Error::new(
             ErrorKind::BadResponse,
@@ -137,14 +138,22 @@ impl TransmissionClient {
                 Some(-32603) | None => ErrorKind::BadResponse,
                 Some(_) => ErrorKind::Rejected,
             };
-            return Err(Error::new(kind, format!("{name}: {words}")));
+            return Err(Error::new(kind, format!("{name}: {}", app_words(words))));
         }
         let content = match fields.remove("result") {
             Some(Value::String(text)) if text == "success" => fields.remove("arguments"),
             Some(Value::String(words)) => {
+                let words = app_words(&words);
                 return Err(Error::new(ErrorKind::Rejected, format!("{name}: {words}")));
             }
-            other => other,
+            Some(result) => Some(result),
+            None => {
+                return Err(Error::new(
+                    ErrorKind::BadResponse,
+                    format!("{name} gave an answer that is not from Transmission"),
+                )
+                .with_hint(PATH_HINT));
+            }
         };
         match content {
             Some(Value::Object(fields)) => Ok(fields),
@@ -158,7 +167,15 @@ impl TransmissionClient {
 }
 
 impl Session {
-    fn from_response(answer: &Response, runtime: &Runtime) -> Self {
+    fn from_response(answer: &Response, runtime: &Runtime, name: &str) -> Result<Self> {
+        let id = answer.header(SESSION_HEADER);
+        if id.is_some_and(|id| !is_session_token(id)) {
+            return Err(Error::new(
+                ErrorKind::BadResponse,
+                format!("{name} gave a session ID that is not valid"),
+            )
+            .with_hint(PATH_HINT));
+        }
         let version = answer
             .header("X-Transmission-Rpc-Version")
             .unwrap_or_default();
@@ -167,12 +184,10 @@ impl Session {
             .next()
             .and_then(|part| part.parse().ok())
             .unwrap_or(0);
-        Self {
-            id: answer
-                .header(SESSION_HEADER)
-                .map(|id| Secret::new(id, &runtime.redactor)),
+        Ok(Self {
+            id: id.map(|id| Secret::new(id, &runtime.redactor)),
             is_json_rpc: major >= 6,
-        }
+        })
     }
 }
 
@@ -246,7 +261,10 @@ impl Adapter for Transmission {
                 .contains("transmission")
         });
         let known = named || answer.header(SESSION_HEADER).is_some();
-        Ok(known.then_some(Fingerprint { version: None }))
+        Ok(known.then_some(Fingerprint {
+            version: None,
+            needs_login: answer.status == 401,
+        }))
     }
 
     fn check(&self, runtime: &Runtime, service: &Service) -> Result<Option<String>> {

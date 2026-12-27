@@ -24,6 +24,7 @@ fn hello(http: &HttpClient) -> Result<Option<Fingerprint>> {
         .is_some_and(|text| text.starts_with("FlareSolverr"));
     Ok(known.then_some(Fingerprint {
         version: hello.version,
+        ..Fingerprint::default()
     }))
 }
 

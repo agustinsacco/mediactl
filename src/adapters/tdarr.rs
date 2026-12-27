@@ -88,8 +88,14 @@ impl Adapter for Tdarr {
     fn fingerprint(&self, http: &HttpClient) -> Result<Option<Fingerprint>> {
         let status: Status = http.read(v2("status")).json()?;
         let known = status.is_production.is_some() && status.version.is_some();
-        Ok(known.then_some(Fingerprint {
+        if !known {
+            return Ok(None);
+        }
+        // The status stays open when the login is on. The nodes do not.
+        let nodes = http.read(v2("get-nodes")).accept_status(&[401]).send();
+        Ok(Some(Fingerprint {
             version: status.version,
+            needs_login: nodes.is_ok_and(|answer| answer.status == 401),
         }))
     }
 

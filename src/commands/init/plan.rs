@@ -27,6 +27,8 @@ pub struct PlannedService {
     pub name: String,
     pub app: App,
     pub url: String,
+    /// The app refused a call without a login.
+    pub needs_login: bool,
     /// Only for an app that does not give its log over HTTP.
     pub logs: Option<Value>,
     /// Key files that discovery found for exactly this app.
@@ -46,6 +48,7 @@ impl Plan {
             name: name.to_owned(),
             app,
             url: url.to_owned(),
+            needs_login: found.is_some_and(|found| found.needs_login),
             logs: found
                 .filter(|_| !adapter(app).has_api_logs())
                 .and_then(|found| found.source.logs()),

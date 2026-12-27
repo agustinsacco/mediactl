@@ -125,7 +125,8 @@ pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
     } else {
         check_services(runtime, &services)
     };
-    let missing = find_missing(runtime, &services, &applied.store, &checks);
+    let wanting = wanting_login(runtime, &services, &checks);
+    let missing = find_missing(runtime, &services, &applied.store, &wanting);
     outcome(args, runtime, &applied, &services, &checks, &missing)
 }
 
@@ -250,20 +251,37 @@ fn has_source(runtime: &Runtime, service: &Service, field: Field, store: &Store)
             .is_some()
 }
 
+/// The names of the services that can run without a login, but want one. A dry run has no checks, so it looks at the
+/// app without a credential.
+fn wanting_login(runtime: &Runtime, services: &[&Service], checks: &[Check]) -> Vec<String> {
+    let wants = in_parallel(services, |service| {
+        let is_optional = service
+            .app
+            .secret_fields()
+            .iter()
+            .all(|item| !item.required);
+        is_optional
+            && match checks.iter().find(|check| check.service == service.name) {
+                Some(check) => check.needs_login(),
+                None => discovery::identify(runtime, service.app, &service.url)
+                    .is_some_and(|found| found.needs_login),
+            }
+    });
+    let wanting = services.iter().zip(wants).filter(|(_, wants)| *wants);
+    wanting.map(|(service, _)| service.name.clone()).collect()
+}
+
 /// The required secrets without a value, and the login of an app that turned out to want one.
 fn find_missing(
     runtime: &Runtime,
     services: &[&Service],
     store: &Store,
-    checks: &[Check],
+    wanting_login: &[String],
 ) -> Vec<Value> {
     let mut missing = Vec::new();
     for service in services {
         let fields = service.app.secret_fields();
-        let wants_login = fields.iter().all(|item| !item.required)
-            && checks
-                .iter()
-                .any(|check| check.service == service.name && check.needs_login());
+        let wants_login = wanting_login.contains(&service.name);
         for item in fields.iter().filter(|item| item.required || wants_login) {
             if has_source(runtime, service, item.field, store) {
                 continue;

@@ -612,3 +612,78 @@ fn the_environment_wins_over_the_store_and_the_config_over_both() {
     ));
     assert_eq!(home.run(&["doctor"]).code, 20);
 }
+
+#[test]
+fn an_app_that_shows_its_login_needs_the_credential() {
+    for (app, image, port, fields) in [
+        (
+            apps::transmission(true, 9),
+            "linuxserver/transmission",
+            9091,
+            &["username", "password"][..],
+        ),
+        (apps::tdarr(true), "haveagitgat/tdarr", 8265, &["api_key"]),
+    ] {
+        let home = Home::new();
+        add_docker(&home, &app, image, port);
+        let item = home.run(&["discover"]).json["items"][0].clone();
+        assert_eq!(names(&item["needs"], "field"), fields);
+        for need in item["needs"].as_array().unwrap() {
+            assert_eq!(need["required"], true, "{item}");
+        }
+        assert!(
+            home.run(&["discover", "-o", "text"])
+                .out
+                .contains("needs a login")
+        );
+        let name = item["name"].as_str().unwrap();
+        let wanted: Vec<String> = fields
+            .iter()
+            .map(|field| format!("{name}.{field}"))
+            .collect();
+        let add = format!("{name}={}", item["url"].as_str().unwrap());
+        for argv in [
+            &["init", "--yes", "--dry-run"][..],
+            &["init", "--add", &add, "--dry-run"],
+            &["init", "--yes"],
+        ] {
+            assert_eq!(
+                names(&home.run(argv).json["missing"], "name"),
+                wanted,
+                "{argv:?}"
+            );
+        }
+        for request in app.seen() {
+            for header in ["authorization", "x-api-key"] {
+                assert_eq!(request.header(header), None, "nothing is sent for this");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_app_without_a_login_needs_no_credential() {
+    let app = apps::tdarr(false);
+    let home = Home::new();
+    add_docker(&home, &app, "haveagitgat/tdarr", 8265);
+    let item = home.run(&["discover"]).json["items"][0].clone();
+    assert_eq!(item["needs"][0]["required"], false);
+    assert_eq!(
+        home.run(&["init", "--yes", "--dry-run"]).json["missing"],
+        json!([])
+    );
+}
+
+#[test]
+fn the_wizard_says_that_a_login_is_needed() {
+    let app = apps::tdarr(true);
+    let home = Home::new();
+    add_docker(&home, &app, "haveagitgat/tdarr", 8265);
+    let run = home.run_with(&["init"], person("y\nn\n", &[apps::TDARR_KEY]));
+    assert_eq!(run.json["ready"], true, "{}", run.err);
+    assert!(
+        !run.hidden_questions[0].contains("optional"),
+        "{:?}",
+        run.hidden_questions
+    );
+}

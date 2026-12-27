@@ -6,8 +6,9 @@ use serde_json::json;
 use super::{Adapter, Fingerprint, KeyFile, RawAnswer, RawCall, Report, facts};
 use crate::core::app::{App, Field};
 use crate::core::config::Service;
-use crate::core::error::Result;
+use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::http::{HttpClient, Method, Request};
+use crate::core::output::app_words;
 use crate::core::runtime::Runtime;
 
 const KEY_PATTERN: &str = "<ApiKey>([^<]+)</ApiKey>";
@@ -74,8 +75,10 @@ fn v3(path: &str) -> String {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct SystemStatus {
     version: String,
+    app_name: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -103,6 +106,24 @@ struct RootFolder {
 }
 
 impl Arr {
+    /// Both apps answer the same calls, so a wrong address looks right until a command asks for a movie.
+    fn system_status(&self, client: &ArrClient) -> Result<SystemStatus> {
+        let status: SystemStatus = client.read("system/status").json()?;
+        match &status.app_name {
+            Some(other) if !other.eq_ignore_ascii_case(self.app.as_str()) => Err(Error::new(
+                ErrorKind::BadResponse,
+                format!(
+                    "The address of {} belongs to {}, not to {}",
+                    client.http.name(),
+                    app_words(other),
+                    self.app.title()
+                ),
+            )
+            .with_hint("Set the url and the key of the right app.")),
+            _ => Ok(status),
+        }
+    }
+
     fn is_named_in(&self, page: &str) -> bool {
         let page = page.to_ascii_lowercase();
         page.split("<title>")
@@ -148,19 +169,17 @@ impl Adapter for Arr {
             .unwrap_or_default()
             .to_ascii_lowercase();
         let known = self.is_named_in(&page.text()) || realm.contains(self.app.as_str());
-        Ok(known.then_some(Fingerprint { version: None }))
+        Ok(known.then(Fingerprint::default))
     }
 
     fn check(&self, runtime: &Runtime, service: &Service) -> Result<Option<String>> {
         let client = ArrClient::new(runtime, service)?;
-        Ok(Some(
-            client.read("system/status").json::<SystemStatus>()?.version,
-        ))
+        Ok(Some(self.system_status(&client)?.version))
     }
 
     fn report(&self, runtime: &Runtime, service: &Service) -> Result<Report> {
         let client = ArrClient::new(runtime, service)?;
-        let system: SystemStatus = client.read("system/status").json()?;
+        let system = self.system_status(&client)?;
         let health: Vec<Health> = client.read("health").json()?;
         let queue: QueueStatus = client.read("queue/status").json()?;
         let roots: Vec<RootFolder> = client.read("rootfolder").json()?;

@@ -101,6 +101,10 @@ fn ask_service(runtime: &Runtime, current: Option<&Config>, plan: &mut Plan) -> 
         }
     };
     plan.add(&name, app, &url, None);
+    if let Some(added) = plan.services.last_mut() {
+        added.needs_login =
+            discovery::identify(runtime, app, &url).is_some_and(|found| found.needs_login);
+    }
     Ok(())
 }
 
@@ -118,16 +122,13 @@ fn ask_secrets(runtime: &Runtime, current: Option<&Config>, plan: &mut Plan) -> 
     let new = plan
         .services
         .iter()
-        .map(|item| (item.name.clone(), item.app));
+        .map(|item| (item.name.clone(), item.app, true, item.needs_login));
     let old = current
         .into_iter()
         .flat_map(Config::services)
-        .map(|item| (item.name.clone(), item.app));
-    let targets: Vec<(String, App, bool)> = new
-        .map(|(name, app)| (name, app, true))
-        .chain(old.map(|(name, app)| (name, app, false)))
-        .collect();
-    for (name, app, is_new) in targets {
+        .map(|item| (item.name.clone(), item.app, false, false));
+    let targets: Vec<(String, App, bool, bool)> = new.chain(old).collect();
+    for (name, app, is_new, needs_login) in targets {
         for item in app
             .secret_fields()
             .iter()
@@ -160,7 +161,7 @@ fn ask_secrets(runtime: &Runtime, current: Option<&Config>, plan: &mut Plan) -> 
                 }
             }
             runtime.note(item.place);
-            let optional = if item.required {
+            let optional = if item.required || needs_login {
                 "Enter to do it later"
             } else {
                 "optional, Enter to skip"

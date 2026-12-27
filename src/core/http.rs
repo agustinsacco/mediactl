@@ -27,12 +27,12 @@ use url::Url;
 pub use ureq::http::Method;
 
 use super::error::{Error, ErrorKind, Result};
+use super::output;
 use super::secret::Secret;
 
 pub const DEFAULT_BODY_LIMIT: u64 = 64 << 20;
 const ERROR_BODY_LIMIT: u64 = 64 << 10;
 const RETRY_DELAYS: [Duration; 2] = [Duration::from_millis(250), Duration::from_secs(1)];
-const SHOWN_WORDS: usize = 300;
 
 /// The certificates that a server can be checked against.
 #[derive(Clone)]
@@ -453,7 +453,7 @@ impl Request<'_> {
             .into_reader()
             .take(ERROR_BODY_LIMIT)
             .read_to_end(&mut body);
-        let words = app_words(&body)
+        let words = refusal(&body)
             .map(|words| format!(": {words}"))
             .unwrap_or_default();
         let error = match code {
@@ -752,7 +752,7 @@ fn is_web_page(body: &[u8]) -> bool {
 }
 
 /// The app's own explanation of a refusal, from the forms that these apps use.
-fn app_words(body: &[u8]) -> Option<String> {
+fn refusal(body: &[u8]) -> Option<String> {
     fn text(value: &Value) -> Vec<String> {
         match value {
             Value::String(text) => vec![text.clone()],
@@ -786,8 +786,7 @@ fn app_words(body: &[u8]) -> Option<String> {
         Err(_) if is_web_page(body) => return None,
         Err(_) => String::from_utf8_lossy(body).into_owned(),
     };
-    let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
-    (!words.is_empty()).then(|| words.chars().take(SHOWN_WORDS).collect())
+    Some(output::app_words(&words)).filter(|words| !words.is_empty())
 }
 
 fn secret_header(name: &str, value: &Secret) -> Result<(HeaderName, HeaderValue)> {
@@ -832,10 +831,12 @@ pub fn build_url(base: &Url, path: &str, query: &[(Cow<'static, str>, String)]) 
 
 /// Refuses a path that names another server or a directory above, also in encoded form.
 pub fn check_path(path: &str) -> Result<()> {
-    let has_scheme = path
-        .split(['/', '?'])
-        .next()
-        .is_some_and(|first| first.contains(':'));
+    // A scheme starts with a letter. Paths of Plex start with a colon, for example `:/prefs`.
+    let has_scheme = path.starts_with(|first: char| first.is_ascii_alphabetic())
+        && path
+            .split('/')
+            .next()
+            .is_some_and(|first| first.contains(':'));
     if has_scheme || path.starts_with("//") {
         return Err(outside());
     }
@@ -969,6 +970,17 @@ mod tests {
                 "http://h:1/x?u=http://e/../y",
             ),
             ("http://[2001:db8::1]:1", "x", "http://[2001:db8::1]:1/x"),
+            ("http://h:1", ":/prefs", "http://h:1/:/prefs"),
+            (
+                "http://h:1/plex",
+                "/:/prefs?a=b:c",
+                "http://h:1/plex/:/prefs?a=b:c",
+            ),
+            (
+                "http://h:1",
+                "://evil.example/x",
+                "http://h:1/://evil.example/x",
+            ),
         ] {
             assert_eq!(joined(base, path).unwrap(), expected);
         }
@@ -1027,7 +1039,7 @@ mod tests {
             ("", None),
             ("{}", None),
         ] {
-            assert_eq!(app_words(body.as_bytes()).as_deref(), expected, "{body}");
+            assert_eq!(refusal(body.as_bytes()).as_deref(), expected, "{body}");
         }
     }
 
@@ -1046,7 +1058,7 @@ mod tests {
 
         #[test]
         fn words_never_panic(body in proptest::collection::vec(any::<u8>(), 0..200)) {
-            let _ = app_words(&body);
+            let _ = refusal(&body);
             let _ = is_web_page(&body);
         }
     }

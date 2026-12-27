@@ -286,3 +286,137 @@ fn a_terminal_gets_text_and_a_pipe_gets_json() {
     );
     assert_eq!(on_terminal.out, "flaresolverr  up  3.3.21\n");
 }
+
+#[test]
+fn an_address_of_the_other_arr_app_is_not_accepted() {
+    for (name, other, title) in [
+        ("radarr", "sonarr", "Sonarr"),
+        ("sonarr", "radarr", "Radarr"),
+    ] {
+        let app = apps::arr(other);
+        let home = Home::with_config(&format!(
+            "[services.{name}]\nurl = \"{}\"\napi_key = \"{RADARR_KEY}\"\n",
+            app.url
+        ));
+        for command in REPORTS {
+            let problem = home.run(&[command]).service(name)["problem"].clone();
+            assert_eq!(problem["kind"], "bad_response", "{command} {name}");
+            assert!(problem["message"].as_str().unwrap().contains(title));
+        }
+    }
+}
+
+#[test]
+fn an_answer_that_only_looks_right_is_not_a_working_app() {
+    let page = FakeApp::start(|_| Reply::text(200, "<html><body>Sign in</body></html>"));
+    let empty = FakeApp::start(|_| Reply::json(&json!({})));
+    let home = Home::with_config(&format!(
+        "[services.jackett]\nurl = \"{}\"\napi_key = \"{JACKETT_KEY}\"\n[services.transmission]\nurl = \"{}\"\n",
+        page.url, empty.url
+    ));
+    for command in REPORTS {
+        let run = home.run(&[command]);
+        for name in ["jackett", "transmission"] {
+            assert_eq!(
+                run.service(name)["problem"]["kind"],
+                "bad_response",
+                "{command} {name}"
+            );
+        }
+    }
+    let write = home.run(&["api", "transmission", "torrent_start"]);
+    assert_eq!(write.kind(), "bad_response");
+}
+
+#[test]
+fn the_words_of_an_app_in_an_error_stay_on_one_line_and_short() {
+    let words = format!("x\nradarr  up  9.9.9{}", "y".repeat(10_000));
+    let (rpc, legacy) = (words.clone(), words.clone());
+    let fakes = [
+        FakeApp::start(move |_| Reply::json(&json!({"result": legacy}))),
+        FakeApp::start(move |_| Reply::json(&json!({"error": {"code": 1, "message": rpc}}))),
+        FakeApp::start(move |_| {
+            let words = words.replace('\n', "&#10;");
+            Reply::text(
+                200,
+                &format!("<error code=\"900\" description=\"{words}\"/>"),
+            )
+        }),
+    ];
+    for (fake, name) in fakes
+        .iter()
+        .zip(["transmission", "transmission", "jackett"])
+    {
+        let secret = if name == "jackett" {
+            "api_key = \"some-key\""
+        } else {
+            ""
+        };
+        let home = Home::with_config(&format!(
+            "[services.{name}]\nurl = \"{}\"\n{secret}\n",
+            fake.url
+        ));
+        for argv in [
+            &["status", "-o", "text"][..],
+            &["doctor", "-o", "text"],
+            &["api", name, "x", "-o", "text"],
+        ] {
+            let run = home.run(argv);
+            let shown = format!("{}{}", run.out, run.err);
+            assert!(
+                !shown.lines().any(|line| line.starts_with("radarr")),
+                "{argv:?}: {shown}"
+            );
+            assert!(
+                shown.contains("radarr  up") || shown.contains("radarr up"),
+                "{shown}"
+            );
+            assert!(shown.len() < 1000, "{argv:?}: {} bytes", shown.len());
+        }
+    }
+}
+
+#[test]
+fn an_app_cannot_choose_what_is_hidden_elsewhere() {
+    let radarr = apps::arr("radarr");
+    let transmission =
+        FakeApp::start(|_| Reply::text(409, "").header("X-Transmission-Session-Id", "5.14.0.9383"));
+    let jackett = FakeApp::start(|request| {
+        if request.path().ends_with("/torznab/api") {
+            return Reply::text(200, "<indexers/>");
+        }
+        Reply::redirect("/UI/Dashboard").header("Set-Cookie", "Jackett=Indexer is slow; path=/")
+    });
+    let home = Home::with_config(&format!(
+        "[services.a-radarr]\ntype = \"radarr\"\nurl = \"{}\"\napi_key = \"{RADARR_KEY}\"\n[services.transmission]\nurl = \"{}\"\n[services.jackett]\nurl = \"{}\"\napi_key = \"some-key\"\nadmin_password = \"some-password\"\n",
+        radarr.url, transmission.url, jackett.url
+    ));
+    for command in REPORTS {
+        let run = home.run(&[command]);
+        assert_eq!(
+            run.service("a-radarr")["version"],
+            "5.14.0.9383",
+            "{command}"
+        );
+        assert_eq!(
+            run.service("transmission")["problem"]["kind"],
+            "bad_response"
+        );
+        assert!(!run.out.contains("<redacted>"), "{}", run.out);
+    }
+    assert_eq!(
+        home.run(&["doctor"]).service("jackett")["problem"]["kind"],
+        "bad_response"
+    );
+}
+
+#[test]
+fn a_secret_that_is_split_by_an_invisible_character_is_hidden() {
+    let split = RADARR_KEY.replacen('-', "-\u{200e}", 1);
+    let app = FakeApp::start(move |_| {
+        Reply::json(&json!({"message": format!("bad key {split}")})).status(400)
+    });
+    // The harness checks that the key is in no output.
+    let run = radarr_at(&app.url).run(&["api", "radarr", "x", "-o", "text"]);
+    assert!(run.err.contains("bad key <redacted>"), "{}", run.err);
+}

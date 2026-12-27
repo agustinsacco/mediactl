@@ -53,7 +53,7 @@ impl Outcome {
                 let data = redactor.value(&self.data);
                 format!("{}\n", json_text(&data, pretty))
             }
-            Format::Text => format!("{}\n", printable(&redactor.text(&self.text)).trim_end()),
+            Format::Text => format!("{}\n", shown_text(&self.text, redactor).trim_end()),
         }
     }
 }
@@ -67,20 +67,22 @@ pub fn list(items: Vec<Value>, total: usize) -> Value {
 
 #[must_use]
 pub fn render_error(error: &Error, format: Format, redactor: &Redactor) -> String {
-    let message = redactor.text(&error.message);
-    let hint = error.hint.as_deref().map(|hint| redactor.text(hint));
+    let hint = error.hint.as_deref();
     match format {
         Format::Json => {
+            let message = redactor.text(&error.message);
+            let hint = hint.map(|hint| redactor.text(hint));
             // The kind is mediactl's own word, so only the texts go through the redactor.
             let kind = error.kind.as_str();
             let data = json!({ "error": { "kind": kind, "message": message, "hint": hint } });
             format!("{}\n", json_text(&data, false))
         }
         Format::Text => {
-            let hint = hint.map(|hint| format!("\n  {}", printable(&hint)));
+            let shown = |text: &str| redactor.text(&line(text));
+            let hint = hint.map(|hint| format!("\n  {}", shown(hint)));
             format!(
                 "mediactl: {}{}\n",
-                printable(&message),
+                shown(&error.message),
                 hint.unwrap_or_default()
             )
         }
@@ -120,6 +122,20 @@ pub fn printable(text: &str) -> String {
     text.chars()
         .filter(|&character| matches!(character, '\n' | '\t') || !is_unsafe(character))
         .collect()
+}
+
+/// Text for a terminal, without secrets. The invisible characters go first, because one of them can split a secret.
+#[must_use]
+pub fn shown_text(text: &str, redactor: &Redactor) -> String {
+    redactor.text(&printable(text))
+}
+
+/// The words of an app for a message: one line, and not longer than a message should be.
+#[must_use]
+pub fn app_words(text: &str) -> String {
+    const MOST_CHARACTERS: usize = 300;
+    let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    words.chars().take(MOST_CHARACTERS).collect()
 }
 
 /// One line for one item, whatever the remote text holds.

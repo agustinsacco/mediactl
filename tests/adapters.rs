@@ -201,7 +201,7 @@ fn transmission_renews_an_expired_session_and_writes_once() {
         .collect::<Vec<_>>();
     assert_eq!(
         accepted,
-        ["session-1", "session-2"],
+        ["session-0000000000000001", "session-0000000000000002"],
         "the first one was refused with 409"
     );
 }
