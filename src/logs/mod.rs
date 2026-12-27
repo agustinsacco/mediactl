@@ -74,6 +74,7 @@ fn arr_errors(
     service: &Service,
     since: Timestamp,
 ) -> Result<(Vec<ErrorGroup>, Coverage)> {
+    runtime.hide_all_secrets()?;
     let client = ArrClient::new(runtime, service)?;
     let target = Target::of_service(service);
     let mut groups = group::Groups::default();

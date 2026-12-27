@@ -202,7 +202,7 @@ mod tests {
         let places: Vec<usize> = (0..zip.len() - 4)
             .filter(|at| zip[*at..*at + 4] == size)
             .collect();
-        assert!(!places.is_empty());
+        assert_ne!(places.len(), 0);
         for at in places {
             zip[at..at + 4].copy_from_slice(&1_u32.to_le_bytes());
         }

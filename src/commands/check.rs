@@ -86,6 +86,7 @@ pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
 /// Runs the named checks, or all of them. `errors` uses it too.
 pub fn run_checks(runtime: &Runtime, names: &[String]) -> Result<Vec<CheckResult>> {
     let checks = select(runtime.config()?, names)?;
+    runtime.hide_all_secrets()?;
     let config_file = runtime.config_file()?;
     Ok(in_parallel(&checks, |(name, check)| {
         let mut output = Vec::new();

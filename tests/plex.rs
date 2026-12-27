@@ -2,6 +2,7 @@
 
 mod support;
 
+use std::fmt::Write as _;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -310,7 +311,7 @@ fn history_of_one_user() {
     };
     assert_eq!(users("ANN"), ["Ann", "Joanna", "Ann", "Joanna"]);
     assert_eq!(users("joanna"), ["Joanna", "Joanna"]);
-    assert!(users("nobody").is_empty());
+    assert_eq!(users("nobody").len(), 0);
     // An account without a name and one that is gone have no user.
     let all = home.run(&["plex", "history"]).json;
     assert_eq!(all["items"][0]["user"], Value::Null);
@@ -566,11 +567,10 @@ fn a_title_that_cannot_be_read_is_a_problem() {
 
 #[test]
 fn a_very_long_list_of_addresses_is_cut_and_counted() {
-    let mut log: String = (0..30)
-        .map(|host| {
-            format!("Jun 15, 2026 11:{host:02}:00.000 [1] DEBUG - Request: [198.51.100.{host}:1 (WAN)] GET /x (2 live) #1 Token (Ann)\n")
-        })
-        .collect();
+    let mut log = String::new();
+    for host in 0..30 {
+        writeln!(log, "Jun 15, 2026 11:{host:02}:00.000 [1] DEBUG - Request: [198.51.100.{host}:1 (WAN)] GET /x (2 live) #1 Token (Ann)").unwrap();
+    }
     log.push_str("Jun 15, 2026 12:00:00.000 [1] DEBUG - Request: [198.51.100.1:1 (WAN)] GET /diagnostics/logs (2 live) #1 Token (Ann)\n");
     let app = with_log(&log, "Mon, 15 Jun 2026 12:00:00 GMT");
     let home = Home::with_config(&config(&app.url));

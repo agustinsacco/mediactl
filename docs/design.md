@@ -139,6 +139,8 @@ api_key = { command = ["kubectl", "get", "secret", "..."], encoding = "base64" }
 
 Every reference form accepts `match` and `encoding = "text"|"base64"`. A relative `file` is relative to the config directory. When a field is absent: `MEDIACTL_<NAME>_<FIELD>` from the environment, then the private secret store (`secrets.json`). A secret is registered with the redactor before it can be used.
 
+A log, and what a check prints, can hold the secret of any service. So `logs`, `errors`, `check` and `plex access` first read the secrets of every service in the config, also of one that is disabled, all at the same time and once per run. One that can't be read is a note on stderr and no error: the command goes on, and that secret is not known to the redactor.
+
 **The redactor** works on the string values of `data` before serialization and on `text` before printing, never on serialized JSON.
 
 - A secret of 6 or more characters is hidden wherever it appears: plain, percent-encoded, JSON-escaped and Base64. Any mix of plain and percent-encoded characters counts. Service names, types and mediactl's own fixed words are not changed, so a password such as `transmission` cannot break the result.
@@ -241,7 +243,7 @@ Service names match `^[a-z][a-z0-9-]{0,40}$`. The environment name is `MEDIACTL_
 | `indexers [--service S]` M | Runs the app's own test of every indexer. It is `mutating` because the app records the result |
 | `history [--service S] [--since 7d] [--type T] [--limit N]` | `grabbed`, `imported`, `failed`, `deleted`, `renamed`, `ignored` |
 | `logs <service\|source> [--since 1h] [--grep RE] [--errors] [--limit 200]` | From the configured or built-in source. Says so when the source can't reach back to `--since` |
-| `check [name]...` | Runs the commands in `[checks]`. Exit code 0 is a pass, a time-out is a failure. Returns `{name, passed, exit_code, duration_seconds, output}`; `output` is capped at 64 KiB |
+| `check [name]...` | Runs the commands in `[checks]`. Exit code 0 is a pass, a time-out is a failure. Returns `{name, passed, exit_code, duration_seconds, output, output_truncated, problem}`; `output` is the last 64 KiB. `exit_code` is `null` and `problem` says why when the check did not start, did not end in time or was stopped by a signal |
 
 ### Download
 
@@ -352,9 +354,19 @@ An adapter knows one app: type, default port and path, container image names, se
 
 `LogSource` yields `LogLine { time: Option<Timestamp>, level: Option<Level>, text }`. Sources: `api`, `docker = "name"`, `kubernetes = { namespace, target, context? }`, `journald = "unit"`, `file = "path"`, `command = [...]`. Names that start with `-` are rejected. `[logs.sources.<name>]` defines a source that belongs to no app, for example a backup unit; `logs <name>` and `errors` read it.
 
-**Time.** Docker and Kubernetes give UTC timestamps. journald uses `-o short-iso-precise`. `errors` reads Radarr and Sonarr from `/api/v3/log`, in UTC. Everything else is the local time of the app: the zone is `timezone` when set. Otherwise it comes from the newest line against the HTTP `Date` header, and only when the difference is within 2 minutes of a multiple of 15 minutes. Otherwise `--since` is not applied, and the result says so.
+**Time.** Docker and Kubernetes give UTC timestamps. journald uses `-o short-iso-precise`. `errors` reads Radarr and Sonarr from `/api/v3/log`, in UTC. Everything else is the local time of the app: the zone is `timezone` when set. Otherwise it is derived: the newest line is compared with the time when it was written, and the difference must be within 2 minutes of a multiple of 15 minutes. Otherwise `--since` is not applied, and the result says so. When the newest line was written is known from:
 
-Every `logs` result has `time_zone_source: "source"|"config"|"derived"|null`, `since_applied`, `reaches_since` and `oldest_at`. `--limit` keeps the newest lines.
+| Source | Time of the newest line |
+|---|---|
+| Radarr, Sonarr | `lastWriteTime` of the log file |
+| `file` | The modification time of the file |
+| Plex | The HTTP `Date` header, but only when the newest lines hold mediactl's own request for `/diagnostics/logs`. Without debug logging they don't, and the zone is not derived |
+| Tdarr | The HTTP `Date` header. An idle Tdarr can give a wrong zone, so set `timezone` when it matters |
+| `command` | Not known |
+
+The `Date` header alone is not enough for an idle app: when its newest line is three hours old, that looks like another zone.
+
+Every `logs` result has `time_zone_source: "source"|"config"|"derived"|null`, `since_applied`, `reaches_since` and `oldest_at`. `reaches_since` is `null` when it can't be told: the zone is not known, or the source has no line at all. `--limit` keeps the newest lines. `--grep` sees the text as it is shown, after redaction, so a pattern can't be used to guess a secret. An item has `cut: true` when its line was too long and the end is missing.
 
 A line without its own time belongs to the line above it. `--errors` keeps warnings and errors, and drops known harmless lines: a built-in list per app, plus `[logs] ignore = ["regex"]`. Grouping replaces numbers, hex strings and UUIDs, then counts.
 

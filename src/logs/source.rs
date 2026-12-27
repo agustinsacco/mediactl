@@ -193,13 +193,14 @@ impl<'c> Target<'c> {
     }
 }
 
-/// Reads one log and gives each entry since `since`.
+/// Reads one log and gives each entry since `since`, without the secrets of any service.
 pub fn read(
     runtime: &Runtime,
     target: &Target<'_>,
     since: Timestamp,
     on_line: &mut OnLine<'_>,
 ) -> Result<Coverage> {
+    runtime.hide_all_secrets()?;
     let reading = Reading {
         runtime,
         target,
@@ -236,6 +237,7 @@ pub fn read_plex(
     since: Timestamp,
     on_line: &mut OnLine<'_>,
 ) -> Result<Coverage> {
+    runtime.hide_all_secrets()?;
     let reading = Reading {
         runtime,
         target: &Target::of_service(service),
