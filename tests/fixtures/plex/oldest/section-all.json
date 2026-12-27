@@ -1,0 +1,64 @@
+{
+ "MediaContainer": {
+  "size": 1,
+  "allowSync": true,
+  "art": "/:/resources/movie-fanart.jpg",
+  "identifier": "com.plexapp.plugins.library",
+  "librarySectionID": 1,
+  "librarySectionTitle": "Lab Films",
+  "librarySectionUUID": "cc5164a6-d3b0-42d7-abc8-fbc1e08a8cb2",
+  "mediaTagPrefix": "/system/bundle/media/flags/",
+  "mediaTagVersion": 1698860922,
+  "thumb": "/:/resources/movie.png",
+  "title1": "Lab Films",
+  "title2": "All Lab Films",
+  "viewGroup": "movie",
+  "viewMode": 65592,
+  "Metadata": [
+   {
+    "ratingKey": "1",
+    "key": "/library/metadata/1",
+    "guid": "local://1",
+    "type": "movie",
+    "title": "Lab Test Film",
+    "summary": "",
+    "year": 2020,
+    "thumb": "/library/metadata/1/thumb/1798412692",
+    "art": "/library/metadata/1/art/1798412692",
+    "duration": 300023,
+    "addedAt": 1798412629,
+    "updatedAt": 1798412692,
+    "Media": [
+     {
+      "id": 1,
+      "duration": 300023,
+      "bitrate": 3101,
+      "width": 1280,
+      "height": 720,
+      "aspectRatio": 1.78,
+      "audioChannels": 1,
+      "audioCodec": "aac",
+      "videoCodec": "h264",
+      "videoResolution": "720",
+      "container": "mkv",
+      "videoFrameRate": "24p",
+      "audioProfile": "lc",
+      "videoProfile": "constrained baseline",
+      "Part": [
+       {
+        "id": 1,
+        "key": "/library/parts/1/1798412629/file.mkv",
+        "duration": 300023,
+        "file": "/media/plex/Lab Test Film (2020)/Lab Test Film (2020).mkv",
+        "size": 116287126,
+        "audioProfile": "lc",
+        "container": "mkv",
+        "videoProfile": "constrained baseline"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

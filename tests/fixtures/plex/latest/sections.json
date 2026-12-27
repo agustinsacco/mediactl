@@ -1,0 +1,35 @@
+{
+ "MediaContainer": {
+  "size": 1,
+  "allowSync": false,
+  "title1": "Plex Library",
+  "Directory": [
+   {
+    "allowSync": false,
+    "filters": true,
+    "refreshing": false,
+    "key": "1",
+    "type": "movie",
+    "title": "Lab Films",
+    "agent": "tv.plex.agents.movie",
+    "scanner": "Plex Movie",
+    "language": "en-US",
+    "metadataAgentProviderGroupId": 1,
+    "uuid": "3807a2d0-8d27-4897-8e67-7e64ed8b5df1",
+    "updatedAt": 1798412699,
+    "createdAt": 1798412699,
+    "scannedAt": 1798412700,
+    "content": true,
+    "directory": true,
+    "contentChangedAt": 3,
+    "hidden": 0,
+    "Location": [
+     {
+      "id": 1,
+      "path": "/media/plex"
+     }
+    ]
+   }
+  ]
+ }
+}

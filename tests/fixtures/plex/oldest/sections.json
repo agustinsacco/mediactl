@@ -1,0 +1,37 @@
+{
+ "MediaContainer": {
+  "size": 1,
+  "allowSync": false,
+  "title1": "Plex Library",
+  "Directory": [
+   {
+    "allowSync": false,
+    "art": "/:/resources/movie-fanart.jpg",
+    "composite": "/library/sections/1/composite/1798412692",
+    "filters": true,
+    "refreshing": false,
+    "thumb": "/:/resources/movie.png",
+    "key": "1",
+    "type": "movie",
+    "title": "Lab Films",
+    "agent": "tv.plex.agents.movie",
+    "scanner": "Plex Movie",
+    "language": "en-US",
+    "uuid": "cc5164a6-d3b0-42d7-abc8-fbc1e08a8cb2",
+    "updatedAt": 1798412691,
+    "createdAt": 1798412691,
+    "scannedAt": 1798412692,
+    "content": true,
+    "directory": true,
+    "contentChangedAt": 3,
+    "hidden": 0,
+    "Location": [
+     {
+      "id": 1,
+      "path": "/media/plex"
+     }
+    ]
+   }
+  ]
+ }
+}

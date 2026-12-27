@@ -1,0 +1,370 @@
+{
+ "paused_at_start": true,
+ "long_after_skip": "Not required",
+ "node_paused_after_resume": false,
+ "status_quick_and_broken": {
+  "quick": "Transcode success",
+  "broken": "Transcode error"
+ },
+ "global_and_node_after_global_pause": {
+  "global": true,
+  "node": false
+ },
+ "worker_while_globally_paused": null,
+ "state_while_encoding": {
+  "file": "Queued",
+  "staged": "processing",
+  "worker": true
+ },
+ "worker_survives_pause": true,
+ "cancel_and_no_requeue": {
+  "changes": [
+   {
+    "ms": 5,
+    "file": "Queued",
+    "staged": "processing",
+    "worker": true
+   },
+   {
+    "ms": 2702,
+    "file": "Queued",
+    "staged": "transcodeCancelled",
+    "worker": true
+   },
+   {
+    "ms": 4873,
+    "file": "Queued",
+    "staged": "transcodeCancelled",
+    "worker": false
+   }
+  ],
+  "starts_again_when_the_node_resumes": false,
+  "staged_item": {
+   "_id": "/media/tdarr/long.mkv",
+   "status": "transcodeCancelled",
+   "handling": "",
+   "nodeID": "A2YIDou",
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "J5gOyU1",
+    "jobId": "8SaXyx7",
+    "start": 1798412887821,
+    "type": "transcode",
+    "fileId": "J5gOyU1()3.14.00()transcode()8SaXyx7()1798412887821.txt"
+   },
+   "inLimbo": false,
+   "log_start": "Item was cancelled by user.\nffmpeg version 8.1.2-Jellyfin Copyright (c) 2000-2026 the FFmpeg developers\n  built with gcc 13 (Ubuntu 13.3.0-6ubuntu2~24.04.1)\n  configuration: --prefix=/usr/lib/jellyfin"
+  }
+ },
+ "cancel_and_queue_the_file_at_once": {
+  "changes": [
+   {
+    "ms": 6,
+    "event": "queued again through file"
+   },
+   {
+    "ms": 6,
+    "file": "Queued",
+    "staged": "processing",
+    "worker": true
+   },
+   {
+    "ms": 2729,
+    "file": "Queued",
+    "staged": "transcodeCancelled",
+    "worker": true
+   },
+   {
+    "ms": 4342,
+    "file": "Queued",
+    "staged": "transcodeCancelled",
+    "worker": false
+   }
+  ],
+  "starts_again_when_the_node_resumes": false,
+  "staged_item": {
+   "_id": "/media/tdarr/long.mkv",
+   "status": "transcodeCancelled",
+   "handling": "",
+   "nodeID": "A2YIDou",
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "J5gOyU1",
+    "jobId": "ZW8gmSo",
+    "start": 1798413008330,
+    "type": "transcode",
+    "fileId": "J5gOyU1()3.14.00()transcode()ZW8gmSo()1798413008330.txt"
+   },
+   "inLimbo": false,
+   "log_start": "Item was cancelled by user.\nffmpeg version 8.1.2-Jellyfin Copyright (c) 2000-2026 the FFmpeg developers\n  built with gcc 13 (Ubuntu 13.3.0-6ubuntu2~24.04.1)\n  configuration: --prefix=/usr/lib/jellyfin"
+  }
+ },
+ "cancel_and_queue_the_file_after_10s": {
+  "changes": [
+   {
+    "ms": 4,
+    "file": "Queued",
+    "staged": "processing",
+    "worker": true
+   },
+   {
+    "ms": 2909,
+    "file": "Queued",
+    "staged": "transcodeCancelled",
+    "worker": true
+   },
+   {
+    "ms": 4967,
+    "file": "Queued",
+    "staged": "transcodeCancelled",
+    "worker": false
+   },
+   {
+    "ms": 10068,
+    "event": "queued again through file"
+   }
+  ],
+  "starts_again_when_the_node_resumes": false,
+  "staged_item": {
+   "_id": "/media/tdarr/long.mkv",
+   "status": "transcodeCancelled",
+   "handling": "",
+   "nodeID": "A2YIDou",
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "J5gOyU1",
+    "jobId": "7B6pEvK",
+    "start": 1798413126836,
+    "type": "transcode",
+    "fileId": "J5gOyU1()3.14.00()transcode()7B6pEvK()1798413126836.txt"
+   },
+   "inLimbo": false,
+   "log_start": "Item was cancelled by user.\nffmpeg version 8.1.2-Jellyfin Copyright (c) 2000-2026 the FFmpeg developers\n  built with gcc 13 (Ubuntu 13.3.0-6ubuntu2~24.04.1)\n  configuration: --prefix=/usr/lib/jellyfin"
+  }
+ },
+ "cancel_and_reset_the_staged_item_at_once": {
+  "changes": [
+   {
+    "ms": 3,
+    "event": "queued again through staging"
+   },
+   {
+    "ms": 3,
+    "file": "Queued",
+    "staged": null,
+    "worker": true
+   },
+   {
+    "ms": 4350,
+    "file": "Queued",
+    "staged": null,
+    "worker": false
+   }
+  ],
+  "starts_again_when_the_node_resumes": true,
+  "staged_item": null
+ },
+ "cancel_and_reset_the_staged_item_after_10s": {
+  "changes": [
+   {
+    "ms": 4,
+    "file": "Queued",
+    "staged": "processing",
+    "worker": true
+   },
+   {
+    "ms": 2849,
+    "file": "Queued",
+    "staged": "transcodeCancelled",
+    "worker": true
+   },
+   {
+    "ms": 4158,
+    "file": "Queued",
+    "staged": "transcodeCancelled",
+    "worker": false
+   },
+   {
+    "ms": 10087,
+    "event": "queued again through staging"
+   },
+   {
+    "ms": 10087,
+    "file": "Queued",
+    "staged": null,
+    "worker": false
+   }
+  ],
+  "starts_again_when_the_node_resumes": true,
+  "staged_item": null
+ },
+ "cancel_and_no_requeue_without_auto_accept": {
+  "changes": [
+   {
+    "ms": 4,
+    "file": "Queued",
+    "staged": "processing",
+    "worker": true
+   },
+   {
+    "ms": 2794,
+    "file": "Queued",
+    "staged": "transcodeCancelled",
+    "worker": true
+   },
+   {
+    "ms": 4835,
+    "file": "Queued",
+    "staged": "transcodeCancelled",
+    "worker": false
+   }
+  ],
+  "starts_again_when_the_node_resumes": false,
+  "staged_item": {
+   "_id": "/media/tdarr/long.mkv",
+   "status": "transcodeCancelled",
+   "handling": "",
+   "nodeID": "A2YIDou",
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "J5gOyU1",
+    "jobId": "4qEnTjF",
+    "start": 1798413421360,
+    "type": "transcode",
+    "fileId": "J5gOyU1()3.14.00()transcode()4qEnTjF()1798413421360.txt"
+   },
+   "inLimbo": false,
+   "log_start": "Item was cancelled by user.\nffmpeg version 8.1.2-Jellyfin Copyright (c) 2000-2026 the FFmpeg developers\n  built with gcc 13 (Ubuntu 13.3.0-6ubuntu2~24.04.1)\n  configuration: --prefix=/usr/lib/jellyfin"
+  }
+ },
+ "flow_cancel_and_no_requeue": {
+  "changes": [
+   {
+    "ms": 4,
+    "file": "Queued",
+    "staged": "processing",
+    "worker": true
+   },
+   {
+    "ms": 697,
+    "file": "Transcode error",
+    "staged": null,
+    "worker": true
+   },
+   {
+    "ms": 4390,
+    "file": "Transcode error",
+    "staged": null,
+    "worker": false
+   }
+  ],
+  "starts_again_when_the_node_resumes": false,
+  "staged_item": null
+ },
+ "flow_cancel_and_queue_the_file_at_once": {
+  "changes": [
+   {
+    "ms": 4,
+    "event": "queued again through file"
+   },
+   {
+    "ms": 4,
+    "file": "Queued",
+    "staged": "processing",
+    "worker": true
+   },
+   {
+    "ms": 685,
+    "file": "Transcode error",
+    "staged": null,
+    "worker": true
+   },
+   {
+    "ms": 4314,
+    "file": "Transcode error",
+    "staged": null,
+    "worker": false
+   }
+  ],
+  "starts_again_when_the_node_resumes": false,
+  "staged_item": null
+ },
+ "flow_cancel_and_queue_the_file_after_10s": {
+  "changes": [
+   {
+    "ms": 3,
+    "file": "Queued",
+    "staged": "processing",
+    "worker": true
+   },
+   {
+    "ms": 462,
+    "file": "Queued",
+    "staged": null,
+    "worker": true
+   },
+   {
+    "ms": 677,
+    "file": "Transcode error",
+    "staged": null,
+    "worker": true
+   },
+   {
+    "ms": 4431,
+    "file": "Transcode error",
+    "staged": null,
+    "worker": false
+   },
+   {
+    "ms": 10032,
+    "event": "queued again through file"
+   },
+   {
+    "ms": 10032,
+    "file": "Queued",
+    "staged": null,
+    "worker": false
+   }
+  ],
+  "starts_again_when_the_node_resumes": true,
+  "staged_item": null
+ },
+ "flow_cancel_and_reset_the_staged_item_at_once": {
+  "changes": [
+   {
+    "ms": 3,
+    "event": "queued again through staging"
+   },
+   {
+    "ms": 3,
+    "file": "Queued",
+    "staged": null,
+    "worker": true
+   },
+   {
+    "ms": 4472,
+    "file": "Queued",
+    "staged": null,
+    "worker": false
+   }
+  ],
+  "starts_again_when_the_node_resumes": true,
+  "staged_item": null
+ },
+ "status_without_key": {
+  "GET status": 200,
+  "GET get-nodes": 401,
+  "GET get-server-log": 401,
+  "GET auth-status": 405,
+  "GET public/api-docs": 200,
+  "GET download-plugins": 401,
+  "POST cruddb": 401,
+  "POST client/jobs": 401,
+  "POST get-time-now": 401,
+  "POST get-res-stats": 401,
+  "POST stats/get-pies": 401,
+  "POST cancel-worker-item": 401,
+  "POST update-node": 401
+ },
+ "utc_now": "2026-12-27T23:24:03Z"
+}

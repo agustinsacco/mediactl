@@ -211,7 +211,7 @@ A transcode was started with plain calls: `decision`, `start.m3u8`, one segment,
 - `Player` has `address`, `device`, `platform`, `product`, `title`, `state`, `local`, `relayed`, `secure`.
 - `Session` has `id`, `bandwidth` (kbit/s) and `location` (`lan`). **`Session` can be missing.** It was absent until the lab sent `X-Plex-Session-Identifier` and `hasMDE=1` with the transcode; which of the two matters was not checked. Without it, `Player.local` and `Player.relayed` are the only route.
 - `User` is empty on a server without an account. **Not checked:** a named user, a `wan` or relay session.
-- History items have `historyKey`, `title`, `type`, `viewedAt` (Unix seconds), `accountID`, `deviceID` and no user name. One play can appear twice: in one run of oldest, a client that reported the end and also marked the item as watched made two entries with the same `viewedAt`.
+- History items have `historyKey`, `title`, `type`, `viewedAt` (Unix seconds), `accountID`, `deviceID` and no user name. One play can appear twice: a client that reported the end and also marked the item as watched made two entries with the same `viewedAt` in oldest, and one in latest.
 
 ### Preferences
 
@@ -249,7 +249,7 @@ Every call is below `/api/v2/`. Except where noted, a POST wraps its arguments: 
 
 Cancel is `POST cancel-worker-item` `{"nodeID": ID, "workerID": ID, "cause": "user"}`. It answers `OK`, also for a worker that does not exist.
 
-The question was: does a cancelled worker report its error after the file was queued again, and overwrite it? **It depends on the kind of library and on the version.** The same in two runs:
+The question was: does a cancelled worker report its error after the file was queued again, and overwrite it? **It depends on the kind of library and on the version.** Every run gave the same result:
 
 | | Classic plugin library, both versions | Flow library, oldest | Flow library, latest |
 |---|---|---|---|
@@ -268,7 +268,7 @@ The question was: does a cancelled worker report its error after the file was qu
 
 **What works in every case:** cancel, wait until the worker is gone, then look at the staged item. If its status is `transcodeCancelled`, reset it. If there is none and the file is `Transcode error`, set the status to `Queued`.
 
-**A flow can fail to start in oldest.** In one of three runs the server logged "Plugin does not exist: .../CommunityFlowPlugins///inputFile/1.0.0/index.js", with an empty folder name, and the queued file did not start within two minutes. The plugin was there, and the same flow worked in the other runs. The cause was not found. `encode status` cannot show this: the file is only `Queued`.
+**A flow can fail to start in oldest.** In one of four runs the server logged "Plugin does not exist: .../CommunityFlowPlugins///inputFile/1.0.0/index.js", with an empty folder name, and the queued file did not start within two minutes. The plugin was there, and the same flow worked in the other runs. The cause was not found. `encode status` cannot show this: the file is only `Queued`.
 
 ### Reading state
 

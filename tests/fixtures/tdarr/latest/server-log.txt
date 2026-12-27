@@ -1,0 +1,40 @@
+[2026-12-28T04:34:48.091] [INFO] Tdarr_Server - [Plugin Update] Copying plugins
+[2026-12-28T04:34:49.008] [INFO] Tdarr_Server - Running encoder tests
+[2026-12-28T04:34:49.030] [INFO] Tdarr_Server - FFmpeg version:  8.1.2-jellyfin 
+[2026-12-28T04:34:49.411] [INFO] Tdarr_Server - [Plugin Update] [4459ms] Finished
+[2026-12-28T04:34:49.412] [INFO] Tdarr_Server - [Plugin Update] Failures during update: 0
+[2026-12-28T04:34:49.413] [INFO] Tdarr_Server - [Plugin Update] Success, writing new commit SHA d0d976428480bd3c550981da4fb57d246a137607
+[2026-12-28T04:34:49.414] [INFO] Tdarr_Server - Zipping plugins folder
+[2026-12-28T04:34:49.420] [INFO] Tdarr_Server - [Plugin Update] Found ignore file at "/app/server/Tdarr/Plugins/tdarrIgnore.txt"
+[2026-12-28T04:34:49.471] [INFO] Tdarr_Server - Node A2YIDou - Set seeded worker limit for healthcheckcpu to 0
+[2026-12-28T04:34:49.471] [INFO] Tdarr_Server - Node A2YIDou - Set seeded worker limit for healthcheckgpu to 0
+[2026-12-28T04:34:49.471] [INFO] Tdarr_Server - Node A2YIDou - Set seeded worker limit for transcodecpu to 1
+[2026-12-28T04:34:49.471] [INFO] Tdarr_Server - Node A2YIDou - Set seeded worker limit for transcodegpu to 0
+[2026-12-28T04:34:49.474] [INFO] Tdarr_Server - Node lab-node [ID=A2YIDou] [Address=172.30.99.10] [PID=283] registered
+[2026-12-28T04:34:49.626] [INFO] Tdarr_Server - zipPluginsFolder took 212ms
+[2026-12-28T04:34:49.626] [INFO] Tdarr_Server - Emitted plugin sync for 1 node(s)
+[2026-12-28T04:34:50.983] [INFO] Tdarr_Server - encoder-enabled-working,libx264-true-true,libx265-true-true,h264_nvenc-true-false,hevc_nvenc-true-false,av1_nvenc-true-false,h264_qsv-true-false,hevc_qsv-true-false,av1_qsv-true-false,h264_vaapi-true-false,hevc_vaapi-true-false,av1_vaapi-true-false,h264_amf-true-false,hevc_amf-true-false,av1_amf-true-false,h264_rkmpp-false-false,hevc_rkmpp-false-false,av1_rkmpp-false-false,h264_videotoolbox-false-false,hevc_videotoolbox-false-false,av1_videotoolbox-false-false,libaom-av1-false-false,libsvtav1-true-true
+[2026-12-28T04:35:00.665] [INFO] Tdarr_Server - Starting file scan
+[2026-12-28T04:35:00.671] [INFO] Tdarr_Server - Scanner lab-library:Sending 3 files for extraction
+[2026-12-28T04:35:00.751] [INFO] Tdarr_Server - Scanner lab-library:Finished
+[2026-12-28T04:36:21.093] [INFO] Tdarr_Server - Job report history size is within limit. Limit:10240 MiB, Size:0 MiB
+[2026-12-28T04:37:32.211] [ERROR] Tdarr_Server - EXTERNAL [zUL66Zj] 401 GET /api/v2/get-nodes
+[2026-12-28T04:37:32.228] [ERROR] Tdarr_Server - EXTERNAL [DYsgKYW] 401 GET /api/v2/get-server-log
+[2026-12-28T04:37:32.248] [ERROR] Tdarr_Server - EXTERNAL [hP39sNs] 401 GET /api/v2/get-nodes
+[2026-12-28T04:37:32.267] [ERROR] Tdarr_Server - EXTERNAL [E6awSEj] 401 POST /api/v2/cruddb
+[2026-12-28T04:37:32.431] [ERROR] Tdarr_Server - EXTERNAL [uboQyIA] 400 POST /api/v2/cruddb
+[2026-12-28T04:44:14.851] [WARN] Tdarr_Server - 5fpszHc:Ignoring result "transcodeCancelled" as "/media/tdarr/long.mkv" is no longer staged for this job
+[2026-12-28T04:53:14.063] [WARN] Tdarr_Server - lMnyVee:Ignoring result "transcodeError" as "/media/tdarr/long.mkv" is no longer staged for this job
+[2026-12-28T04:54:03.272] [ERROR] Tdarr_Server - EXTERNAL [DuKmmTi] 403 POST /api/v2/stats/get-space-saved
+[2026-12-28T04:54:03.349] [ERROR] Tdarr_Server - EXTERNAL [kpxWgnp] 400 POST /api/v2/read-job-file
+[2026-12-28T04:54:03.373] [ERROR] Tdarr_Server - EXTERNAL [F8SRfIK] 401 GET /api/v2/get-nodes
+[2026-12-28T04:54:03.381] [ERROR] Tdarr_Server - EXTERNAL [V0FCNcD] 401 GET /api/v2/get-server-log
+[2026-12-28T04:54:03.390] [ERROR] Tdarr_Server - EXTERNAL [L0ZOSwe] 405 GET /api/v2/auth-status
+[2026-12-28T04:54:03.407] [ERROR] Tdarr_Server - EXTERNAL [lK3BFEM] 401 GET /api/v2/download-plugins
+[2026-12-28T04:54:03.415] [ERROR] Tdarr_Server - EXTERNAL [IzqE9yo] 401 POST /api/v2/cruddb
+[2026-12-28T04:54:03.424] [ERROR] Tdarr_Server - EXTERNAL [GiYGbVt] 401 POST /api/v2/client/jobs
+[2026-12-28T04:54:03.432] [ERROR] Tdarr_Server - EXTERNAL [4HYawLO] 401 POST /api/v2/get-time-now
+[2026-12-28T04:54:03.441] [ERROR] Tdarr_Server - EXTERNAL [R6lIHCx] 401 POST /api/v2/get-res-stats
+[2026-12-28T04:54:03.449] [ERROR] Tdarr_Server - EXTERNAL [VcUrj7o] 401 POST /api/v2/stats/get-pies
+[2026-12-28T04:54:03.458] [ERROR] Tdarr_Server - EXTERNAL [MblhRF7] 401 POST /api/v2/cancel-worker-item
+[2026-12-28T04:54:03.467] [ERROR] Tdarr_Server - EXTERNAL [DLjUoO4] 401 POST /api/v2/update-node

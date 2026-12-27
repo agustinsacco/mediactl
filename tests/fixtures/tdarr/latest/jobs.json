@@ -1,0 +1,421 @@
+{
+ "array": [
+  {
+   "_id": "du91emL",
+   "start": 1798413828396,
+   "end": 1798413838480,
+   "duration": 10084,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "J5gOyU1",
+    "jobId": "du91emL",
+    "start": 1798413828396,
+    "type": "transcode",
+    "fileId": "J5gOyU1()3.14.00()transcode()du91emL()1798413828396.txt"
+   },
+   "file": "/media/tdarr/long.mkv",
+   "DB": "lab-library",
+   "nodeID": "A2YIDou",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "flow",
+   "fileSizeStartGB": 0.41971202567219734,
+   "fileSizeEndGB": 0,
+   "fileSizeDiffGB": 0,
+   "fileSizeRatio": 0,
+   "status": "Transcode error"
+  },
+  {
+   "_id": "lMnyVee",
+   "start": 1798413785890,
+   "end": 1798413794064,
+   "duration": 8174,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "J5gOyU1",
+    "jobId": "lMnyVee",
+    "start": 1798413785890,
+    "type": "transcode",
+    "fileId": "J5gOyU1()3.14.00()transcode()lMnyVee()1798413785890.txt"
+   },
+   "file": "/media/tdarr/long.mkv",
+   "DB": "lab-library",
+   "nodeID": "A2YIDou",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "flow",
+   "fileSizeStartGB": 0.41971202567219734,
+   "fileSizeEndGB": 0,
+   "fileSizeDiffGB": 0,
+   "fileSizeRatio": 0,
+   "status": "Transcode cancelled"
+  },
+  {
+   "_id": "hBScKZD",
+   "start": 1798413765386,
+   "end": 1798413774609,
+   "duration": 9223,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "J5gOyU1",
+    "jobId": "hBScKZD",
+    "start": 1798413765386,
+    "type": "transcode",
+    "fileId": "J5gOyU1()3.14.00()transcode()hBScKZD()1798413765386.txt"
+   },
+   "file": "/media/tdarr/long.mkv",
+   "DB": "lab-library",
+   "nodeID": "A2YIDou",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "flow",
+   "fileSizeStartGB": 0.41971202567219734,
+   "fileSizeEndGB": 0,
+   "fileSizeDiffGB": 0,
+   "fileSizeRatio": 0,
+   "status": "Transcode error"
+  },
+  {
+   "_id": "diC93p2",
+   "start": 1798413720883,
+   "end": 1798413730054,
+   "duration": 9171,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "J5gOyU1",
+    "jobId": "diC93p2",
+    "start": 1798413720883,
+    "type": "transcode",
+    "fileId": "J5gOyU1()3.14.00()transcode()diC93p2()1798413720883.txt"
+   },
+   "file": "/media/tdarr/long.mkv",
+   "DB": "lab-library",
+   "nodeID": "A2YIDou",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "flow",
+   "fileSizeStartGB": 0.41971202567219734,
+   "fileSizeEndGB": 0,
+   "fileSizeDiffGB": 0,
+   "fileSizeRatio": 0,
+   "status": "Transcode error"
+  },
+  {
+   "_id": "PAKZgLY",
+   "start": 1798413630376,
+   "end": 1798413640066,
+   "duration": 9690,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "J5gOyU1",
+    "jobId": "PAKZgLY",
+    "start": 1798413630376,
+    "type": "transcode",
+    "fileId": "J5gOyU1()3.14.00()transcode()PAKZgLY()1798413630376.txt"
+   },
+   "file": "/media/tdarr/long.mkv",
+   "DB": "lab-library",
+   "nodeID": "A2YIDou",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "flow",
+   "fileSizeStartGB": 0.41971202567219734,
+   "fileSizeEndGB": 0,
+   "fileSizeDiffGB": 0,
+   "fileSizeRatio": 0,
+   "status": "Transcode error"
+  },
+  {
+   "_id": "WZGQ5lv",
+   "start": 1798413539871,
+   "end": 1798413550071,
+   "duration": 10200,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "J5gOyU1",
+    "jobId": "WZGQ5lv",
+    "start": 1798413539871,
+    "type": "transcode",
+    "fileId": "J5gOyU1()3.14.00()transcode()WZGQ5lv()1798413539871.txt"
+   },
+   "file": "/media/tdarr/long.mkv",
+   "DB": "lab-library",
+   "nodeID": "A2YIDou",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "flow",
+   "fileSizeStartGB": 0.41971202567219734,
+   "fileSizeEndGB": 0,
+   "fileSizeDiffGB": 0,
+   "fileSizeRatio": 0,
+   "status": "Transcode error"
+  },
+  {
+   "_id": "4qEnTjF",
+   "start": 1798413421360,
+   "end": 1798413432626,
+   "duration": 11266,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "J5gOyU1",
+    "jobId": "4qEnTjF",
+    "start": 1798413421360,
+    "type": "transcode",
+    "fileId": "J5gOyU1()3.14.00()transcode()4qEnTjF()1798413421360.txt"
+   },
+   "file": "/media/tdarr/long.mkv",
+   "DB": "lab-library",
+   "nodeID": "A2YIDou",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "classic",
+   "fileSizeStartGB": 0.41971202567219734,
+   "fileSizeEndGB": 0,
+   "fileSizeDiffGB": 0,
+   "fileSizeRatio": 0,
+   "status": "Transcode cancelled"
+  },
+  {
+   "_id": "w8jlq7d",
+   "start": 1798413376856,
+   "end": 1798413384603,
+   "duration": 7747,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "J5gOyU1",
+    "jobId": "w8jlq7d",
+    "start": 1798413376856,
+    "type": "transcode",
+    "fileId": "J5gOyU1()3.14.00()transcode()w8jlq7d()1798413376856.txt"
+   },
+   "file": "/media/tdarr/long.mkv",
+   "DB": "lab-library",
+   "nodeID": "A2YIDou",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "classic",
+   "fileSizeStartGB": 0.41971202567219734,
+   "fileSizeEndGB": 0,
+   "fileSizeDiffGB": 0,
+   "fileSizeRatio": 0,
+   "status": "Transcode cancelled"
+  },
+  {
+   "_id": "CMVqs4T",
+   "start": 1798413334353,
+   "end": 1798413345328,
+   "duration": 10975,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "J5gOyU1",
+    "jobId": "CMVqs4T",
+    "start": 1798413334353,
+    "type": "transcode",
+    "fileId": "J5gOyU1()3.14.00()transcode()CMVqs4T()1798413334353.txt"
+   },
+   "file": "/media/tdarr/long.mkv",
+   "DB": "lab-library",
+   "nodeID": "A2YIDou",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "classic",
+   "fileSizeStartGB": 0.41971202567219734,
+   "fileSizeEndGB": 0,
+   "fileSizeDiffGB": 0,
+   "fileSizeRatio": 0,
+   "status": "Transcode cancelled"
+  },
+  {
+   "_id": "9ZDrBVb",
+   "start": 1798413289849,
+   "end": 1798413301313,
+   "duration": 11464,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "J5gOyU1",
+    "jobId": "9ZDrBVb",
+    "start": 1798413289849,
+    "type": "transcode",
+    "fileId": "J5gOyU1()3.14.00()transcode()9ZDrBVb()1798413289849.txt"
+   },
+   "file": "/media/tdarr/long.mkv",
+   "DB": "lab-library",
+   "nodeID": "A2YIDou",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "classic",
+   "fileSizeStartGB": 0.41971202567219734,
+   "fileSizeEndGB": 0,
+   "fileSizeDiffGB": 0,
+   "fileSizeRatio": 0,
+   "status": "Transcode cancelled"
+  },
+  {
+   "_id": "5fpszHc",
+   "start": 1798413245345,
+   "end": 1798413254851,
+   "duration": 9506,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "J5gOyU1",
+    "jobId": "5fpszHc",
+    "start": 1798413245345,
+    "type": "transcode",
+    "fileId": "J5gOyU1()3.14.00()transcode()5fpszHc()1798413245345.txt"
+   },
+   "file": "/media/tdarr/long.mkv",
+   "DB": "lab-library",
+   "nodeID": "A2YIDou",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "classic",
+   "fileSizeStartGB": 0.41971202567219734,
+   "fileSizeEndGB": 0,
+   "fileSizeDiffGB": 0,
+   "fileSizeRatio": 0,
+   "status": "Transcode cancelled"
+  },
+  {
+   "_id": "7B6pEvK",
+   "start": 1798413126836,
+   "end": 1798413137446,
+   "duration": 10610,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "J5gOyU1",
+    "jobId": "7B6pEvK",
+    "start": 1798413126836,
+    "type": "transcode",
+    "fileId": "J5gOyU1()3.14.00()transcode()7B6pEvK()1798413126836.txt"
+   },
+   "file": "/media/tdarr/long.mkv",
+   "DB": "lab-library",
+   "nodeID": "A2YIDou",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "classic",
+   "fileSizeStartGB": 0.41971202567219734,
+   "fileSizeEndGB": 0,
+   "fileSizeDiffGB": 0,
+   "fileSizeRatio": 0,
+   "status": "Transcode cancelled"
+  },
+  {
+   "_id": "ZW8gmSo",
+   "start": 1798413008330,
+   "end": 1798413018777,
+   "duration": 10447,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "J5gOyU1",
+    "jobId": "ZW8gmSo",
+    "start": 1798413008330,
+    "type": "transcode",
+    "fileId": "J5gOyU1()3.14.00()transcode()ZW8gmSo()1798413008330.txt"
+   },
+   "file": "/media/tdarr/long.mkv",
+   "DB": "lab-library",
+   "nodeID": "A2YIDou",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "classic",
+   "fileSizeStartGB": 0.41971202567219734,
+   "fileSizeEndGB": 0,
+   "fileSizeDiffGB": 0,
+   "fileSizeRatio": 0,
+   "status": "Transcode cancelled"
+  },
+  {
+   "_id": "8SaXyx7",
+   "start": 1798412887821,
+   "end": 1798412905325,
+   "duration": 17504,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "J5gOyU1",
+    "jobId": "8SaXyx7",
+    "start": 1798412887821,
+    "type": "transcode",
+    "fileId": "J5gOyU1()3.14.00()transcode()8SaXyx7()1798412887821.txt"
+   },
+   "file": "/media/tdarr/long.mkv",
+   "DB": "lab-library",
+   "nodeID": "A2YIDou",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "classic",
+   "fileSizeStartGB": 0.41971202567219734,
+   "fileSizeEndGB": 0,
+   "fileSizeDiffGB": 0,
+   "fileSizeRatio": 0,
+   "status": "Transcode cancelled"
+  },
+  {
+   "_id": "s8P9GCV",
+   "start": 1798412860873,
+   "end": 1798412866355,
+   "duration": 4652,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "uxRXSaZ",
+    "jobId": "s8P9GCV",
+    "start": 1798412860873,
+    "type": "transcode",
+    "fileId": "uxRXSaZ()3.14.00()transcode()s8P9GCV()1798412860873.txt"
+   },
+   "file": "/media/tdarr/quick.mkv",
+   "DB": "lab-library",
+   "nodeID": "A2YIDou",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "classic",
+   "fileSizeStartGB": 0.00012339744716882706,
+   "fileSizeEndGB": 3.073364496231079e-05,
+   "fileSizeDiffGB": 9.266380220651628e-05,
+   "fileSizeRatio": 24.91,
+   "status": "Transcode success"
+  },
+  {
+   "_id": "gkS8EfF",
+   "start": 1798412859319,
+   "end": 1798412860870,
+   "duration": 1551,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "AlkFObN",
+    "jobId": "gkS8EfF",
+    "start": 1798412859319,
+    "type": "transcode",
+    "fileId": "AlkFObN()3.14.00()transcode()gkS8EfF()1798412859319.txt"
+   },
+   "file": "/media/tdarr/broken.mkv",
+   "DB": "lab-library",
+   "nodeID": "A2YIDou",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "classic",
+   "fileSizeStartGB": 0.00012339744716882706,
+   "fileSizeEndGB": 0,
+   "fileSizeDiffGB": 0,
+   "fileSizeRatio": 0,
+   "status": "Transcode error"
+  }
+ ],
+ "totalCount": 16
+}

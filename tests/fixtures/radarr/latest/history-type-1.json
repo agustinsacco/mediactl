@@ -1,0 +1,117 @@
+{
+ "page": 1,
+ "pageSize": 50,
+ "sortKey": "date",
+ "sortDirection": "descending",
+ "totalRecords": 4,
+ "records": [
+  {
+   "movieId": 3,
+   "sourceTitle": "Tears.of.Steel.2012.720p.WEB-DL.DD5.1.H264-STALLED",
+   "languages": [
+    {
+     "id": 1,
+     "name": "English"
+    }
+   ],
+   "quality": {
+    "quality": {
+     "id": 5,
+     "name": "WEBDL-720p",
+     "source": "webdl",
+     "resolution": 720,
+     "modifier": "none"
+    },
+    "revision": {
+     "version": 1,
+     "real": 0,
+     "isRepack": false
+    }
+   },
+   "customFormats": [],
+   "customFormatScore": 0,
+   "qualityCutoffNotMet": false,
+   "date": "2026-12-27T23:05:24Z",
+   "downloadId": "BBDCE3E1D9512E82ED74E267D7C8243758D19FCA",
+   "eventType": "grabbed",
+   "data": {
+    "indexer": "Lab",
+    "nzbInfoUrl": "http://indexer/details/Tears.of.Steel.2012.720p.WEB-DL.DD5.1.H264-STALLED",
+    "releaseGroup": "STALLED",
+    "age": "2",
+    "ageHours": "48.13947812319444",
+    "ageMinutes": "2888.368687475",
+    "publishedDate": "2026-12-25T22:57:02Z",
+    "downloadClient": "Transmission",
+    "downloadClientName": "Transmission",
+    "size": "536870912",
+    "downloadUrl": "http://indexer/torrents/Tears.of.Steel.2012.720p.WEB-DL.DD5.1.H264-STALLED.torrent",
+    "guid": "http://indexer/details/Tears.of.Steel.2012.720p.WEB-DL.DD5.1.H264-STALLED",
+    "tmdbId": "0",
+    "imdbId": "0",
+    "protocol": "2",
+    "customFormatScore": "0",
+    "movieMatchType": "Title",
+    "releaseSource": "InteractiveSearch",
+    "indexerFlags": "0",
+    "indexerId": "1",
+    "torrentInfoHash": "BBDCE3E1D9512E82ED74E267D7C8243758D19FCA"
+   },
+   "id": 5
+  },
+  {
+   "movieId": 3,
+   "sourceTitle": "Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT",
+   "languages": [
+    {
+     "id": 1,
+     "name": "English"
+    }
+   ],
+   "quality": {
+    "quality": {
+     "id": 3,
+     "name": "WEBDL-1080p",
+     "source": "webdl",
+     "resolution": 1080,
+     "modifier": "none"
+    },
+    "revision": {
+     "version": 1,
+     "real": 0,
+     "isRepack": false
+    }
+   },
+   "customFormats": [],
+   "customFormatScore": 0,
+   "qualityCutoffNotMet": false,
+   "date": "2026-12-27T23:05:22Z",
+   "downloadId": "6855DD3007AAEF9671E962C08DBA036CE02B4467",
+   "eventType": "grabbed",
+   "data": {
+    "indexer": "Lab",
+    "nzbInfoUrl": "http://indexer/details/Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT",
+    "releaseGroup": "SHORT",
+    "age": "2",
+    "ageHours": "48.12225579141667",
+    "ageMinutes": "2887.33534758",
+    "publishedDate": "2026-12-25T22:58:02Z",
+    "downloadClient": "Transmission",
+    "downloadClientName": "Transmission",
+    "size": "1073741824",
+    "downloadUrl": "http://indexer/torrents/Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT.torrent",
+    "guid": "http://indexer/details/Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT",
+    "tmdbId": "0",
+    "imdbId": "0",
+    "protocol": "2",
+    "customFormatScore": "0",
+    "movieMatchType": "Title",
+    "releaseSource": "InteractiveSearch",
+    "indexerFlags": "0",
+    "indexerId": "1",
+    "torrentInfoHash": "6855DD3007AAEF9671E962C08DBA036CE02B4467"
+   },
+   "id": 4
+  }
+ ]
+}

@@ -1,0 +1,51 @@
+[
+ {
+  "id": "sitelink",
+  "type": "inputstring",
+  "name": "Site Link",
+  "value": "http://indexer/"
+ },
+ {
+  "id": "username",
+  "type": "inputstring",
+  "name": "Username",
+  "value": "lab-tracker-user"
+ },
+ {
+  "id": "password",
+  "type": "inputstring",
+  "name": "Password",
+  "value": "lab-tracker-password"
+ },
+ {
+  "id": "passkey",
+  "type": "inputstring",
+  "name": "Passkey",
+  "value": "lab-tracker-passkey"
+ },
+ {
+  "id": "searchfreeleechonly",
+  "type": "inputbool",
+  "name": "Search freeleech only",
+  "value": false
+ },
+ {
+  "id": "sortrequestedfromsite",
+  "type": "inputselect",
+  "name": "Sort requested from site",
+  "value": "added",
+  "options": {
+   "added": "created",
+   "seeders": "seeders"
+  }
+ },
+ {
+  "id": "tags",
+  "type": "inputtags",
+  "name": "Tags",
+  "value": "",
+  "separator": ",",
+  "delimiters": "[^A-Za-z0-9\\-\\._~]+",
+  "pattern": "^[A-Za-z0-9\\-\\._~]+$"
+ }
+]

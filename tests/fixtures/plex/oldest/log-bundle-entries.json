@@ -1,0 +1,94 @@
+[
+ {
+  "name": "Plex Media Server.log",
+  "size": 792819
+ },
+ {
+  "name": "Plex Media Scanner Analysis.log",
+  "size": 15740
+ },
+ {
+  "name": "Plex Media Scanner Matcher.log",
+  "size": 1095
+ },
+ {
+  "name": "Plex Media Scanner Matcher.1.log",
+  "size": 1152
+ },
+ {
+  "name": "Plex Tuner Service.log",
+  "size": 1853
+ },
+ {
+  "name": "Plex Transcoder Statistics.log",
+  "size": 2630
+ },
+ {
+  "name": "com.plexapp.agents.fanarttv.log",
+  "size": 14719
+ },
+ {
+  "name": "com.plexapp.agents.htbackdrops.log",
+  "size": 9627
+ },
+ {
+  "name": "com.plexapp.agents.lastfm.log",
+  "size": 9959
+ },
+ {
+  "name": "com.plexapp.agents.localmedia.log",
+  "size": 21080
+ },
+ {
+  "name": "com.plexapp.agents.localmedia.log.1",
+  "size": 20516
+ },
+ {
+  "name": "com.plexapp.agents.localmedia.log.2",
+  "size": 20406
+ },
+ {
+  "name": "com.plexapp.agents.lyricfind.log",
+  "size": 7257
+ },
+ {
+  "name": "com.plexapp.agents.movieposterdb.log",
+  "size": 7140
+ },
+ {
+  "name": "com.plexapp.agents.opensubtitles.log",
+  "size": 9203
+ },
+ {
+  "name": "com.plexapp.agents.none.log",
+  "size": 17346
+ },
+ {
+  "name": "com.plexapp.agents.imdb.log",
+  "size": 8501
+ },
+ {
+  "name": "com.plexapp.agents.imdb.log.1",
+  "size": 7627
+ },
+ {
+  "name": "com.plexapp.agents.plexthememusic.log",
+  "size": 7332
+ },
+ {
+  "name": "com.plexapp.agents.themoviedb.log",
+  "size": 10424
+ },
+ {
+  "name": "com.plexapp.agents.thetvdb.log",
+  "size": 8209
+ },
+ {
+  "name": "org.musicbrainz.agents.music.log",
+  "size": 9539
+ },
+ {
+  "name": "com.plexapp.system.log",
+  "size": 204906
+ }
+]

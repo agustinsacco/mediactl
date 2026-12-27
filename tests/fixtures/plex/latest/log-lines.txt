@@ -1,0 +1,50 @@
+Dec 28, 2026 04:34:42.979 [139632863632184] INFO - Plex Media Server v1.43.6.11212-fa660d0cd - Docker Docker Container (LinuxServer.io) x86_64 - build: linux-x86_64 debian - GMT 05:30
+Dec 28, 2026 04:34:42.979 [139632863632184] INFO - Linux version: 7.0.0-1020-azure, language: en-US
+Dec 28, 2026 04:34:42.980 [139632863632184] INFO - Processor: 4-core AMD EPYC 7763 64-Core Processor
+Dec 28, 2026 04:34:42.980 [139632863632184] INFO - Compiler is - Clang 11.0.1 (https://plex.tv 9b997da8e5b47bdb4a9425b3a3b290be393b4b1f)
+Dec 28, 2026 04:34:42.981 [139632863632184] INFO - /usr/lib/plexmediaserver/Plex Media Server
+Dec 28, 2026 04:34:43.968 [139632850963256] DEBUG - Request: didn't get any data from 127.0.0.1:39354: End of file
+Dec 28, 2026 04:34:44.977 [139632853416760] WARN - Crash: Crash reporting disabled
+Dec 28, 2026 04:34:47.522 [139632841128760] DEBUG - Request: [127.0.0.1:39366 (Loopback)] GET /identity (3 live) #3
+Dec 28, 2026 04:34:48.473 [139632866179736] DEBUG - Image transcode cache directory: "/config/Library/Application Support/Plex Media Server/Cache/PhotoTranscoder"
+Dec 28, 2026 04:34:48.475 [139632866179736] DEBUG - Transcoder: Cleaning old transcode directories.
+Dec 28, 2026 04:34:49.161 [139632790014776] ERROR - MyPlex: Error 401 requesting JSON from: https://servers.plex.tv/api/v2/server/users/features?filterFeatures[]=b83c8dc9-5a01-4b7a-a7c9-5870c8a6e21b&filterFeatures[]=926bc176-58ca-47da-b8e3-080ed14ea6ba&filterFeatures[]=ea791163-c28d-4b7c-af88-bcc9553b206d&filterFeatures[]=6ab6677b-ad9b-444f-9ca1-b8027d05b3e1&filterFeatures[]=56cd352b-0d47-436d-aced-f20db3508de5
+Dec 28, 2026 04:34:49.162 [139632814943032] WARN - FeatureManager: Couldn't get features. Trying again soon.
+Dec 28, 2026 04:34:50.695 [139632841128760] DEBUG - Request: [127.0.0.1:46944 (Loopback)] GET /identity (3 live) #4
+Dec 28, 2026 04:34:53.852 [139632841128760] DEBUG - Request: [127.0.0.1:46958 (Loopback)] GET /identity (2 live) #8
+Dec 28, 2026 04:34:56.985 [139632841128760] DEBUG - Request: [127.0.0.1:46972 (Loopback)] GET /identity (3 live) #d
+Dec 28, 2026 04:34:59.534 [139632841128760] DEBUG - Request: [172.30.99.1:46526 (Allowed Network (Subnet))] GET /library/sections (4 live) #10
+Dec 28, 2026 04:34:59.543 [139632841128760] INFO - Request: [172.30.99.1:46542 (Allowed Network (Subnet))] POST /library/sections?name=Lab+Films&type=movie&agent=tv.plex.agents.movie&scanner=Plex+Movie&language=en-US&location=%2fmedia%2fplex (4 live) #12
+Dec 28, 2026 04:34:59.556 [139632841128760] DEBUG - Request: [172.30.99.1:46550 (Allowed Network (Subnet))] GET /library/sections/1/all (5 live) #15
+Dec 28, 2026 04:34:59.560 [139632841128760] WARN - [Req#15] Missing X-Plex-Container-Size header. This will fail with status code 400 in the future.
+Dec 28, 2026 04:34:59.645 [139632787708728] WARN - Scanner [Plex Movie]: unable to find agent match for item file '/media/plex/Lab Test Film (2020)/Lab Test Film (2020).mkv'
+Dec 28, 2026 04:34:59.756 [139632841128760] DEBUG - Request: [127.0.0.1:46998 (Loopback)] GET /library/changestamp (5 live) #17 GZIP Token ()
+Dec 28, 2026 04:35:00.041 [139632841128760] DEBUG - Request: [127.0.0.1:38394 (Loopback)] GET /identity (5 live) #1a
+Dec 28, 2026 04:35:00.208 [139632841128760] DEBUG - Request: [127.0.0.1:46998 (Loopback)] GET /:/metadata/notify/changeItemState?librarySectionID=1&metadataItemID=1&metadataType=1&state=-1&parentID=-1&rootID=-1&mediaState=analyzing (5 live) #1b GZIP Token ()
+Dec 28, 2026 04:35:00.209 [139632841128760] DEBUG - Request: [127.0.0.1:46998 (Loopback)] GET /:/metadata/notify/changeItemState?librarySectionID=1&metadataItemID=1&metadataType=1&state=-1&parentID=-1&rootID=-1&mediaState=thumbnailing (5 live) #1f GZIP Token ()
+Dec 28, 2026 04:35:00.353 [139632841128760] DEBUG - Request: [127.0.0.1:46998 (Loopback)] GET /library/changestamp (5 live) #20 GZIP Token ()
+Dec 28, 2026 04:35:00.355 [139632841128760] DEBUG - Request: [127.0.0.1:46998 (Loopback)] GET /:/metadata/notify/changeItemState?librarySectionID=1&metadataItemID=1&metadataType=1&state=-1&parentID=-1&rootID=-1&mediaState=idle (5 live) #21 GZIP Token ()
+Dec 28, 2026 04:35:00.357 [139632841128760] DEBUG - Request: [127.0.0.1:46998 (Loopback)] GET /library/changestamp (5 live) #22 GZIP Token ()
+Dec 28, 2026 04:35:00.586 [139632841128760] DEBUG - Request: [172.30.99.1:36934 (Allowed Network (Subnet))] GET /library/sections/1/all (5 live) #1d
+Dec 28, 2026 04:35:00.586 [139632841128760] WARN - [Req#1d] Missing X-Plex-Container-Size header. This will fail with status code 400 in the future.
+Dec 28, 2026 04:35:03.092 [139632841128760] DEBUG - Request: [127.0.0.1:38404 (Loopback)] GET /identity (3 live) #33
+Dec 28, 2026 04:35:06.146 [139632841128760] DEBUG - Request: [127.0.0.1:38420 (Loopback)] GET /identity (2 live) #38
+Dec 28, 2026 04:35:09.197 [139632841128760] DEBUG - Request: [127.0.0.1:38430 (Loopback)] GET /identity (2 live) #3c
+Dec 28, 2026 04:35:12.257 [139632841128760] DEBUG - Request: [127.0.0.1:47940 (Loopback)] GET /identity (2 live) #3f
+Dec 28, 2026 04:35:15.303 [139632841128760] DEBUG - Request: [127.0.0.1:47948 (Loopback)] GET /identity (2 live) #42
+Dec 28, 2026 04:35:18.362 [139632841128760] DEBUG - Request: [127.0.0.1:47952 (Loopback)] GET /identity (2 live) #45
+Dec 28, 2026 04:35:21.409 [139632841128760] DEBUG - Request: [127.0.0.1:35356 (Loopback)] GET /identity (2 live) #48
+Dec 28, 2026 04:35:24.460 [139632841128760] DEBUG - Request: [127.0.0.1:35372 (Loopback)] GET /identity (2 live) #4b
+Dec 28, 2026 04:35:27.511 [139632841128760] DEBUG - Request: [127.0.0.1:35380 (Loopback)] GET /identity (2 live) #4e
+Dec 28, 2026 04:35:30.557 [139632841128760] DEBUG - Request: [127.0.0.1:53022 (Loopback)] GET /identity (2 live) #51
+Dec 28, 2026 04:35:33.602 [139632841128760] DEBUG - Request: [127.0.0.1:53026 (Loopback)] GET /identity (2 live) #54
+Dec 28, 2026 04:35:36.646 [139632841128760] DEBUG - Request: [127.0.0.1:53040 (Loopback)] GET /identity (2 live) #57
+Dec 28, 2026 04:35:39.687 [139632841128760] DEBUG - Request: [127.0.0.1:53042 (Loopback)] GET /identity (2 live) #5a
+Dec 28, 2026 04:35:42.725 [139632841128760] DEBUG - Request: [127.0.0.1:38350 (Loopback)] GET /identity (2 live) #5d
+Dec 28, 2026 04:35:45.765 [139632841128760] DEBUG - Request: [127.0.0.1:38352 (Loopback)] GET /identity (2 live) #60
+Dec 28, 2026 04:35:48.808 [139632841128760] DEBUG - Request: [127.0.0.1:38366 (Loopback)] GET /identity (2 live) #63
+Dec 28, 2026 04:37:32.037 [139632848853816] DEBUG - Completed: [172.30.99.1:51002] 200 GET /status/sessions/history/all (8 live) #330 0ms 492 bytes (pipelined: 1)
+Dec 28, 2026 04:37:32.046 [139632808614712] DEBUG - Request: [172.30.99.1:51014 (Allowed Network (Subnet))] GET /status/sessions/history/all?sort=viewedAt:desc (8 live) #333
+Dec 28, 2026 04:37:32.046 [139632848853816] DEBUG - Completed: [172.30.99.1:51014] 200 GET /status/sessions/history/all?sort=viewedAt:desc (8 live) #333 0ms 492 bytes (pipelined: 1)
+Dec 28, 2026 04:37:32.060 [139632804133688] DEBUG - Request: [172.30.99.1:51016 (Allowed Network (Subnet))] GET /diagnostics/logs (8 live) #336
+Dec 28, 2026 04:37:32.060 [139632804133688] DEBUG - [Req#336] Diagnostics: Building logfile zip

@@ -1,0 +1,50 @@
+Dec 28, 2026 04:34:20.767 [139792036739896] INFO - Plex Media Server v1.32.8.7639-fb6452ebf - Docker Docker Container (LinuxServer.io) x86_64 - build: linux-x86_64 debian - GMT 05:30
+Dec 28, 2026 04:34:20.768 [139792036739896] INFO - Linux version: 7.0.0-1018-aws, language: en-US
+Dec 28, 2026 04:34:20.768 [139792036739896] INFO - Processor: 4-core Intel(R) Xeon(R) 6975P-C
+Dec 28, 2026 04:34:20.768 [139792036739896] INFO - Compiler is - Clang 11.0.1 (https://plex.tv 9b997da8e5b47bdb4a9425b3a3b290be393b4b1f)
+Dec 28, 2026 04:34:20.768 [139792036739896] INFO - /usr/lib/plexmediaserver/Plex Media Server
+Dec 28, 2026 04:34:21.760 [139792032058168] DEBUG - Request: didn't get any data from [::1]:53074: End of file
+Dec 28, 2026 04:34:22.615 [139792008801080] WARN - Warning: ex: boost::filesystem::last_write_time: No such file or directory [system:2]: "/config/Library/Application Support/Plex Media Server/Plug-ins", couldn't check file: "/config/Library/Application Support/Plex Media Server/Plug-ins"
+Dec 28, 2026 04:34:22.773 [139792013191992] WARN - Crash: Crash reporting disabled
+Dec 28, 2026 04:34:23.882 [139792002472760] DEBUG - Request: [127.0.0.1:41746 (Loopback)] GET / (3 live) #3 GZIP Token ()
+Dec 28, 2026 04:34:23.887 [139792002472760] DEBUG - Request: [127.0.0.1:41762 (Loopback)] GET /:/plugins/com.plexapp.system/messaging/function/X0J1bmRsZVNlcnZpY2U6QWxsU2VydmljZXM_/Y2VyZWFsMQoxCmxpc3QKMApyMAo_/Y2VyZWFsMQoxCmRpY3QKMApyMAo_ (3 live) #4 GZIP Token ()
+Dec 28, 2026 04:34:24.442 [139792002472760] DEBUG - Request: [127.0.0.1:41764 (Loopback)] GET /servers (3 live) #7 GZIP Token ()
+Dec 28, 2026 04:34:24.445 [139792000363320] DEBUG - Request: [127.0.0.1:41770 (Loopback)] GET /:/plugins/com.plexapp.agents.fanarttv (4 live) #9 GZIP Token ()
+Dec 28, 2026 04:34:24.452 [139792002472760] DEBUG - Request: [127.0.0.1:41772 (Loopback)] GET /:/plugins/org.musicbrainz.agents.music (4 live) #a GZIP Token ()
+Dec 28, 2026 04:34:24.456 [139792000363320] DEBUG - Request: [127.0.0.1:41782 (Loopback)] GET /:/plugins/com.plexapp.agents.lyricfind (5 live) #c GZIP Token ()
+Dec 28, 2026 04:34:24.458 [139792002472760] DEBUG - Request: [127.0.0.1:41788 (Loopback)] GET /:/plugins/com.plexapp.agents.thetvdb (6 live) #d GZIP Token ()
+Dec 28, 2026 04:34:24.463 [139792000363320] DEBUG - Request: [127.0.0.1:41796 (Loopback)] GET /:/plugins/com.plexapp.agents.themoviedb (6 live) #e GZIP Token ()
+Dec 28, 2026 04:34:24.468 [139792002472760] DEBUG - Request: [127.0.0.1:41810 (Loopback)] GET /:/plugins/com.plexapp.agents.localmedia (7 live) #10 GZIP Token ()
+Dec 28, 2026 04:34:24.473 [139792000363320] DEBUG - Request: [127.0.0.1:41822 (Loopback)] GET /:/plugins/com.plexapp.agents.opensubtitles (7 live) #11 GZIP Token ()
+Dec 28, 2026 04:34:24.476 [139792002472760] DEBUG - Request: [127.0.0.1:41830 (Loopback)] GET /:/plugins/com.plexapp.agents.none (7 live) #13 GZIP Token ()
+Dec 28, 2026 04:34:24.480 [139792000363320] DEBUG - Request: [127.0.0.1:41832 (Loopback)] GET /:/plugins/com.plexapp.agents.thetvdb (7 live) #15 GZIP Token ()
+Dec 28, 2026 04:34:24.485 [139792002472760] DEBUG - Request: [127.0.0.1:41842 (Loopback)] GET /:/plugins/com.plexapp.agents.htbackdrops (7 live) #17 GZIP Token ()
+Dec 28, 2026 04:34:24.490 [139792000363320] DEBUG - Request: [127.0.0.1:41858 (Loopback)] GET /:/plugins/com.plexapp.agents.movieposterdb (7 live) #19 GZIP Token ()
+Dec 28, 2026 04:34:24.492 [139792002472760] DEBUG - Request: [127.0.0.1:41866 (Loopback)] GET /:/plugins/com.plexapp.agents.lastfm (7 live) #1b GZIP Token ()
+Dec 28, 2026 04:34:24.495 [139792000363320] DEBUG - Request: [127.0.0.1:41874 (Loopback)] GET /:/plugins/com.plexapp.agents.plexthememusic (7 live) #1d GZIP Token ()
+Dec 28, 2026 04:34:24.497 [139792002472760] DEBUG - Request: [127.0.0.1:41882 (Loopback)] GET /:/plugins/com.plexapp.agents.imdb (6 live) #1f GZIP Token ()
+Dec 28, 2026 04:34:24.500 [139792000363320] DEBUG - Request: [127.0.0.1:41896 (Loopback)] GET /:/plugins/com.plexapp.agents.thetvdb (8 live) #21 GZIP Token ()
+Dec 28, 2026 04:34:24.505 [139792039283344] DEBUG - Image transcode cache directory: "/config/Library/Application Support/Plex Media Server/Cache/PhotoTranscoder"
+Dec 28, 2026 04:34:24.506 [139792039283344] DEBUG - Transcoder: Cleaning old transcode directories.
+Dec 28, 2026 04:34:24.528 [139792002472760] DEBUG - Request: [127.0.0.1:41912 (Loopback)] GET /:/plugins/com.plexapp.agents.thetvdb (8 live) #22 GZIP Token ()
+Dec 28, 2026 04:34:24.530 [139792002472760] WARN - [Req#22] Request for plug-in [com.plexapp.agents.thetvdb] but it doesn't exist.
+Dec 28, 2026 04:34:25.687 [139792000363320] DEBUG - Request: [127.0.0.1:41924 (Loopback)] GET /identity (9 live) #24
+Dec 28, 2026 04:34:26.003 [139792002472760] DEBUG - Request: [127.0.0.1:41928 (Loopback)] GET /system/messaging/clear_events/com.plexapp.agents.plexthememusic (10 live) #25 GZIP Token ()
+Dec 28, 2026 04:34:26.232 [139792000363320] DEBUG - Request: [127.0.0.1:41944 (Loopback)] GET /system/messaging/clear_events/org.musicbrainz.agents.music (10 live) #27 GZIP Token ()
+Dec 28, 2026 04:34:26.243 [139792002472760] DEBUG - Request: [127.0.0.1:41954 (Loopback)] GET /system/messaging/clear_events/com.plexapp.agents.themoviedb (9 live) #29 GZIP Token ()
+Dec 28, 2026 04:34:26.335 [139792000363320] DEBUG - Request: [127.0.0.1:41958 (Loopback)] GET /:/plugins/com.plexapp.system/resourceHashes (10 live) #2b GZIP Token ()
+Dec 28, 2026 04:34:26.350 [139792002472760] DEBUG - Request: [127.0.0.1:41966 (Loopback)] GET /:/plugins/com.plexapp.system/resourceHashes (10 live) #2d GZIP Token ()
+Dec 28, 2026 04:34:26.368 [139792000363320] DEBUG - Request: [127.0.0.1:41970 (Loopback)] GET /:/plugins/com.plexapp.system/messaging/function/X0J1bmRsZVNlcnZpY2U6QWxsU2VydmljZXM_/Y2VyZWFsMQoxCmxpc3QKMApyMAo_/Y2VyZWFsMQoxCmRpY3QKMApyMAo_ (10 live) #2e GZIP Token ()
+Dec 28, 2026 04:34:26.370 [139792002472760] DEBUG - Request: [127.0.0.1:41986 (Loopback)] GET / (11 live) #31 GZIP Token ()
+Dec 28, 2026 04:34:26.374 [139792002472760] DEBUG - Request: [127.0.0.1:42000 (Loopback)] GET / (11 live) #32 GZIP Token ()
+Dec 28, 2026 04:34:26.393 [139792002472760] DEBUG - Request: [127.0.0.1:42002 (Loopback)] GET /:/plugins/com.plexapp.system/messaging/function/X0FnZW50U2VydmljZTpVcGRhdGVJbmZv/Y2VyZWFsMQoxCmxpc3QKMApyMAo_/Y2VyZWFsMQo2CmRpY3QKbGlzdApkaWN0Cmxpc3QKbGlzdApsaXN0CjIKczMzCmNvbS5wbGV4YXBwLmFnZW50cy5wbGV4dGhlbWVtdXNpY3MxMAppZGVudGlmaWVycjEKczEwCmFnZW50X2luZm8xCnIyCjEwCnIzCnMxMQptZWRpYV90eXBlc25zMTIKYWNjZXB0c19mcm9tbnMxNApmYWxsYmFja19hZ2VudHI0CnMxNApjb250cmlidXRlc190b3I1CnM5Cmxhbmd1YWdlc2IxczIwCnBlcnNpc3Rfc3RvcmVkX2ZpbGVzaTAKczcKdmVyc2lvbmIwczE2CnByaW1hcnlfcHJvdmlkZXJiMHM1CnByZWZzczE2ClBsZXggVGhlbWUgTXVzaWNzNApuYW1lMQpzNwpUVl9TaG93MwpzMjYKY29tLnBsZXhhcHAuYWdlbnRzLnRoZXR2ZGJzMzQKY29tLnBsZXhhcHAuYWdlbnRzLnRoZXR2ZGJkdmRvcmRlcnMyOQpjb20ucGxleGFwcC5hZ2VudHMudGhlbW92aWVkYjEKczIKeG5yMAo_ (11 live) #34 GZIP Token ()
+Dec 28, 2026 04:34:26.395 [139791974689592] DEBUG - Request: [127.0.0.1:42006 (Loopback)] GET /:/plugins/com.plexapp.system/messaging/function/X0J1bmRsZVNlcnZpY2U6QWxsU2VydmljZXM_/Y2VyZWFsMQoxCmxpc3QKMApyMAo_/Y2VyZWFsMQoxCmRpY3QKMApyMAo_ (12 live) #36 GZIP Token ()
+Dec 28, 2026 04:34:26.428 [139792000363320] DEBUG - Request: [127.0.0.1:42008 (Loopback)] GET /:/plugins/com.plexapp.system/resourceHashes (10 live) #37 GZIP Token ()
+Dec 28, 2026 04:34:26.568 [139792002472760] DEBUG - Request: [127.0.0.1:42018 (Loopback)] GET /:/plugins/com.plexapp.system/messaging/function/X0J1bmRsZVNlcnZpY2U6QWxsU2VydmljZXM_/Y2VyZWFsMQoxCmxpc3QKMApyMAo_/Y2VyZWFsMQoxCmRpY3QKMApyMAo_ (10 live) #3b GZIP Token ()
+Dec 28, 2026 04:34:26.569 [139791974689592] DEBUG - Request: [127.0.0.1:42028 (Loopback)] GET / (11 live) #3d GZIP Token ()
+Dec 28, 2026 04:34:26.588 [139792000363320] DEBUG - Request: [127.0.0.1:42044 (Loopback)] GET /:/plugins/com.plexapp.agents.thetvdb (11 live) #3e GZIP Token ()
+Dec 28, 2026 04:37:20.487 [139792029948728] DEBUG - Completed: [172.30.99.1:54072] 200 GET /status/sessions/history/all (5 live) #43e 0ms 722 bytes (pipelined: 1)
+Dec 28, 2026 04:37:20.494 [139792000363320] DEBUG - Request: [172.30.99.1:54076 (Allowed Network (Subnet))] GET /status/sessions/history/all?sort=viewedAt:desc (5 live) #441
+Dec 28, 2026 04:37:20.494 [139792029948728] DEBUG - Completed: [172.30.99.1:54076] 200 GET /status/sessions/history/all?sort=viewedAt:desc (5 live) #441 0ms 722 bytes (pipelined: 1)
+Dec 28, 2026 04:37:20.504 [139791957822264] DEBUG - Request: [172.30.99.1:54080 (Allowed Network (Subnet))] GET /diagnostics/logs (5 live) #444
+Dec 28, 2026 04:37:20.504 [139791957822264] DEBUG - [Req#444] Diagnostics: Building logfile zip

@@ -1,0 +1,585 @@
+{
+ "access_with_admin_password": {
+  "GET /UI/Dashboard": {
+   "key": {
+    "status": 302,
+    "redirect": "http://127.0.0.1:9117/UI/Login",
+    "body_start": ""
+   },
+   "cookie": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "<!DOCTYPE html>\n\n<html lang=\"en\" xmlns=\"http://www.w3.org/1999/xhtml\">\n<head>\n    <meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge\" />\n    <meta name=\"viewpo"
+   },
+   "neither": {
+    "status": 302,
+    "redirect": "http://127.0.0.1:9117/UI/Login",
+    "body_start": ""
+   }
+  },
+  "GET /api/v2.0/indexers/all/results/torznab/api?t=indexers&configured=true": {
+   "key": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<indexers>\n  <indexer id=\"mediactl-lab\" configured=\"true\">\n    <title>Mediactl Lab</title>\n    <description>A static page"
+   },
+   "cookie": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<error code=\"100\" description=\"Invalid API Key\" />"
+   },
+   "neither": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<error code=\"100\" description=\"Invalid API Key\" />"
+   }
+  },
+  "GET /api/v2.0/indexers/all/results?Query=": {
+   "key": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "{\"Results\":[{\"FirstSeen\":\"0001-01-01T00:00:00\",\"Tracker\":\"Mediactl Lab\",\"TrackerId\":\"mediactl-lab\",\"TrackerType\":\"private\",\"CategoryDesc\":\"Movies/HD\",\"Blackhole"
+   },
+   "cookie": {
+    "status": 401,
+    "redirect": "",
+    "body_start": ""
+   },
+   "neither": {
+    "status": 401,
+    "redirect": "",
+    "body_start": ""
+   }
+  },
+  "GET /api/v2.0/indexers/mediactl-lab/config": {
+   "key": {
+    "status": 302,
+    "redirect": "http://127.0.0.1:9117/UI/Login",
+    "body_start": ""
+   },
+   "cookie": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "[{\"id\":\"sitelink\",\"type\":\"inputstring\",\"name\":\"Site Link\",\"value\":\"http://indexer/\"},{\"id\":\"username\",\"type\":\"inputstring\",\"name\":\"Username\",\"value\":\"lab-tracke"
+   },
+   "neither": {
+    "status": 302,
+    "redirect": "http://127.0.0.1:9117/UI/Login",
+    "body_start": ""
+   }
+  },
+  "GET /api/v2.0/indexers/mediactl-lab/results/torznab/api?t=caps": {
+   "key": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<caps>\n  <server title=\"Jackett\" />\n  <limits default=\"100\" max=\"100\" />\n  <searching>\n    <search available=\"yes\" suppor"
+   },
+   "cookie": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<error code=\"100\" description=\"Invalid API Key\" />"
+   },
+   "neither": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<error code=\"100\" description=\"Invalid API Key\" />"
+   }
+  },
+  "GET /api/v2.0/indexers/mediactl-lab/results/torznab/api?t=search&q=": {
+   "key": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<rss version=\"2.0\" xmlns:atom=\"http://www.w3.org/2005/Atom\" xmlns:torznab=\"http://torznab.com/schemas/2015/feed\">\n  <chan"
+   },
+   "cookie": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<error code=\"100\" description=\"Invalid API Key\" />"
+   },
+   "neither": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<error code=\"100\" description=\"Invalid API Key\" />"
+   }
+  },
+  "GET /api/v2.0/indexers?configured=true": {
+   "key": {
+    "status": 302,
+    "redirect": "http://127.0.0.1:9117/UI/Login",
+    "body_start": ""
+   },
+   "cookie": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "[{\"id\":\"mediactl-lab\",\"name\":\"Mediactl Lab\",\"description\":\"A static page in the test stack. Not a real site.\",\"type\":\"private\",\"configured\":true,\"site_link\":\"ht"
+   },
+   "neither": {
+    "status": 302,
+    "redirect": "http://127.0.0.1:9117/UI/Login",
+    "body_start": ""
+   }
+  },
+  "GET /api/v2.0/server/config": {
+   "key": {
+    "status": 401,
+    "redirect": "",
+    "body_start": ""
+   },
+   "cookie": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "{\"notices\":[],\"port\":9117,\"external\":true,\"local_bind_address\":\"127.0.0.1\",\"cors\":false,\"api_key\":\"33333333333333333333333333333333\",\"blackholedir\":null,\"update"
+   },
+   "neither": {
+    "status": 401,
+    "redirect": "",
+    "body_start": ""
+   }
+  },
+  "GET /api/v2.0/server/logs": {
+   "key": {
+    "status": 401,
+    "redirect": "",
+    "body_start": ""
+   },
+   "cookie": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "[{\"Level\":\"Info\",\"Message\":\"Torznab search in Mediactl Lab for Pioneer One S01E03 => Found 6 releases (from cache) [0ms]\",\"When\":\"2026-12-28T04:36:15.6896531+05"
+   },
+   "neither": {
+    "status": 401,
+    "redirect": "",
+    "body_start": ""
+   }
+  },
+  "GET /health": {
+   "key": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "{\"status\":\"OK\"}"
+   },
+   "cookie": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "{\"status\":\"OK\"}"
+   },
+   "neither": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "{\"status\":\"OK\"}"
+   }
+  },
+  "POST /api/v2.0/indexers/mediactl-lab/test": {
+   "key": {
+    "status": 302,
+    "redirect": "http://127.0.0.1:9117/UI/Login",
+    "body_start": ""
+   },
+   "cookie": {
+    "status": 204,
+    "redirect": "",
+    "body_start": ""
+   },
+   "neither": {
+    "status": 302,
+    "redirect": "http://127.0.0.1:9117/UI/Login",
+    "body_start": ""
+   }
+  }
+ },
+ "indexer_file_before": [
+  {
+   "id": "sitelink",
+   "type": "inputstring",
+   "value": "http://indexer/"
+  },
+  {
+   "id": "cookieheader",
+   "type": "hiddendata",
+   "value": ""
+  },
+  {
+   "id": "lasterror",
+   "type": "hiddendata",
+   "value": null
+  },
+  {
+   "id": "username",
+   "type": "inputstring",
+   "value": "lab-tracker-user"
+  },
+  {
+   "id": "password",
+   "type": "inputstring",
+   "value": "fake-protected-value"
+  },
+  {
+   "id": "passkey",
+   "type": "inputstring",
+   "value": "lab-tracker-passkey"
+  },
+  {
+   "id": "searchfreeleechonly",
+   "type": "inputbool",
+   "value": false
+  },
+  {
+   "id": "sortrequestedfromsite",
+   "type": "inputselect",
+   "value": "added"
+  },
+  {
+   "id": "tags",
+   "type": "inputtags",
+   "value": ""
+  }
+ ],
+ "indexer_file_after_setting_a_hidden_item": [
+  {
+   "id": "sitelink",
+   "type": "inputstring",
+   "value": "http://indexer/"
+  },
+  {
+   "id": "cookieheader",
+   "type": "hiddendata",
+   "value": "lab=1"
+  },
+  {
+   "id": "lasterror",
+   "type": "hiddendata",
+   "value": null
+  },
+  {
+   "id": "username",
+   "type": "inputstring",
+   "value": "lab-tracker-user"
+  },
+  {
+   "id": "password",
+   "type": "inputstring",
+   "value": "fake-protected-value"
+  },
+  {
+   "id": "passkey",
+   "type": "inputstring",
+   "value": "lab-tracker-passkey"
+  },
+  {
+   "id": "searchfreeleechonly",
+   "type": "inputbool",
+   "value": false
+  },
+  {
+   "id": "sortrequestedfromsite",
+   "type": "inputselect",
+   "value": "added"
+  },
+  {
+   "id": "tags",
+   "type": "inputtags",
+   "value": ""
+  }
+ ],
+ "indexer_file_after_a_post_without_password": [
+  {
+   "id": "sitelink",
+   "type": "inputstring",
+   "value": "http://indexer/"
+  },
+  {
+   "id": "cookieheader",
+   "type": "hiddendata",
+   "value": "lab=1"
+  },
+  {
+   "id": "lasterror",
+   "type": "hiddendata",
+   "value": null
+  },
+  {
+   "id": "username",
+   "type": "inputstring",
+   "value": "lab-tracker-user"
+  },
+  {
+   "id": "password",
+   "type": "inputstring",
+   "value": "fake-protected-value"
+  },
+  {
+   "id": "passkey",
+   "type": "inputstring",
+   "value": "lab-tracker-passkey"
+  },
+  {
+   "id": "searchfreeleechonly",
+   "type": "inputbool",
+   "value": false
+  },
+  {
+   "id": "sortrequestedfromsite",
+   "type": "inputselect",
+   "value": "added"
+  },
+  {
+   "id": "tags",
+   "type": "inputtags",
+   "value": ""
+  }
+ ],
+ "indexer_file_after_the_password_placeholder": [
+  {
+   "id": "sitelink",
+   "type": "inputstring",
+   "value": "http://indexer/"
+  },
+  {
+   "id": "cookieheader",
+   "type": "hiddendata",
+   "value": "lab=1"
+  },
+  {
+   "id": "lasterror",
+   "type": "hiddendata",
+   "value": null
+  },
+  {
+   "id": "username",
+   "type": "inputstring",
+   "value": "lab-tracker-user"
+  },
+  {
+   "id": "password",
+   "type": "inputstring",
+   "value": "fake-protected-value"
+  },
+  {
+   "id": "passkey",
+   "type": "inputstring",
+   "value": "lab-tracker-passkey"
+  },
+  {
+   "id": "searchfreeleechonly",
+   "type": "inputbool",
+   "value": false
+  },
+  {
+   "id": "sortrequestedfromsite",
+   "type": "inputselect",
+   "value": "added"
+  },
+  {
+   "id": "tags",
+   "type": "inputtags",
+   "value": ""
+  }
+ ],
+ "outage_after_cache_ttl": {
+  "first_failure_ms": null,
+  "last_failure_ms": null,
+  "watched_ms": 20000
+ },
+ "outage_after_flaresolverr": {
+  "first_failure_ms": 1,
+  "last_failure_ms": 584,
+  "watched_ms": 20000
+ },
+ "cookie_after_restart": 200,
+ "log_time": {
+  "newest": "2026-12-28T04:37:22.9933995+05:30",
+  "utc_now": "2026-12-27T23:07:23Z",
+  "container_zone": "Asia/Kolkata"
+ },
+ "login_page_alone_gives_a_session_without_a_password": 200,
+ "access_without_admin_password": {
+  "GET /UI/Dashboard": {
+   "key": {
+    "status": 302,
+    "redirect": "http://127.0.0.1:9117/UI/Login",
+    "body_start": ""
+   },
+   "cookie": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "<!DOCTYPE html>\n\n<html lang=\"en\" xmlns=\"http://www.w3.org/1999/xhtml\">\n<head>\n    <meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge\" />\n    <meta name=\"viewpo"
+   },
+   "neither": {
+    "status": 302,
+    "redirect": "http://127.0.0.1:9117/UI/Login",
+    "body_start": ""
+   }
+  },
+  "GET /api/v2.0/indexers/all/results/torznab/api?t=indexers&configured=true": {
+   "key": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<indexers>\n  <indexer id=\"mediactl-lab\" configured=\"true\">\n    <title>Mediactl Lab</title>\n    <description>A static page"
+   },
+   "cookie": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<error code=\"100\" description=\"Invalid API Key\" />"
+   },
+   "neither": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<error code=\"100\" description=\"Invalid API Key\" />"
+   }
+  },
+  "GET /api/v2.0/indexers/all/results?Query=": {
+   "key": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "{\"Results\":[{\"FirstSeen\":\"0001-01-01T00:00:00\",\"Tracker\":\"Mediactl Lab\",\"TrackerId\":\"mediactl-lab\",\"TrackerType\":\"private\",\"CategoryDesc\":\"Movies/HD\",\"Blackhole"
+   },
+   "cookie": {
+    "status": 401,
+    "redirect": "",
+    "body_start": ""
+   },
+   "neither": {
+    "status": 401,
+    "redirect": "",
+    "body_start": ""
+   }
+  },
+  "GET /api/v2.0/indexers/mediactl-lab/config": {
+   "key": {
+    "status": 302,
+    "redirect": "http://127.0.0.1:9117/UI/Login",
+    "body_start": ""
+   },
+   "cookie": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "[{\"id\":\"sitelink\",\"type\":\"inputstring\",\"name\":\"Site Link\",\"value\":\"http://indexer/\"},{\"id\":\"username\",\"type\":\"inputstring\",\"name\":\"Username\",\"value\":\"lab-tracke"
+   },
+   "neither": {
+    "status": 302,
+    "redirect": "http://127.0.0.1:9117/UI/Login",
+    "body_start": ""
+   }
+  },
+  "GET /api/v2.0/indexers/mediactl-lab/results/torznab/api?t=caps": {
+   "key": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<caps>\n  <server title=\"Jackett\" />\n  <limits default=\"100\" max=\"100\" />\n  <searching>\n    <search available=\"yes\" suppor"
+   },
+   "cookie": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<error code=\"100\" description=\"Invalid API Key\" />"
+   },
+   "neither": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<error code=\"100\" description=\"Invalid API Key\" />"
+   }
+  },
+  "GET /api/v2.0/indexers/mediactl-lab/results/torznab/api?t=search&q=": {
+   "key": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<rss version=\"2.0\" xmlns:atom=\"http://www.w3.org/2005/Atom\" xmlns:torznab=\"http://torznab.com/schemas/2015/feed\">\n  <chan"
+   },
+   "cookie": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<error code=\"100\" description=\"Invalid API Key\" />"
+   },
+   "neither": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<error code=\"100\" description=\"Invalid API Key\" />"
+   }
+  },
+  "GET /api/v2.0/indexers?configured=true": {
+   "key": {
+    "status": 302,
+    "redirect": "http://127.0.0.1:9117/UI/Login",
+    "body_start": ""
+   },
+   "cookie": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "[{\"id\":\"mediactl-lab\",\"name\":\"Mediactl Lab\",\"description\":\"A static page in the test stack. Not a real site.\",\"type\":\"private\",\"configured\":true,\"site_link\":\"ht"
+   },
+   "neither": {
+    "status": 302,
+    "redirect": "http://127.0.0.1:9117/UI/Login",
+    "body_start": ""
+   }
+  },
+  "GET /api/v2.0/server/config": {
+   "key": {
+    "status": 401,
+    "redirect": "",
+    "body_start": ""
+   },
+   "cookie": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "{\"notices\":[],\"port\":9117,\"external\":true,\"local_bind_address\":\"127.0.0.1\",\"cors\":false,\"api_key\":\"33333333333333333333333333333333\",\"blackholedir\":null,\"update"
+   },
+   "neither": {
+    "status": 401,
+    "redirect": "",
+    "body_start": ""
+   }
+  },
+  "GET /api/v2.0/server/logs": {
+   "key": {
+    "status": 401,
+    "redirect": "",
+    "body_start": ""
+   },
+   "cookie": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "[{\"Level\":\"Error\",\"Message\":\"System.Exception: FlareSolverr API URL is invalid. Example: http://127.0.0.1:8191\\n\\n[v0.25.295.0] System.Exception: FlareSolverr A"
+   },
+   "neither": {
+    "status": 401,
+    "redirect": "",
+    "body_start": ""
+   }
+  },
+  "GET /health": {
+   "key": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "{\"status\":\"OK\"}"
+   },
+   "cookie": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "{\"status\":\"OK\"}"
+   },
+   "neither": {
+    "status": 200,
+    "redirect": "",
+    "body_start": "{\"status\":\"OK\"}"
+   }
+  },
+  "POST /api/v2.0/indexers/mediactl-lab/test": {
+   "key": {
+    "status": 302,
+    "redirect": "http://127.0.0.1:9117/UI/Login",
+    "body_start": ""
+   },
+   "cookie": {
+    "status": 204,
+    "redirect": "",
+    "body_start": ""
+   },
+   "neither": {
+    "status": 302,
+    "redirect": "http://127.0.0.1:9117/UI/Login",
+    "body_start": ""
+   }
+  }
+ }
+}

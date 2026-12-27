@@ -1,0 +1,7 @@
+{
+ "downloadClientWorkingFolders": "_UNPACK_|_FAILED_",
+ "enableCompletedDownloadHandling": true,
+ "checkForFinishedDownloadInterval": 1,
+ "autoRedownloadFailed": true,
+ "id": 1
+}

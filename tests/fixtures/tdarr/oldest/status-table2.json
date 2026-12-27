@@ -1,0 +1,99 @@
+{
+ "array": [
+  {
+   "_id": "/media/tdarr/quick.mkv",
+   "file": "/media/tdarr/quick.mkv",
+   "DB": "lab-library",
+   "footprintId": "0RoBPtjm6w",
+   "hasClosedCaptions": false,
+   "container": "mkv",
+   "scannerReads": {
+    "ffProbeRead": "success"
+   },
+   "ffProbeData": {
+    "format": {},
+    "streams": [
+     {
+      "codec_name": "hevc",
+      "codec_type": "video",
+      "tags": {},
+      "width": 640,
+      "height": 360
+     }
+    ]
+   },
+   "file_size": 0.03125286102294922,
+   "video_resolution": "480p",
+   "fileMedium": "video",
+   "video_codec_name": "hevc",
+   "audio_codec_name": "",
+   "lastPluginDetails": "none",
+   "createdAt": 1798412848855,
+   "bit_rate": 26216,
+   "duration": 10,
+   "statSync": {
+    "mtimeMs": 1798412846837.634,
+    "ctimeMs": 1798412848844.6545
+   },
+   "HealthCheck": "Queued",
+   "TranscodeDecisionMaker": "Transcode success",
+   "lastHealthCheckDate": 1798412848855,
+   "holdUntil": 0,
+   "lastTranscodeDate": 1798412848855,
+   "bumped": false,
+   "history": "",
+   "oldSize": 0.00012339744716882706,
+   "newSize": 3.0520372092723846e-05,
+   "newVsOldRatio": "24.73",
+   "videoStreamIndex": 0,
+   "originalFile": {
+    "_id": "/media/tdarr/quick.mkv",
+    "file": "/media/tdarr/quick.mkv",
+    "DB": "lab-library",
+    "footprintId": "0RoBPtjm6w",
+    "hasClosedCaptions": false,
+    "container": "mkv",
+    "scannerReads": {
+     "ffProbeRead": "success"
+    },
+    "ffProbeData": {
+     "format": {},
+     "streams": [
+      {
+       "codec_name": "h264",
+       "codec_type": "video",
+       "tags": {},
+       "width": 640,
+       "height": 360
+      }
+     ]
+    },
+    "file_size": 0.1263589859008789,
+    "video_resolution": "480p",
+    "fileMedium": "video",
+    "video_codec_name": "h264",
+    "audio_codec_name": "",
+    "lastPluginDetails": "none",
+    "createdAt": 1798412693044,
+    "bit_rate": 105997,
+    "duration": 10,
+    "statSync": {
+     "mtimeMs": 1798412629767.7903,
+     "ctimeMs": 1798412629891.4116
+    },
+    "HealthCheck": "Queued",
+    "TranscodeDecisionMaker": "Queued",
+    "lastHealthCheckDate": 0,
+    "holdUntil": 0,
+    "lastTranscodeDate": 0,
+    "bumped": false,
+    "history": "",
+    "oldSize": 0,
+    "newSize": 0,
+    "newVsOldRatio": 0,
+    "videoStreamIndex": 0
+   }
+  }
+ ],
+ "totalCount": 1
+}

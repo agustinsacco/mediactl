@@ -1,0 +1,41 @@
+[
+ {
+  "id": "mediactl-lab",
+  "name": "Mediactl Lab",
+  "description": "A static page in the test stack. Not a real site.",
+  "type": "private",
+  "configured": true,
+  "site_link": "http://indexer/",
+  "alternativesitelinks": [],
+  "language": "en-US",
+  "tags": [],
+  "last_error": "",
+  "potatoenabled": true,
+  "caps": [
+   {
+    "ID": "2000",
+    "Name": "Movies"
+   },
+   {
+    "ID": "2040",
+    "Name": "Movies/HD"
+   },
+   {
+    "ID": "5000",
+    "Name": "TV"
+   },
+   {
+    "ID": "5040",
+    "Name": "TV/HD"
+   },
+   {
+    "ID": "100002",
+    "Name": "Episodes"
+   },
+   {
+    "ID": "100001",
+    "Name": "Movies"
+   }
+  ]
+ }
+]

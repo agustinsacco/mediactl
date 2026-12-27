@@ -1,0 +1,271 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:torznab="http://torznab.com/schemas/2015/feed">
+  <channel>
+    <atom:link href="http://127.0.0.1:9117/" rel="self" type="application/rss+xml" />
+    <title>Mediactl Lab</title>
+    <description>A static page in the test stack. Not a real site.</description>
+    <link>http://indexer/</link>
+    <language>en-US</language>
+    <category>search</category>
+    <item>
+      <title>Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-LAB</title>
+      <guid>http://indexer/torrents/Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-LAB.torrent</guid>
+      <jackettindexer id="mediactl-lab">Mediactl Lab</jackettindexer>
+      <type>private</type>
+      <comments>http://indexer/details/Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-LAB</comments>
+      <pubDate>Sat, 26 Dec 2026 05:04:02 +0530</pubDate>
+      <size>1073741824</size>
+      <description />
+      <link>http://127.0.0.1:9117/dl/mediactl-lab/?jackett_apikey=33333333333333333333333333333333&amp;path=ZmFrZS1wcm90ZWN0ZWQtbGluaw&amp;file=Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-LAB</link>
+      <category>2040</category>
+      <category>100001</category>
+      <enclosure url="http://127.0.0.1:9117/dl/mediactl-lab/?jackett_apikey=33333333333333333333333333333333&amp;path=ZmFrZS1wcm90ZWN0ZWQtbGluaw&amp;file=Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-LAB" length="1073741824" type="application/x-bittorrent" />
+      <torznab:attr name="category" value="2040" />
+      <torznab:attr name="category" value="100001" />
+      <torznab:attr name="seeders" value="50" />
+      <torznab:attr name="peers" value="52" />
+      <torznab:attr name="downloadvolumefactor" value="0" />
+      <torznab:attr name="uploadvolumefactor" value="1" />
+    </item>
+    <item>
+      <title>Big.Buck.Bunny.2008.720p.WEB-DL.DD5.1.H264-SLOW</title>
+      <guid>http://indexer/torrents/Big.Buck.Bunny.2008.720p.WEB-DL.DD5.1.H264-SLOW.torrent</guid>
+      <jackettindexer id="mediactl-lab">Mediactl Lab</jackettindexer>
+      <type>private</type>
+      <comments>http://indexer/details/Big.Buck.Bunny.2008.720p.WEB-DL.DD5.1.H264-SLOW</comments>
+      <pubDate>Sat, 26 Dec 2026 05:03:02 +0530</pubDate>
+      <size>536870912</size>
+      <description />
+      <link>http://127.0.0.1:9117/dl/mediactl-lab/?jackett_apikey=33333333333333333333333333333333&amp;path=ZmFrZS1wcm90ZWN0ZWQtbGluaw&amp;file=Big.Buck.Bunny.2008.720p.WEB-DL.DD5.1.H264-SLOW</link>
+      <category>2040</category>
+      <category>100001</category>
+      <enclosure url="http://127.0.0.1:9117/dl/mediactl-lab/?jackett_apikey=33333333333333333333333333333333&amp;path=ZmFrZS1wcm90ZWN0ZWQtbGluaw&amp;file=Big.Buck.Bunny.2008.720p.WEB-DL.DD5.1.H264-SLOW" length="536870912" type="application/x-bittorrent" />
+      <torznab:attr name="category" value="2040" />
+      <torznab:attr name="category" value="100001" />
+      <torznab:attr name="seeders" value="40" />
+      <torznab:attr name="peers" value="42" />
+      <torznab:attr name="downloadvolumefactor" value="0" />
+      <torznab:attr name="uploadvolumefactor" value="1" />
+    </item>
+    <item>
+      <title>Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-DEAD</title>
+      <guid>http://indexer/torrents/Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-DEAD.torrent</guid>
+      <jackettindexer id="mediactl-lab">Mediactl Lab</jackettindexer>
+      <type>private</type>
+      <comments>http://indexer/details/Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-DEAD</comments>
+      <pubDate>Sat, 26 Dec 2026 05:02:02 +0530</pubDate>
+      <size>1073741824</size>
+      <description />
+      <link>http://127.0.0.1:9117/dl/mediactl-lab/?jackett_apikey=33333333333333333333333333333333&amp;path=ZmFrZS1wcm90ZWN0ZWQtbGluaw&amp;file=Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-DEAD</link>
+      <category>2040</category>
+      <category>100001</category>
+      <enclosure url="http://127.0.0.1:9117/dl/mediactl-lab/?jackett_apikey=33333333333333333333333333333333&amp;path=ZmFrZS1wcm90ZWN0ZWQtbGluaw&amp;file=Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-DEAD" length="1073741824" type="application/x-bittorrent" />
+      <torznab:attr name="category" value="2040" />
+      <torznab:attr name="category" value="100001" />
+      <torznab:attr name="seeders" value="0" />
+      <torznab:attr name="peers" value="2" />
+      <torznab:attr name="downloadvolumefactor" value="0" />
+      <torznab:attr name="uploadvolumefactor" value="1" />
+    </item>
+    <item>
+      <title>Sintel.2010.1080p.WEB-DL.DD5.1.H264-LAB</title>
+      <guid>http://indexer/torrents/Sintel.2010.1080p.WEB-DL.DD5.1.H264-LAB.torrent</guid>
+      <jackettindexer id="mediactl-lab">Mediactl Lab</jackettindexer>
+      <type>private</type>
+      <comments>http://indexer/details/Sintel.2010.1080p.WEB-DL.DD5.1.H264-LAB</comments>
+      <pubDate>Sat, 26 Dec 2026 05:01:02 +0530</pubDate>
+      <size>1073741824</size>
+      <description />
+      <link>http://127.0.0.1:9117/dl/mediactl-lab/?jackett_apikey=33333333333333333333333333333333&amp;path=ZmFrZS1wcm90ZWN0ZWQtbGluaw&amp;file=Sintel.2010.1080p.WEB-DL.DD5.1.H264-LAB</link>
+      <category>2040</category>
+      <category>100001</category>
+      <enclosure url="http://127.0.0.1:9117/dl/mediactl-lab/?jackett_apikey=33333333333333333333333333333333&amp;path=ZmFrZS1wcm90ZWN0ZWQtbGluaw&amp;file=Sintel.2010.1080p.WEB-DL.DD5.1.H264-LAB" length="1073741824" type="application/x-bittorrent" />
+      <torznab:attr name="category" value="2040" />
+      <torznab:attr name="category" value="100001" />
+      <torznab:attr name="seeders" value="30" />
+      <torznab:attr name="peers" value="32" />
+      <torznab:attr name="downloadvolumefactor" value="0" />
+      <torznab:attr name="uploadvolumefactor" value="1" />
+    </item>
+    <item>
+      <title>Sintel.2010.1080p.WEB-DL.DD5.1.H264-REFUSED</title>
+      <guid>http://indexer/torrents/Sintel.2010.1080p.WEB-DL.DD5.1.H264-REFUSED.torrent</guid>
+      <jackettindexer id="mediactl-lab">Mediactl Lab</jackettindexer>
+      <type>private</type>
+      <comments>http://indexer/details/Sintel.2010.1080p.WEB-DL.DD5.1.H264-REFUSED</comments>
+      <pubDate>Sat, 26 Dec 2026 05:00:02 +0530</pubDate>
+      <size>1073741824</size>
+      <description />
+      <link>http://127.0.0.1:9117/dl/mediactl-lab/?jackett_apikey=33333333333333333333333333333333&amp;path=ZmFrZS1wcm90ZWN0ZWQtbGluaw&amp;file=Sintel.2010.1080p.WEB-DL.DD5.1.H264-REFUSED</link>
+      <category>2040</category>
+      <category>100001</category>
+      <enclosure url="http://127.0.0.1:9117/dl/mediactl-lab/?jackett_apikey=33333333333333333333333333333333&amp;path=ZmFrZS1wcm90ZWN0ZWQtbGluaw&amp;file=Sintel.2010.1080p.WEB-DL.DD5.1.H264-REFUSED" length="1073741824" type="application/x-bittorrent" />
+      <torznab:attr name="category" value="2040" />
+      <torznab:attr name="category" value="100001" />
+      <torznab:attr name="seeders" value="20" />
+      <torznab:attr name="peers" value="22" />
+      <torznab:attr name="downloadvolumefactor" value="0" />
+      <torznab:attr name="uploadvolumefactor" value="1" />
+    </item>
+    <item>
+      <title>Sintel.2010.1080p.WEB-DL.DD5.1.H264-HTML</title>
+      <guid>http://indexer/html</guid>
+      <jackettindexer id="mediactl-lab">Mediactl Lab</jackettindexer>
+      <type>private</type>
+      <comments>http://indexer/details/Sintel.2010.1080p.WEB-DL.DD5.1.H264-HTML</comments>
+      <pubDate>Sat, 26 Dec 2026 04:59:02 +0530</pubDate>
+      <size>1073741824</size>
+      <description />
+      <link>http://127.0.0.1:9117/dl/mediactl-lab/?jackett_apikey=33333333333333333333333333333333&amp;path=ZmFrZS1wcm90ZWN0ZWQtbGluaw&amp;file=Sintel.2010.1080p.WEB-DL.DD5.1.H264-HTML</link>
+      <category>2040</category>
+      <category>100001</category>
+      <enclosure url="http://127.0.0.1:9117/dl/mediactl-lab/?jackett_apikey=33333333333333333333333333333333&amp;path=ZmFrZS1wcm90ZWN0ZWQtbGluaw&amp;file=Sintel.2010.1080p.WEB-DL.DD5.1.H264-HTML" length="1073741824" type="application/x-bittorrent" />
+      <torznab:attr name="category" value="2040" />
+      <torznab:attr name="category" value="100001" />
+      <torznab:attr name="seeders" value="10" />
+      <torznab:attr name="peers" value="12" />
+      <torznab:attr name="downloadvolumefactor" value="0" />
+      <torznab:attr name="uploadvolumefactor" value="1" />
+    </item>
+    <item>
+      <title>Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT</title>
+      <guid>http://indexer/torrents/Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT.torrent</guid>
+      <jackettindexer id="mediactl-lab">Mediactl Lab</jackettindexer>
+      <type>private</type>
+      <comments>http://indexer/details/Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT</comments>
+      <pubDate>Sat, 26 Dec 2026 04:58:02 +0530</pubDate>
+      <size>1073741824</size>
+      <description />
+      <link>http://127.0.0.1:9117/dl/mediactl-lab/?jackett_apikey=33333333333333333333333333333333&amp;path=ZmFrZS1wcm90ZWN0ZWQtbGluaw&amp;file=Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT</link>
+      <category>2040</category>
+      <category>100001</category>
+      <enclosure url="http://127.0.0.1:9117/dl/mediactl-lab/?jackett_apikey=33333333333333333333333333333333&amp;path=ZmFrZS1wcm90ZWN0ZWQtbGluaw&amp;file=Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT" length="1073741824" type="application/x-bittorrent" />
+      <torznab:attr name="category" value="2040" />
+      <torznab:attr name="category" value="100001" />
+      <torznab:attr name="seeders" value="30" />
+      <torznab:attr name="peers" value="32" />
+      <torznab:attr name="downloadvolumefactor" value="0" />
+      <torznab:attr name="uploadvolumefactor" value="1" />
+    </item>
+    <item>
+      <title>Tears.of.Steel.2012.720p.WEB-DL.DD5.1.H264-STALLED</title>
+      <guid>http://indexer/torrents/Tears.of.Steel.2012.720p.WEB-DL.DD5.1.H264-STALLED.torrent</guid>
+      <jackettindexer id="mediactl-lab">Mediactl Lab</jackettindexer>
+      <type>private</type>
+      <comments>http://indexer/details/Tears.of.Steel.2012.720p.WEB-DL.DD5.1.H264-STALLED</comments>
+      <pubDate>Sat, 26 Dec 2026 04:57:02 +0530</pubDate>
+      <size>536870912</size>
+      <description />
+      <link>http://127.0.0.1:9117/dl/mediactl-lab/?jackett_apikey=33333333333333333333333333333333&amp;path=ZmFrZS1wcm90ZWN0ZWQtbGluaw&amp;file=Tears.of.Steel.2012.720p.WEB-DL.DD5.1.H264-STALLED</link>
+      <category>2040</category>
+      <category>100001</category>
+      <enclosure url="http://127.0.0.1:9117/dl/mediactl-lab/?jackett_apikey=33333333333333333333333333333333&amp;path=ZmFrZS1wcm90ZWN0ZWQtbGluaw&amp;file=Tears.of.Steel.2012.720p.WEB-DL.DD5.1.H264-STALLED" length="536870912" type="application/x-bittorrent" />
+      <torznab:attr name="category" value="2040" />
+      <torznab:attr name="category" value="100001" />
+      <torznab:attr name="seeders" value="5" />
+      <torznab:attr name="peers" value="7" />
+      <torznab:attr name="downloadvolumefactor" value="0" />
+      <torznab:attr name="uploadvolumefactor" value="1" />
+    </item>
+    <item>
+      <title>Pioneer.One.S01E01.1080p.WEB-DL.DD5.1.H264-LAB</title>
+      <guid>http://indexer/torrents/Pioneer.One.S01E01.1080p.WEB-DL.DD5.1.H264-LAB.torrent</guid>
+      <jackettindexer id="mediactl-lab">Mediactl Lab</jackettindexer>
+      <type>private</type>
+      <comments>http://indexer/details/Pioneer.One.S01E01.1080p.WEB-DL.DD5.1.H264-LAB</comments>
+      <pubDate>Sat, 26 Dec 2026 04:56:02 +0530</pubDate>
+      <size>1073741824</size>
+      <description />
+      <link>http://127.0.0.1:9117/dl/mediactl-lab/?jackett_apikey=33333333333333333333333333333333&amp;path=ZmFrZS1wcm90ZWN0ZWQtbGluaw&amp;file=Pioneer.One.S01E01.1080p.WEB-DL.DD5.1.H264-LAB</link>
+      <category>5040</category>
+      <category>100002</category>
+      <enclosure url="http://127.0.0.1:9117/dl/mediactl-lab/?jackett_apikey=33333333333333333333333333333333&amp;path=ZmFrZS1wcm90ZWN0ZWQtbGluaw&amp;file=Pioneer.One.S01E01.1080p.WEB-DL.DD5.1.H264-LAB" length="1073741824" type="application/x-bittorrent" />
+      <torznab:attr name="category" value="5040" />
+      <torznab:attr name="category" value="100002" />
+      <torznab:attr name="seeders" value="50" />
+      <torznab:attr name="peers" value="52" />
+      <torznab:attr name="downloadvolumefactor" value="0" />
+      <torznab:attr name="uploadvolumefactor" value="1" />
+    </item>
+    <item>
+      <title>Pioneer.One.S01E01.720p.WEB-DL.DD5.1.H264-SLOW</title>
+      <guid>http://indexer/torrents/Pioneer.One.S01E01.720p.WEB-DL.DD5.1.H264-SLOW.torrent</guid>
+      <jackettindexer id="mediactl-lab">Mediactl Lab</jackettindexer>
+      <type>private</type>
+      <comments>http://indexer/details/Pioneer.One.S01E01.720p.WEB-DL.DD5.1.H264-SLOW</comments>
+      <pubDate>Sat, 26 Dec 2026 04:55:02 +0530</pubDate>
+      <size>536870912</size>
+      <description />
+      <link>http://127.0.0.1:9117/dl/mediactl-lab/?jackett_apikey=33333333333333333333333333333333&amp;path=ZmFrZS1wcm90ZWN0ZWQtbGluaw&amp;file=Pioneer.One.S01E01.720p.WEB-DL.DD5.1.H264-SLOW</link>
+      <category>5040</category>
+      <category>100002</category>
+      <enclosure url="http://127.0.0.1:9117/dl/mediactl-lab/?jackett_apikey=33333333333333333333333333333333&amp;path=ZmFrZS1wcm90ZWN0ZWQtbGluaw&amp;file=Pioneer.One.S01E01.720p.WEB-DL.DD5.1.H264-SLOW" length="536870912" type="application/x-bittorrent" />
+      <torznab:attr name="category" value="5040" />
+      <torznab:attr name="category" value="100002" />
+      <torznab:attr name="seeders" value="40" />
+      <torznab:attr name="peers" value="42" />
+      <torznab:attr name="downloadvolumefactor" value="0" />
+      <torznab:attr name="uploadvolumefactor" value="1" />
+    </item>
+    <item>
+      <title>Pioneer.One.S01E02.1080p.WEB-DL.DD5.1.H264-REFUSED</title>
+      <guid>http://indexer/torrents/Pioneer.One.S01E02.1080p.WEB-DL.DD5.1.H264-REFUSED.torrent</guid>
+      <jackettindexer id="mediactl-lab">Mediactl Lab</jackettindexer>
+      <type>private</type>
+      <comments>http://indexer/details/Pioneer.One.S01E02.1080p.WEB-DL.DD5.1.H264-REFUSED</comments>
+      <pubDate>Sat, 26 Dec 2026 04:54:02 +0530</pubDate>
+      <size>1073741824</size>
+      <description />
+      <link>http://127.0.0.1:9117/dl/mediactl-lab/?jackett_apikey=33333333333333333333333333333333&amp;path=ZmFrZS1wcm90ZWN0ZWQtbGluaw&amp;file=Pioneer.One.S01E02.1080p.WEB-DL.DD5.1.H264-REFUSED</link>
+      <category>5040</category>
+      <category>100002</category>
+      <enclosure url="http://127.0.0.1:9117/dl/mediactl-lab/?jackett_apikey=33333333333333333333333333333333&amp;path=ZmFrZS1wcm90ZWN0ZWQtbGluaw&amp;file=Pioneer.One.S01E02.1080p.WEB-DL.DD5.1.H264-REFUSED" length="1073741824" type="application/x-bittorrent" />
+      <torznab:attr name="category" value="5040" />
+      <torznab:attr name="category" value="100002" />
+      <torznab:attr name="seeders" value="20" />
+      <torznab:attr name="peers" value="22" />
+      <torznab:attr name="downloadvolumefactor" value="0" />
+      <torznab:attr name="uploadvolumefactor" value="1" />
+    </item>
+    <item>
+      <title>Pioneer.One.S01E03.1080p.WEB-DL.DD5.1.H264-SHORT</title>
+      <guid>http://indexer/torrents/Pioneer.One.S01E03.1080p.WEB-DL.DD5.1.H264-SHORT.torrent</guid>
+      <jackettindexer id="mediactl-lab">Mediactl Lab</jackettindexer>
+      <type>private</type>
+      <comments>http://indexer/details/Pioneer.One.S01E03.1080p.WEB-DL.DD5.1.H264-SHORT</comments>
+      <pubDate>Sat, 26 Dec 2026 04:52:02 +0530</pubDate>
+      <size>1073741824</size>
+      <description />
+      <link>http://127.0.0.1:9117/dl/mediactl-lab/?jackett_apikey=33333333333333333333333333333333&amp;path=ZmFrZS1wcm90ZWN0ZWQtbGluaw&amp;file=Pioneer.One.S01E03.1080p.WEB-DL.DD5.1.H264-SHORT</link>
+      <category>5040</category>
+      <category>100002</category>
+      <enclosure url="http://127.0.0.1:9117/dl/mediactl-lab/?jackett_apikey=33333333333333333333333333333333&amp;path=ZmFrZS1wcm90ZWN0ZWQtbGluaw&amp;file=Pioneer.One.S01E03.1080p.WEB-DL.DD5.1.H264-SHORT" length="1073741824" type="application/x-bittorrent" />
+      <torznab:attr name="category" value="5040" />
+      <torznab:attr name="category" value="100002" />
+      <torznab:attr name="seeders" value="30" />
+      <torznab:attr name="peers" value="32" />
+      <torznab:attr name="downloadvolumefactor" value="0" />
+      <torznab:attr name="uploadvolumefactor" value="1" />
+    </item>
+    <item>
+      <title>Pioneer.One.S01E03.720p.WEB-DL.DD5.1.H264-STALLED</title>
+      <guid>http://indexer/torrents/Pioneer.One.S01E03.720p.WEB-DL.DD5.1.H264-STALLED.torrent</guid>
+      <jackettindexer id="mediactl-lab">Mediactl Lab</jackettindexer>
+      <type>private</type>
+      <comments>http://indexer/details/Pioneer.One.S01E03.720p.WEB-DL.DD5.1.H264-STALLED</comments>
+      <pubDate>Sat, 26 Dec 2026 04:51:02 +0530</pubDate>
+      <size>536870912</size>
+      <description />
+      <link>http://127.0.0.1:9117/dl/mediactl-lab/?jackett_apikey=33333333333333333333333333333333&amp;path=ZmFrZS1wcm90ZWN0ZWQtbGluaw&amp;file=Pioneer.One.S01E03.720p.WEB-DL.DD5.1.H264-STALLED</link>
+      <category>5040</category>
+      <category>100002</category>
+      <enclosure url="http://127.0.0.1:9117/dl/mediactl-lab/?jackett_apikey=33333333333333333333333333333333&amp;path=ZmFrZS1wcm90ZWN0ZWQtbGluaw&amp;file=Pioneer.One.S01E03.720p.WEB-DL.DD5.1.H264-STALLED" length="536870912" type="application/x-bittorrent" />
+      <torznab:attr name="category" value="5040" />
+      <torznab:attr name="category" value="100002" />
+      <torznab:attr name="seeders" value="5" />
+      <torznab:attr name="peers" value="7" />
+      <torznab:attr name="downloadvolumefactor" value="0" />
+      <torznab:attr name="uploadvolumefactor" value="1" />
+    </item>
+  </channel>
+</rss>

@@ -1,0 +1,25 @@
+{
+ "name": "EpisodeSearch",
+ "commandName": "Episode Search",
+ "body": {
+  "episodeIds": [
+   3
+  ],
+  "sendUpdatesToClient": true,
+  "updateScheduledTask": true,
+  "isLongRunning": false,
+  "requiresDiskAccess": false,
+  "isExclusive": false,
+  "name": "EpisodeSearch",
+  "trigger": "manual",
+  "suppressMessages": false
+ },
+ "priority": "normal",
+ "status": "queued",
+ "result": "unknown",
+ "queued": "2026-12-27T23:06:15Z",
+ "trigger": "manual",
+ "sendUpdatesToClient": true,
+ "updateScheduledTask": true,
+ "id": 13
+}
