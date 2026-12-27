@@ -1,11 +1,20 @@
 //! The two output formats: text for people, JSON for programs.
 
 use std::fmt::Write as _;
+use std::sync::LazyLock;
 
+use regex::{Captures, Regex};
 use serde_json::{Value, json};
+use url::Url;
 
 use super::error::Error;
 use super::redact::Redactor;
+
+static LINK: LazyLock<Regex> = LazyLock::new(|| {
+    // Invariant: the pattern is a constant, and a test uses it.
+    Regex::new(r#"(?i)(?:magnet:|[a-z][a-z0-9+.-]*://)[^\s"'<>]*"#)
+        .expect("a constant pattern compiles")
+});
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
@@ -149,6 +158,21 @@ pub fn app_words(text: &str) -> String {
     words.chars().take(MOST_CHARACTERS).collect()
 }
 
+/// Cuts every link in the words of an app down to its host. The path and the query of a torrent link can hold a passkey,
+/// and no pattern can tell which part it is.
+#[must_use]
+pub fn without_links(text: &str) -> String {
+    // An invisible character could hide the start of a link.
+    LINK.replace_all(&printable(text), |link: &Captures<'_>| {
+        let url = Url::parse(&link[0]).ok();
+        match url.as_ref().and_then(|url| Some((url, url.host_str()?))) {
+            Some((url, host)) => format!("{}://{host}/...", url.scheme()),
+            None => "(link)".to_owned(),
+        }
+    })
+    .into_owned()
+}
+
 /// One line for one item, whatever the remote text holds.
 #[must_use]
 pub fn line(text: &str) -> String {
@@ -204,6 +228,24 @@ pub fn human_bytes(bytes: u64) -> String {
     } else {
         format!("{}.{}{}", tenths / 10, tenths % 10, UNITS[unit])
     }
+}
+
+/// `512` is `8m32s`. Only the two largest units are shown.
+#[must_use]
+pub fn human_seconds(seconds: u64) -> String {
+    let units = [
+        (seconds / 86_400, "d"),
+        (seconds / 3600 % 24, "h"),
+        (seconds / 60 % 60, "m"),
+        (seconds % 60, "s"),
+    ];
+    let first = units.iter().position(|(count, _)| *count > 0).unwrap_or(3);
+    units[first..]
+        .iter()
+        .take(2)
+        .filter(|(count, _)| *count > 0 || seconds == 0)
+        .map(|(count, unit)| format!("{count}{unit}"))
+        .collect()
 }
 
 /// `{"free_bytes": 1500}` is `free=1.5kB`. Other facts are `key=value`.
@@ -270,6 +312,38 @@ mod tests {
         assert_eq!(fact("free_bytes", &json!(1500)), "free=1.5kB");
         assert_eq!(fact("down_bytes_per_second", &json!(2000)), "down=2kB/s");
         assert_eq!(fact("queued", &json!(3)), "queued=3");
+    }
+
+    #[test]
+    fn a_link_keeps_only_its_host() {
+        for (text, expected) in [
+            (
+                "Get [http://t.example:80/dl/pass123?key=a] failed",
+                "Get [http://t.example/... failed",
+            ),
+            ("HTTPS://user:pw@t.example/x", "https://t.example/..."),
+            ("udp://t.example:6969/abc/announce", "udp://t.example/..."),
+            ("magnet:?xt=urn:btih:abc&tr=x", "(link)"),
+            ("http\u{200e}://t.example/pass123", "http://t.example/..."),
+            ("http://[bad/pass123", "(link)"),
+            ("1.0 GB is larger: 1x2", "1.0 GB is larger: 1x2"),
+        ] {
+            assert_eq!(without_links(text), expected);
+        }
+    }
+
+    #[test]
+    fn durations_are_short() {
+        for (seconds, expected) in [
+            (0, "0s"),
+            (59, "59s"),
+            (60, "1m"),
+            (512, "8m32s"),
+            (3601, "1h"),
+            (93_784, "1d2h"),
+        ] {
+            assert_eq!(human_seconds(seconds), expected);
+        }
     }
 
     #[test]
