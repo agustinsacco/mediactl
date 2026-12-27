@@ -229,7 +229,7 @@ pub fn create_private_dir(path: &Path) -> Result<()> {
 
 /// Held from the read to the rename of every change to the config or the secret store.
 pub struct ConfigLock {
-    _file: File,
+    _file: FileLock,
 }
 
 impl ConfigLock {
@@ -239,33 +239,46 @@ impl ConfigLock {
     }
 
     fn acquire_within(config_file: &Path, wait: Duration) -> Result<Self> {
-        let directory = directory_of(config_file);
+        let path = directory_of(config_file).join("mediactl.lock");
+        let lock = FileLock::acquire(&path, wait)?;
+        lock.map(|file| Self { _file: file }).ok_or_else(|| {
+            Error::new(
+                ErrorKind::Timeout,
+                "Another mediactl is changing the config",
+            )
+        })
+    }
+}
+
+/// An exclusive lock on one file. The kernel drops it when the process ends, however it ends.
+pub struct FileLock {
+    _file: File,
+}
+
+impl FileLock {
+    /// `None` when another process still has the lock after `wait`. Creates the file and its directory.
+    pub fn acquire(path: &Path, wait: Duration) -> Result<Option<Self>> {
+        let directory = directory_of(path);
         create_private_dir(directory)?;
         let metadata =
             fs::metadata(directory).map_err(|error| cannot("read", directory, &error))?;
         require_trusted(directory, &metadata)?;
-        let path = directory.join("mediactl.lock");
         let file = OpenOptions::new()
             .write(true)
             .create(true)
             .truncate(false)
             .mode(0o600)
-            .open(&path)
-            .map_err(|error| cannot("write", &path, &error))?;
+            .open(path)
+            .map_err(|error| cannot("write", path, &error))?;
         let deadline = Instant::now() + wait;
         loop {
             match file.try_lock() {
-                Ok(()) => return Ok(Self { _file: file }),
+                Ok(()) => return Ok(Some(Self { _file: file })),
                 Err(TryLockError::WouldBlock) if Instant::now() < deadline => {
                     std::thread::sleep(Duration::from_millis(20));
                 }
-                Err(TryLockError::WouldBlock) => {
-                    return Err(Error::new(
-                        ErrorKind::Timeout,
-                        "Another mediactl is changing the config",
-                    ));
-                }
-                Err(TryLockError::Error(error)) => return Err(cannot("lock", &path, &error)),
+                Err(TryLockError::WouldBlock) => return Ok(None),
+                Err(TryLockError::Error(error)) => return Err(cannot("lock", path, &error)),
             }
         }
     }
@@ -375,6 +388,21 @@ mod tests {
     use super::*;
     use std::os::unix::fs::symlink;
     use tempfile::TempDir;
+
+    #[test]
+    fn a_file_lock_is_held_by_one_and_free_after_it() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("new/some.lock");
+        let first = FileLock::acquire(&path, Duration::ZERO).unwrap();
+        assert!(first.is_some());
+        let wait = Duration::from_millis(30);
+        assert!(FileLock::acquire(&path, wait).unwrap().is_none());
+        drop(first);
+        assert!(FileLock::acquire(&path, Duration::ZERO).unwrap().is_some());
+        fs::set_permissions(directory_of(&path), fs::Permissions::from_mode(0o777)).unwrap();
+        let open = FileLock::acquire(&path, Duration::ZERO).err().unwrap();
+        assert_eq!(open.kind, ErrorKind::InsecureConfig);
+    }
 
     fn scratch() -> (TempDir, PathBuf) {
         let directory = tempfile::tempdir().unwrap();
