@@ -5,6 +5,7 @@ pub mod cli;
 pub mod commands;
 pub mod core;
 pub mod discovery;
+pub mod settings;
 
 use std::ffi::OsString;
 use std::io::{self, Write as _};

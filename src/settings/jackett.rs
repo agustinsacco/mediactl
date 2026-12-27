@@ -1,0 +1,404 @@
+//! The server settings and the indexers of Jackett. Both need the cookie of the admin login.
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use serde::Deserialize;
+use serde_json::{Map, Value};
+
+use super::directory::is_file_id;
+use super::value::{compare, hidden, is_empty, is_marker, is_private_name, marker, normal, same};
+use super::{
+    Action, Change, Exported, Files, INDEXERS, Plan, Reason, STATE_COMMAND, Sent, Target,
+    after_write, bad_file, object, only_in_app, unknown_settings,
+};
+use crate::adapters::jackett::{JackettAdmin, management_login};
+use crate::core::config::Service;
+use crate::core::error::{Error, ErrorKind, Result};
+use crate::core::http::{Method, segment};
+use crate::core::runtime::Runtime;
+
+const SERVER: &str = "/api/v2.0/server/config";
+const LIST: &str = "/api/v2.0/indexers";
+
+/// Facts about the server, and where it listens: after a change of those, mediactl and the other apps would lose it.
+const NOT_SETTINGS: &[&str] = &[
+    "notices",
+    "app_version",
+    "can_run_netcore",
+    "port",
+    "external",
+    "local_bind_address",
+    "basepathoverride",
+];
+
+/// The settings that decide where a secret goes, and the secrets that go there.
+const ADDRESSES: [(&[&str], &[&str]); 2] = [
+    (
+        &["proxy_type", "proxy_url", "proxy_port"],
+        &["proxy_username", "proxy_password"],
+    ),
+    (&["omdburl"], &["omdbkey"]),
+];
+
+/// The restart after a change takes about a second.
+const RESTART_STEP: Duration = Duration::from_secs(1);
+const RESTART_STEPS: usize = 30;
+
+type Fields = Map<String, Value>;
+
+#[derive(Debug, Clone, Deserialize)]
+struct Listed {
+    id: String,
+    #[serde(default)]
+    r#type: String,
+    #[serde(default)]
+    configured: bool,
+}
+
+pub struct JackettSettings {
+    client: JackettAdmin,
+    live: JackettLive,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct JackettLive {
+    server: Fields,
+    /// By ID. Also those of a file that Jackett knows but that are not configured yet.
+    indexers: BTreeMap<String, Indexer>,
+}
+
+#[derive(Debug, Clone)]
+struct Indexer {
+    is_configured: bool,
+    is_public: bool,
+    items: Vec<Value>,
+}
+
+fn config_path(id: &str) -> String {
+    format!("{LIST}/{}/config", segment(id))
+}
+
+impl JackettSettings {
+    pub fn read(runtime: &Runtime, service: &Service, files: &Files) -> Result<Self> {
+        // An answer holds the key, so the redactor must know it.
+        runtime.secret(service, crate::core::app::Field::ApiKey)?;
+        let client = management_login(runtime, service)?;
+        let server = read_server(&client)?;
+        let mut listed: Vec<Listed> = client.read(LIST).query("configured", true).json()?;
+        listed.retain(|indexer| indexer.configured);
+        let wanted: Vec<&str> = files
+            .keys()
+            .filter_map(|area| area.strip_prefix(INDEXERS)?.strip_prefix('/'))
+            .filter(|id| !listed.iter().any(|indexer| indexer.id == *id))
+            .collect();
+        if !wanted.is_empty() {
+            let others: Vec<Listed> = client.read(LIST).query("configured", false).json()?;
+            listed.extend(
+                others
+                    .into_iter()
+                    .filter(|indexer| wanted.contains(&indexer.id.as_str())),
+            );
+        }
+        let mut indexers = BTreeMap::new();
+        for indexer in listed {
+            if !is_file_id(&indexer.id) {
+                return Err(Error::new(
+                    ErrorKind::BadResponse,
+                    "Jackett has an indexer whose ID can't be a file name",
+                ));
+            }
+            let items = client.read(&config_path(&indexer.id)).json()?;
+            let is_public = indexer.r#type == "public";
+            indexers.insert(
+                indexer.id,
+                Indexer {
+                    is_configured: indexer.configured,
+                    is_public,
+                    items,
+                },
+            );
+        }
+        Ok(Self {
+            client,
+            live: JackettLive { server, indexers },
+        })
+    }
+}
+
+fn read_server(client: &JackettAdmin) -> Result<Fields> {
+    let server: Fields = client.read(SERVER).json()?;
+    if server.contains_key("api_key") {
+        return Ok(server);
+    }
+    Err(Error::new(
+        ErrorKind::BadResponse,
+        "Jackett gave no server settings",
+    ))
+}
+
+fn shown_server(server: &Fields) -> Fields {
+    let settings = server
+        .iter()
+        .filter(|(name, _)| !NOT_SETTINGS.contains(&name.as_str()));
+    settings
+        .map(|(name, value)| (name.clone(), hidden(name, value)))
+        .collect()
+}
+
+impl Indexer {
+    /// The items by ID. Texts and pictures for the web page are no settings.
+    fn shown(&self) -> Fields {
+        let mut shown = Fields::new();
+        for item in &self.items {
+            let kind = item["type"].as_str().unwrap_or_default();
+            let Some(id) = item["id"].as_str().filter(|_| !kind.starts_with("display")) else {
+                continue;
+            };
+            // A kind that is new in Jackett can be anything.
+            let is_open = matches!(
+                kind,
+                "inputstring" | "inputbool" | "inputselect" | "inputtags" | "inputcheckbox"
+            ) && !is_private_name(id);
+            let value = &item["value"];
+            let value = if is_empty(value) || value.is_boolean() {
+                value.clone()
+            } else if is_open {
+                hidden(id, value)
+            } else {
+                marker()
+            };
+            shown.insert(id.to_owned(), normal(&value));
+        }
+        shown
+    }
+
+    /// Jackett logs in again when it saves an indexer, and it does not tell about a stored cookie.
+    fn has_credentials(&self) -> bool {
+        self.is_configured && (!self.is_public || self.shown().values().any(is_marker))
+    }
+}
+
+impl JackettLive {
+    fn export(&self) -> Exported {
+        let mut files = Files::from([(
+            "server".to_owned(),
+            Value::Object(shown_server(&self.server)),
+        )]);
+        for (id, indexer) in self
+            .indexers
+            .iter()
+            .filter(|(_, indexer)| indexer.is_configured)
+        {
+            files.insert(format!("{INDEXERS}/{id}"), Value::Object(indexer.shown()));
+        }
+        Exported {
+            files,
+            warnings: Vec::new(),
+        }
+    }
+
+    fn plan(&self, files: &Files) -> Result<Plan> {
+        let mut plan = Plan::default();
+        // The server first: an indexer can need FlareSolverr or the proxy.
+        if let Some(content) = files.get("server") {
+            self.plan_server(object("server", content)?, &mut plan)?;
+        }
+        for (area, content) in files.iter().filter(|(area, _)| area.starts_with(INDEXERS)) {
+            let id = area.rsplit('/').next().unwrap_or_default();
+            self.plan_indexer(area, id, object(area, content)?, &mut plan)?;
+        }
+        let prefix = format!("{INDEXERS}/");
+        let in_files: Vec<&str> = files
+            .keys()
+            .filter_map(|area| area.strip_prefix(&prefix))
+            .collect();
+        let configured = self
+            .indexers
+            .iter()
+            .filter(|(_, indexer)| indexer.is_configured);
+        let in_app = configured.map(|(id, _)| id.as_str());
+        plan.warnings
+            .extend(only_in_app(INDEXERS, in_app, &in_files));
+        Ok(plan)
+    }
+
+    fn plan_server(&self, file: &Fields, plan: &mut Plan) -> Result<()> {
+        const AREA: &str = "server";
+        if let Some(name) = file
+            .keys()
+            .find(|name| NOT_SETTINGS.contains(&name.as_str()))
+        {
+            return Err(bad_file(AREA, &format!("mediactl does not set {name}")));
+        }
+        let live = shown_server(&self.server);
+        let mut found = compare(file, &live).map_err(|problem| bad_file(AREA, &problem))?;
+        plan.warnings.extend(unknown_settings(AREA, &found.unknown));
+        let mut left_out = std::mem::take(&mut found.missing_secrets);
+        for (address, secrets) in ADDRESSES {
+            let is_moved = address.iter().any(|name| found.changed.contains_key(*name));
+            // A secret that the file clears does not go anywhere.
+            let stays = |name: &&str| {
+                live.get(*name).is_some_and(is_marker) && !found.changed.contains_key(*name)
+            };
+            if is_moved && secrets.iter().any(stays) {
+                let moved = address
+                    .iter()
+                    .filter(|name| found.changed.remove(**name).is_some());
+                left_out.extend(moved.map(|name| (*name).to_owned()));
+            }
+        }
+        if !left_out.is_empty() {
+            let mut change = Change::new(AREA, AREA, Action::Skip).skipped(Reason::SecretNeeded);
+            change.fields = left_out;
+            change.warn(
+                "Jackett has a secret for the old address, or none at all. Change this in Jackett",
+            );
+            plan.changes.push(change);
+        }
+        if !found.changed.is_empty() {
+            plan.changes.push(Change::update(AREA, AREA, found.changed));
+        }
+        Ok(())
+    }
+
+    fn plan_indexer(&self, area: &str, id: &str, file: &Fields, plan: &mut Plan) -> Result<()> {
+        let Some(indexer) = self.indexers.get(id) else {
+            plan.changes
+                .push(Change::new(area, id, Action::Skip).skipped(Reason::UnknownItem));
+            return Ok(());
+        };
+        let found = compare(file, &indexer.shown()).map_err(|problem| bad_file(area, &problem))?;
+        plan.warnings.extend(unknown_settings(area, &found.unknown));
+        if !indexer.is_configured {
+            let change = Change::create(area, id, found.changed);
+            let is_complete = found.missing_secrets.is_empty() && !file.values().any(is_marker);
+            plan.changes.push(if is_complete {
+                change
+            } else {
+                change.skipped(Reason::SecretNeeded)
+            });
+            return Ok(());
+        }
+        if found.changed.is_empty() && found.missing_secrets.is_empty() {
+            return Ok(());
+        }
+        let mut change = Change::update(area, id, found.changed);
+        change.fields.extend(found.missing_secrets);
+        let is_kept = indexer.has_credentials() || file.values().any(is_marker);
+        plan.changes.push(if is_kept {
+            change.skipped(Reason::StoredCredentials)
+        } else {
+            change
+        });
+        Ok(())
+    }
+}
+
+impl JackettSettings {
+    fn send_server(&mut self, runtime: &Runtime, change: &Change) -> Result<()> {
+        let mut body = self.live.server.clone();
+        for (name, value) in &body {
+            // They go back to Jackett as it gave them. An error could repeat one.
+            if let Some(text) = value
+                .as_str()
+                .filter(|text| is_private_name(name) && text.len() >= 8)
+            {
+                runtime.redactor.add(text);
+            }
+        }
+        body.extend(change.wanted.clone());
+        self.client
+            .write(Method::POST, SERVER)
+            .json_body(&body)
+            .state_command(STATE_COMMAND)
+            .send()?;
+        self.live.server = self.wait_for_restart(runtime)?;
+        let now = shown_server(&self.live.server);
+        if change
+            .wanted
+            .iter()
+            .all(|(name, value)| now.get(name).is_some_and(|now| same(now, value)))
+        {
+            return Ok(());
+        }
+        Err(Error::new(
+            ErrorKind::Rejected,
+            "Jackett did not take the new server settings",
+        ))
+    }
+
+    /// Jackett can restart after its answer, so the first look comes after a pause.
+    fn wait_for_restart(&self, runtime: &Runtime) -> Result<Fields> {
+        let mut last = Error::new(
+            ErrorKind::Unreachable,
+            "Jackett did not come back after the change",
+        );
+        for _ in 0..RESTART_STEPS {
+            if !runtime.pause(RESTART_STEP) {
+                break;
+            }
+            match read_server(&self.client) {
+                Ok(server) => return Ok(server),
+                Err(error) if error.kind.retryable() => last = error,
+                Err(error) => return Err(error),
+            }
+        }
+        Err(Error::new(
+            ErrorKind::UnknownOutcome,
+            format!(
+                "Jackett took the settings, and then it was not there again: {}",
+                last.message
+            ),
+        )
+        .with_hint(format!("Look before you try again: {STATE_COMMAND}")))
+    }
+
+    fn send_indexer(&mut self, change: &Change) -> Result<()> {
+        let id = change.item.as_str();
+        let stale = || {
+            Error::internal(format!(
+                "The plan for the indexer {id} does not fit Jackett"
+            ))
+        };
+        let path = config_path(id);
+        let indexer = self.live.indexers.get_mut(id).ok_or_else(stale)?;
+        let mut items = indexer.items.clone();
+        for item in &mut items {
+            let new = item["id"]
+                .as_str()
+                .and_then(|id| change.wanted.get(id))
+                .cloned();
+            if let (Some(new), Some(fields)) = (new, item.as_object_mut()) {
+                fields.insert("value".into(), new);
+            }
+        }
+        self.client
+            .write(Method::POST, &path)
+            .json_body(&items)
+            .state_command(STATE_COMMAND)
+            .send()?;
+        indexer.items = after_write(self.client.read(&path).json())?;
+        indexer.is_configured = true;
+        Ok(())
+    }
+}
+
+impl Target for JackettSettings {
+    fn export(&self) -> Result<Exported> {
+        Ok(self.live.export())
+    }
+
+    fn plan(&self, _runtime: &Runtime, files: &Files) -> Result<Plan> {
+        self.live.plan(files)
+    }
+
+    fn send(&mut self, runtime: &Runtime, change: &Change) -> Result<Sent> {
+        if change.area == "server" {
+            self.send_server(runtime, change)?;
+        } else {
+            self.send_indexer(change)?;
+        }
+        Ok(Sent::Done)
+    }
+}

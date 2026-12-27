@@ -313,16 +313,24 @@ Service names match `^[a-z][a-z0-9-]{0,40}$`. The environment name is `MEDIACTL_
 
 **Identity.** Tag by label, root folder by path, Tdarr library by `_id`, quality size by quality name, delay profile by order, everything else by name. References to other items are written as names. Apply resolves them in this order: tags, custom formats, quality profiles, the rest. An unresolved reference is `not_found` before anything is sent.
 
+**The result.** Each item has `service`, `area`, `item`, `action` (`create`, `update`, `skip`), `fields`, `runs_program`, `reason` and `warnings`; `apply` adds `changed` and `problem`. `fields` names what differs and never shows a value, because a value of the app could be a secret that nobody recognized. `reason` says why an item is not completely as the file says: `secret_needed`, `stored_credentials`, `runs_program`, `different_type`, `unsupported_change`, `unknown_item`, `test_failed`, `stopped`. The list has `warnings` for what the files do not cover: items that are only in the app, settings that this version does not have, services without an export.
+
+**Files are input from outside.** `diff` and `apply` read and check all of them before they connect to an app. Not valid is `usage`: a symlink, a file over 4 MiB, an unknown area, a wrong type of value, a secret in plain text, a `.mediactl-export` of another app or format.
+
 **Export owns only `D/<service>/`.** It never renames, changes or deletes anything else in D.
 
-1. Build every file in memory. Replace each secret with `{"secret": true}`: in Radarr and Sonarr every field whose `privacy` is not `normal`; in Jackett every `password` and `hiddendata` item and every item whose `id` looks secret; elsewhere every key that looks secret, at any depth.
+1. Build every file in memory. Replace each secret with `{"secret": true}`: in Radarr and Sonarr every field whose `privacy` is not `normal`; in Jackett every `password` and `hiddendata` item and every item whose `id` looks secret; elsewhere every key that looks secret, at any depth. A field of Radarr or Sonarr without a known `privacy` is a secret too, and a warning names it. So is a value that looks like one although the app calls it normal: a login or a token in an address, the address of a chat connection, the headers of a webhook.
 2. Search each file for every registered secret: one of 6 or more characters anywhere, and any secret that is a whole JSON string value, also a shorter one or one that is equal to a word of mediactl's own. A hit aborts before anything is written, and names the file and key, never the value.
 3. Refuse with `conflict` when `D/<service>` is a symlink, or exists without the `.mediactl-export` file that export writes.
 4. Write `D/.<service>.new-<random>/`, rename the old directory to `D/.<service>.old`, rename the new one in, then remove the old one. The next export repairs what a crash left.
 
-**Secrets on apply.** On update, a marked field is sent back as the app's own GET returned it, so the app keeps its value. On create, a marker is filled only when the item's address equals the `url` or an `also_known_as` entry of a configured service, and the field is that service's own secret. A field name alone never selects a secret. Any other marker makes the item `skipped` with `reason: "secret_needed"`; the rest is applied and the result is `partial`.
+**Secrets on apply.** On update, a marked field is sent back as the app's own GET returned it, so the app keeps its value. On create, a marker is filled only when the item's address equals the `url` or an `also_known_as` entry of a configured service, and the field is that service's own secret. A field name alone never selects a secret. When the address of an item changes, its secret belongs to the old address, so the item is treated like a new one, and the plan says so. Any other marker makes the item `skipped` with `reason: "secret_needed"`; the rest is applied and the result is `partial`.
 
-**Settings that run programs.** Transmission script settings and Custom Script connections make an app host run a program. `config diff` marks them `runs_program: true`, and `apply` skips them without `--allow-scripts`, because D may come from someone else.
+**Settings that run programs.** Transmission script settings and Custom Script connections make an app host run a program. `config diff` marks them `runs_program: true`, and `apply` skips them without `--allow-scripts`, because D may come from someone else. The source and the pinned version of the community plugins of Tdarr count too.
+
+**What a file cannot set.** Plex: preferences that Plex hides, because they identify the server and Plex refuses some of them. A Plex library is created, but a changed one is `skipped` with `unsupported_change`. Tdarr: the login, the pause switches, and a processing switch that is off. Jackett: the port and the addresses where it listens; and its proxy or OMDb address while it has a login for the old one.
+
+**After a write** to Plex, Tdarr, Transmission or the Jackett server, mediactl reads the settings again, because these apps can answer with success and keep the old value: `rejected`. When that read fails, it is `unknown_outcome`. After a lost answer the rest of that service is not sent and has the reason `stopped`.
 
 An indexer, download client or connection whose test fails is saved disabled and reported. Jackett indexers with stored cookies or credentials are `skipped`. Jackett is applied last, because it may restart.
 

@@ -20,6 +20,7 @@ pub mod status;
 // Encode
 
 // Settings as code
+pub mod config;
 
 // Tool
 pub mod api;
