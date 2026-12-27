@@ -268,6 +268,8 @@ The question was: does a cancelled worker report its error after the file was qu
 
 **What works in every case:** cancel, wait until the worker is gone, then look at the staged item. If its status is `transcodeCancelled`, reset it. If there is none and the file is `Transcode error`, set the status to `Queued`.
 
+**A flow can fail to start in oldest.** In one of three runs the server logged "Plugin does not exist: .../CommunityFlowPlugins///inputFile/1.0.0/index.js", with an empty folder name, and the queued file did not start within two minutes. The plugin was there, and the same flow worked in the other runs. The cause was not found. `encode status` cannot show this: the file is only `Queued`.
+
 ### Reading state
 
 - File status, seen: `Queued`, `Not required`, `Transcode success`, `Transcode error`.

@@ -78,13 +78,35 @@ timeline() { # SECONDS REQUEUE_AFTER_MS|never file|staging: every change of stat
     sleep 0.1
   done | jq -sc .
 }
+# Leave no worker and no staged item of long.mkv behind.
+drop_long_job() {
+  if ! no_worker; then
+    post cancel-worker-item "$(cancel_body)" >/dev/null
+    wait_for 60 "Tdarr worker is gone" no_worker
+  fi
+  wait_for 30 "Tdarr cancelled item is settled" nothing_staged || clear_staged
+}
+nothing_staged() { [ -z "$(staged_long)" ]; }
+clear_staged() { crud StagedJSONDB removeOne "$(staged_long | jq -r ._id)" >/dev/null; }
+# The oldest version sometimes does not find the plugins of a flow, and then never starts the file. So this tries again.
+start_long_encode() { # FACT
+  local try
+  for try in 1 2 3; do
+    set_file long '{"TranscodeDecisionMaker": "Queued"}'
+    pause_node false
+    if wait_for 90 "Tdarr long encode for $1, try $try" worker_encodes; then return 0; fi
+    log "Tdarr did not start long.mkv: $(state_of_long)"
+    pause_node true
+    drop_long_job
+    set_file long '{"TranscodeDecisionMaker": "Not required"}'
+  done
+  return 1
+}
 # One full round: encode, pause the node, cancel, maybe queue again, then resume the node and see if the file starts again.
 cancel_round() { # FACT AUTO_ACCEPT REQUEUE_AFTER_MS|never [file|staging]
   local changes restarts=true staged
   set_global "{\"autoAcceptTranscodes\": $2}"
-  set_file long '{"TranscodeDecisionMaker": "Queued"}'
-  pause_node false
-  wait_for 120 "Tdarr long encode for $1" worker_encodes
+  start_long_encode "$1"
   if [ ! -f "$RAW/tdarr/nodes-busy.json" ]; then
     rec tdarr nodes-busy.json GET /api/v2/get-nodes
     rec_post staged-busy.json cruddb '{"collection": "StagedJSONDB", "mode": "getAll"}'
@@ -105,15 +127,8 @@ cancel_round() { # FACT AUTO_ACCEPT REQUEUE_AFTER_MS|never [file|staging]
   pause_node true
   fact tdarr "$1" "$(jq -nc --argjson changes "$changes" --argjson restarts "$restarts" --argjson staged "${staged:-null}" \
     '{changes: $changes, starts_again_when_the_node_resumes: $restarts, staged_item: ($staged | if . then {_id, status, handling, nodeID, job, inLimbo, log_start: (.stagedLog // "" | .[0:200])} else null end)}')"
-  # Leave nothing behind for the next round.
-  if ! no_worker; then
-    post cancel-worker-item "$(cancel_body)" >/dev/null
-    wait_for 60 "Tdarr worker is gone" no_worker
-  fi
-  wait_for 30 "Tdarr cancelled item is settled" nothing_staged || clear_staged
+  drop_long_job
 }
-nothing_staged() { [ -z "$(staged_long)" ]; }
-clear_staged() { crud StagedJSONDB removeOne "$(staged_long | jq -r ._id)" >/dev/null; }
 cancel_round cancel_and_no_requeue true never
 cancel_round cancel_and_queue_the_file_at_once true 0 file
 cancel_round cancel_and_queue_the_file_after_10s true 10000 file
