@@ -1070,6 +1070,22 @@ fn an_indexer_with_a_login_is_left_alone_and_a_public_one_is_not() {
     }
 }
 
+/// The file does not have to say that there is a login.
+#[test]
+fn a_file_that_does_not_name_the_login_cannot_change_the_indexer_either() {
+    let jackett = settings::jackett("latest");
+    let lab = Lab::new(&[service("jackett", "jackett", &jackett.app)]);
+    lab.export();
+    let elsewhere = json!({"sitelink": "http://evil.example.com/"});
+    lab.write("jackett/indexers/mediactl-lab", &elsewhere);
+    let run = lab.apply(&[]);
+    assert_eq!(
+        summary(items(&run)),
+        ["indexers/mediactl-lab|mediactl-lab|skip|stored_credentials"]
+    );
+    assert_eq!(writes(&jackett.app), Vec::<String>::new());
+}
+
 /// Jackett would send the password of the old proxy to the new one.
 #[test]
 fn the_proxy_password_of_jackett_does_not_move() {
