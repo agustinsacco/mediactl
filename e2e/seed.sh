@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Makes the running stack useful: indexers, download client, library items, a Plex library, a Tdarr library.
+# shellcheck source=e2e/lib.sh
 source "$(dirname "$0")/lib.sh"
 load_secrets
 

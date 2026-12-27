@@ -1,4 +1,4 @@
-# shellcheck shell=bash
+# shellcheck shell=bash disable=SC2154 # record.sh sources this file and sets its variables
 printf 'Accept: application/json\nX-Plex-Token: wrong\n' >"$WORK/headers/plex-wrong"
 rec plex identity.json GET /identity
 AS=none rec plex identity-no-accept.xml GET /identity

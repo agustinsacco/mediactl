@@ -1,4 +1,4 @@
-# shellcheck shell=bash
+# shellcheck shell=bash disable=SC2154 # record.sh sources this file and sets its variables
 api2=/api/v2.0
 cookies=$WORK/jackett.cookies
 lab=$api2/indexers/mediactl-lab

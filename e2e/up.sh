@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Generates throwaway credentials, media and app settings, then starts the stack and waits until it is healthy.
+# shellcheck source=e2e/lib.sh
 source "$(dirname "$0")/lib.sh"
 
 [ ! -e "$WORK" ] || die "$WORK exists. Remove it to start from nothing."

@@ -1,11 +1,11 @@
-# shellcheck shell=bash
+# shellcheck shell=bash disable=SC2154 # record.sh sources this file and sets its variables
 # Radarr and Sonarr. $app is one of them.
 if [ "$app" = radarr ]; then
   item=movie title=Big.Buck.Bunny.2008 id_query=movieId other=Tears.of.Steel.2012 refused=Sintel.2010
-  category_field=movieCategory root=/data/movies
+  root=/data/movies
 else
   item=series title=Pioneer.One.S01E01 id_query=episodeId other=Pioneer.One.S01E03 refused=Pioneer.One.S01E02
-  category_field=tvCategory root=/data/shows
+  root=/data/shows
 fi
 v3=/api/v3
 api() { http "$app" "$@"; }

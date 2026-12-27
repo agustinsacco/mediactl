@@ -16,6 +16,7 @@ export HOST_UID HOST_GID
 set -a
 # shellcheck source=/dev/null
 source "$E2E_DIR/versions/$E2E_VERSION.env"
+# shellcheck disable=SC2034 # exported for compose.yml by set -a
 # The oldest Tdarr has no login. The latest one has it on by default.
 if [ "$E2E_VERSION" = latest ]; then TDARR_AUTH=true TDARR_FFMPEG=8; else TDARR_AUTH=false TDARR_FFMPEG=6; fi
 set +a
@@ -28,6 +29,8 @@ FLARESOLVERR=http://127.0.0.1:8191
 PLEX=http://127.0.0.1:32400
 TDARR=http://127.0.0.1:8266
 export RADARR SONARR TRANSMISSION JACKETT FLARESOLVERR PLEX TDARR
+# shellcheck disable=SC2034 # used by the scripts that source this file
+json_type=(-H 'Content-Type: application/json')
 
 log() { printf '%s %s\n' "$(date -u +%H:%M:%S)" "$*" >&2; }
 die() { log "error: $*"; exit 1; }

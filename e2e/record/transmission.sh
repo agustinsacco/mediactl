@@ -1,4 +1,4 @@
-# shellcheck shell=bash
+# shellcheck shell=bash disable=SC2154 # record.sh sources this file and sets its variables
 session=$(curl -sS -D - -o /dev/null -H "@$WORK/headers/transmission" "$TRANSMISSION" | tr -d '\r' | sed -n 's/^X-Transmission-Session-Id: //Ip')
 { cat "$WORK/headers/transmission"; printf 'X-Transmission-Session-Id: %s\n' "$session"; } >"$WORK/headers/transmission-session"
 rpc() { AS=transmission-session rec transmission "$1" POST "" "${json_type[@]}" --data "$2"; }

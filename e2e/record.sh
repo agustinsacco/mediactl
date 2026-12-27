@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Calls what mediactl calls, answers the open questions, and writes scrubbed fixtures.
 # Usage: record.sh [FIXTURE_DIR]. Raw answers stay in the work directory.
+# shellcheck source=e2e/lib.sh
 source "$(dirname "$0")/lib.sh"
 load_secrets
 FIXTURES=$(realpath -m "${1:-$WORK/fixtures}")
@@ -21,7 +22,7 @@ rec() {
   meta=$(curl -sS -m 150 -X "$method" "${auth[@]}" "$@" -o "$dir/$name" -D "$WORK/answer-headers" \
     -w '%{http_code} %{time_total}' "${!base}$path") || meta="000 0"
   [ -f "$dir/$name" ] || : >"$dir/$name"
-  jq -n -c --arg name "$(sed 's/\.keep[0-9]*\.json$/.json/' <<<"$name")" --arg method "$method" --arg path "$path" \
+  jq -n -c --arg name "${name/.keep[0-9]*.json/.json}" --arg method "$method" --arg path "$path" \
     --argjson status "$((10#${meta%% *}))" --arg seconds "${meta##* }" --rawfile headers "$WORK/answer-headers" '
       ($headers | split("\r\n") | map(capture("^(?<k>[^:]+): (?<v>.*)$")? // empty)
         | map({(.k | ascii_downcase): .v}) | add // {}) as $h
@@ -45,7 +46,6 @@ fact() {
   log "$1 fact $2: $(head -c 300 <<<"$3")"
 }
 now_ms() { date +%s%3N; }
-json_type=(-H 'Content-Type: application/json')
 
 failed=()
 for app in ${E2E_APPS:-radarr sonarr transmission jackett flaresolverr plex tdarr}; do

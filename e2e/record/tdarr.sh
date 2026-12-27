@@ -1,4 +1,4 @@
-# shellcheck shell=bash
+# shellcheck shell=bash disable=SC2154 # record.sh sources this file and sets its variables
 # get, crud and post print the answer. rec saves it.
 data() { jq -nc --argjson data "$1" '{data: $data}'; }
 post() { http tdarr POST "/api/v2/$1" "$(data "$2")"; }

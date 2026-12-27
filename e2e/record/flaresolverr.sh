@@ -1,4 +1,4 @@
-# shellcheck shell=bash
+# shellcheck shell=bash disable=SC2154 # record.sh sources this file and sets its variables
 rec flaresolverr root.json GET /
 rec flaresolverr health.json GET /health
 rec flaresolverr v1-get-method.json GET /v1
