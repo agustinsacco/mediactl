@@ -81,6 +81,7 @@ make_configs() {
   jq -n '{"download-dir": "/data/torrents", "incomplete-dir-enabled": false, "dht-enabled": false,
     "pex-enabled": false, "lpd-enabled": false, "utp-enabled": false, "port-forwarding-enabled": false,
     "watch-dir-enabled": false, "rpc-enabled": true, "rpc-bind-address": "0.0.0.0", "rpc-port": 9091,
+    "rpc-whitelist-enabled": false, "rpc-host-whitelist-enabled": true, "rpc-host-whitelist": "transmission",
     "message-level": 2, "umask": 2}' >"$WORK/transmission/settings.json"
   jq -n --arg key "$JACKETT_KEY" '{Port: 9117, AllowExternal: true, APIKey: $key, UpdateDisabled: true}' \
     >"$WORK/jackett/Jackett/ServerConfig.json"
