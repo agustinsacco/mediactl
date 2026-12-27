@@ -1,5 +1,7 @@
 //! Radarr and Sonarr. They share one codebase and the same v3 API.
 
+pub mod logs;
+
 use serde::Deserialize;
 use serde_json::json;
 

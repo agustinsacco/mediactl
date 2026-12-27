@@ -1,5 +1,7 @@
 //! Tdarr. It may run without a login, so the key is optional.
 
+pub mod logs;
+
 use std::collections::BTreeMap;
 
 use serde::Deserialize;

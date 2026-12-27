@@ -77,6 +77,29 @@ pub const PROBLEM: Field = field(
 );
 pub const CHANGED: Field = field("changed", "boolean", "Whether this run changed something");
 
+/// How far a log goes back. Every result that comes from a log has these four.
+pub const TIME_ZONE_SOURCE: Field = field(
+    "time_zone_source",
+    "string|null",
+    "Where the zone of the log times comes from. derived: from the newest line, so lines from before a change of daylight saving time are one hour off. null: not known",
+)
+.one_of(&["source", "config", "derived"]);
+pub const SINCE_APPLIED: Field = field(
+    "since_applied",
+    "boolean",
+    "false: the lines can be older than --since, because their time is not known",
+);
+pub const REACHES_SINCE: Field = field(
+    "reaches_since",
+    "boolean|null",
+    "false: the log starts after --since, so something can be missing. null: not known",
+);
+pub const OLDEST_AT: Field = field(
+    "oldest_at",
+    "string|null",
+    "The time of the oldest line that was found in the log",
+);
+
 impl Output {
     /// Every field, wherever it is.
     pub fn fields(&self) -> impl Iterator<Item = &'static Field> {

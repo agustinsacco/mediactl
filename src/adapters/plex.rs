@@ -1,5 +1,11 @@
 //! Plex Media Server. The token travels in a header, which keeps it out of URLs and so out of proxy logs.
 
+pub mod accounts;
+pub mod history;
+pub mod library;
+pub mod logs;
+pub mod sessions;
+
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::json;

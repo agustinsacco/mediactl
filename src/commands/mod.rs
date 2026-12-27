@@ -11,11 +11,14 @@ pub mod init;
 pub mod secret;
 
 // Look
+pub mod check;
+pub mod logs;
 pub mod status;
 
 // Download
 
 // Plex
+pub mod plex;
 
 // Encode
 
