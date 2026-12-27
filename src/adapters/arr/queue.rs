@@ -13,6 +13,8 @@ use crate::core::output::{app_words, without_links};
 const PAGE_SIZE: u32 = 200;
 /// Far more than any real queue. An app that never ends must not keep mediactl busy.
 const MOST_PAGES: u32 = 200;
+/// How often a queue is read that changes between two of its pages.
+const MOST_READS: u32 = 3;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -134,9 +136,27 @@ impl Blocked {
 impl ArrClient {
     /// The whole queue, also what the app can't match to its library.
     pub fn queue(&self) -> Result<Vec<Download>> {
+        for _ in 0..MOST_READS {
+            if let Some(records) = self.queue_records()? {
+                return Ok(downloads(records));
+            }
+        }
+        Err(Error::new(
+            ErrorKind::BadResponse,
+            format!(
+                "The queue of {} changed each time while it was read, so items can be missing",
+                self.name()
+            ),
+        )
+        .with_hint("Try again in a minute."))
+    }
+
+    /// Every page. `None` when the pages do not fit together: an item that moved to another page can be missing.
+    fn queue_records(&self) -> Result<Option<Vec<QueueRecord>>> {
         let mut records: Vec<QueueRecord> = Vec::new();
         let mut known = HashSet::new();
         let mut received = 0;
+        let mut total = None;
         for page in 1..=MOST_PAGES {
             // Each app ignores the names of the other one.
             let answer: Page<QueueRecord> = self
@@ -147,17 +167,23 @@ impl ArrClient {
                 .query("includeUnknownSeriesItems", true)
                 .query("includeEpisode", true)
                 .json()?;
+            let is_same_total = *total.get_or_insert(answer.total_records) == answer.total_records;
+            if !is_same_total || answer.records.iter().any(|item| known.contains(&item.id)) {
+                return Ok(None);
+            }
             let count = answer.records.len() as u64;
             received += count;
-            // The queue moves while it is read, so an item can come twice.
             records.extend(
                 answer
                     .records
                     .into_iter()
                     .filter(|item| known.insert(item.id)),
             );
-            if count == 0 || received >= answer.total_records {
-                return Ok(downloads(records));
+            if received >= answer.total_records {
+                return Ok(Some(records));
+            }
+            if count == 0 {
+                return Ok(None);
             }
         }
         Err(Error::new(
@@ -248,7 +274,7 @@ fn download(record: QueueRecord) -> Download {
         size_bytes: record.size.and_then(whole_bytes),
         left_bytes: record.sizeleft.and_then(whole_bytes),
         eta_seconds: record.timeleft.as_deref().and_then(seconds),
-        title: record.title,
+        title: record.title.as_deref().map(without_links),
         status: record.status,
         health: record.tracked_download_status,
         state: record.tracked_download_state,

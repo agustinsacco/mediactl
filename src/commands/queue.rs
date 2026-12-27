@@ -255,8 +255,17 @@ fn queue_text(downloads: &[(&Service, &Download)], total: usize) -> String {
 /// What the app searches for after the removal.
 enum NextSearch {
     Movie(u32),
-    Season { show_id: u32, season: u32 },
-    Episodes { show_id: u32, ids: Vec<u32> },
+    Season {
+        show_id: u32,
+        season: u32,
+    },
+    Episodes {
+        show_id: u32,
+        ids: Vec<u32>,
+        season: Option<u32>,
+        /// The number of the episode, when it is only one.
+        episode: Option<u32>,
+    },
 }
 
 impl NextSearch {
@@ -284,6 +293,11 @@ impl NextSearch {
         Ok(Self::Episodes {
             show_id,
             ids: download.episode_ids.clone(),
+            season: download.season,
+            episode: match (&download.episode_ids[..], &download.episodes[..]) {
+                ([_], [episode]) => Some(*episode),
+                _ => None,
+            },
         })
     }
 
@@ -295,15 +309,25 @@ impl NextSearch {
         }
     }
 
-    /// The command that does the same by hand.
+    /// The command for the same by hand. It takes one episode, so for several ones it names their season.
     fn command(&self, service: &str) -> String {
         match self {
             Self::Movie(id) => format!("mediactl movie search {id} --service {service}"),
             Self::Season { show_id, season } => {
                 format!("mediactl show search {show_id} {season} --service {service}")
             }
-            Self::Episodes { show_id, .. } => {
-                format!("mediactl show search {show_id} --service {service}")
+            Self::Episodes {
+                show_id,
+                season,
+                episode,
+                ..
+            } => {
+                let numbers: String = season
+                    .iter()
+                    .chain(episode.iter().filter(|_| season.is_some()))
+                    .map(|number| format!(" {number}"))
+                    .collect();
+                format!("mediactl show search {show_id}{numbers} --service {service}")
             }
         }
     }
@@ -340,6 +364,13 @@ fn retry(args: &Retry, runtime: &Runtime) -> Result<Outcome> {
         .remove_and_block(args.id)
         .map_err(|error| match error.kind {
             ErrorKind::NotFound => gone(),
+            // The app was told not to search by itself, so nobody does when the removal worked.
+            ErrorKind::UnknownOutcome => error.with_hint(format!(
+                "Look before you try again: mediactl queue --service {}, and if item {} is gone, start the search: {}",
+                service.name,
+                args.id,
+                next.command(&service.name)
+            )),
             _ => error,
         })?;
     // The app blocks only what it grabbed itself, and does not say so in its answer.

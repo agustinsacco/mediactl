@@ -109,7 +109,7 @@ fn event(record: HistoryRecord) -> Option<Event> {
         client: detail(&["downloadClientName", "downloadClient"]),
         message: detail(&["message", "reason"]),
         app_kind: record.event_type,
-        title: record.source_title,
+        title: record.source_title.as_deref().map(without_links),
         quality: record
             .quality
             .and_then(|quality| quality.name().map(str::to_owned)),

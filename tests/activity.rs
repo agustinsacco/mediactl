@@ -161,6 +161,105 @@ fn a_queue_that_never_ends_is_an_error() {
     );
 }
 
+/// Three pages in the old order for the first `moves` reads, although the queue moved after page 1.
+fn moving_queue(moves: usize, total_after: u32) -> FakeApp {
+    let reads = AtomicUsize::new(0);
+    FakeApp::start(move |request| {
+        let page: u32 = request.query("page").unwrap().parse().unwrap();
+        if page == 1 {
+            reads.fetch_add(1, Ordering::SeqCst);
+        }
+        let has_moved = page > 1 && reads.load(Ordering::SeqCst) <= moves;
+        let total = if has_moved { total_after } else { 450 };
+        // With the same total, item 200 came down to page 2 and 201 went up. With a smaller one, 201 went up.
+        let ids = (page - 1) * 200 + 1..=(page * 200).min(total);
+        let records: Vec<Value> = ids
+            .map(|id| match (has_moved, total_after) {
+                (true, 450) if id == 201 => 200,
+                (true, 449) => id + 1,
+                _ => id,
+            })
+            .map(|id| json!({"id": id, "title": format!("Item {id}")}))
+            .collect();
+        Reply::json(&json!({"totalRecords": total, "records": records}))
+    })
+}
+
+#[test]
+fn a_queue_that_moves_while_it_is_read_is_read_again() {
+    for total_after in [450, 449] {
+        let fake = moving_queue(1, total_after);
+        let run = home(&[("radarr", &fake.url)]).run(&["queue", "--limit", "1000"]);
+        let mut ids: Vec<u64> = items(&run.json)
+            .iter()
+            .map(|item| item["id"].as_u64().unwrap())
+            .collect();
+        ids.sort_unstable();
+        assert_eq!(ids, (1..=450).collect::<Vec<u64>>(), "{total_after}");
+
+        let fake = moving_queue(usize::MAX, total_after);
+        let run = home(&[("radarr", &fake.url)]).run(&["queue"]);
+        assert_eq!(
+            (run.kind().as_str(), run.out.as_str()),
+            ("bad_response", ""),
+            "a list with a gap must not look complete"
+        );
+        assert_eq!(fake.seen().len(), 6, "it gives up after three reads");
+    }
+}
+
+#[test]
+fn a_queue_that_ends_before_its_total_is_an_error() {
+    let fake = FakeApp::start(|request| {
+        let is_first = request.query("page").as_deref() == Some("1");
+        let records = if is_first {
+            json!([{"id": 1}])
+        } else {
+            json!([])
+        };
+        Reply::json(&json!({"totalRecords": 2, "records": records}))
+    });
+    let run = home(&[("radarr", &fake.url)]).run(&["queue"]);
+    assert_eq!(run.kind(), "bad_response");
+}
+
+#[test]
+fn a_link_in_a_title_is_cut_everywhere() {
+    const TITLE: &str = "Movie http://t.example/pass-in-title/x";
+    const CUT: &str = "Movie http://t.example/...";
+    let fake = Library::new("radarr", "latest")
+        .with(|state| state.queue[1]["title"] = TITLE.into())
+        .start_with(|request| {
+            request.path().ends_with("history/since").then(|| {
+                Reply::json(&json!([
+                    {"id": 1, "date": "2026-06-15T11:00:00Z", "eventType": "grabbed", "sourceTitle": TITLE}
+                ]))
+            })
+        });
+    let home = home(&[("radarr", &fake.url)]);
+    let queue = home.run(&["queue"]);
+    assert!(items(&queue.json).iter().any(|item| item["title"] == CUT));
+    let history = home.run(&["history"]);
+    assert_eq!(history.json["items"][0]["title"], CUT);
+    let mut shown = [queue.out, history.out].concat();
+    for command in ["queue", "history"] {
+        shown.push_str(&home.run(&[command, "-o", "text"]).out);
+    }
+    let retried = home.run(&["queue", "retry", STALLED]);
+    assert_eq!(retried.json["title"], CUT);
+    shown.push_str(&retried.out);
+
+    let list = json!([{"id": 1, "name": TITLE, "status": 4, "error": 0}]);
+    let fake = transmission(
+        false,
+        json!({"result": "success", "arguments": {"torrents": list}}),
+    );
+    let torrents = transmission_home(&fake.url).run(&["torrents"]);
+    assert_eq!(torrents.json["items"][0]["name"], CUT);
+    shown.push_str(&torrents.out);
+    assert!(!shown.contains("pass-in-title"), "{shown}");
+}
+
 #[test]
 fn an_empty_queue_is_a_result() {
     let fake = Library::new("radarr", "latest")
@@ -176,41 +275,40 @@ fn an_empty_queue_is_a_result() {
 
 #[test]
 fn retry_removes_blocks_and_searches() {
-    for version in VERSIONS {
-        let (radarr, sonarr, home) = both(version);
-        let run = home.run(&["queue", "retry", STALLED, "--service", "radarr"]);
-        assert_eq!(run.code, 0, "{}", run.err);
-        for step in ["changed", "removed", "blocklisted", "search_started"] {
-            assert_eq!(run.json[step], true, "{step}");
-        }
-        assert_eq!(run.json["problem"], Value::Null);
-        assert_eq!(
-            writes(&radarr),
-            [
-                "DELETE queue/492462061?removeFromClient=true&blocklist=true&skipRedownload=true",
-                r#"POST command {"movieIds":[3],"name":"MoviesSearch"}"#,
-            ]
-        );
-        assert_eq!(
-            home.run(&["queue", "retry", STALLED, "--service", "radarr"])
-                .kind(),
-            "not_found"
-        );
-        assert_eq!(writes(&radarr).len(), 2);
-
-        assert_eq!(
-            home.run(&["queue", "retry", "398851302", "--service", "sonarr"])
-                .json["blocklisted"],
-            true
-        );
-        assert_eq!(
-            writes(&sonarr)[1],
-            r#"POST command {"episodeIds":[3],"name":"EpisodeSearch"}"#
-        );
-        let run = home.run(&["queue", "retry", "398851302"]);
-        assert_eq!(run.kind(), "usage", "an ID says nothing about its service");
-        assert!(run.hint().contains("radarr, sonarr"));
+    // Nothing of this is recorded for the oldest version.
+    let (radarr, sonarr, home) = both("latest");
+    let run = home.run(&["queue", "retry", STALLED, "--service", "radarr"]);
+    assert_eq!(run.code, 0, "{}", run.err);
+    for step in ["changed", "removed", "blocklisted", "search_started"] {
+        assert_eq!(run.json[step], true, "{step}");
     }
+    assert_eq!(run.json["problem"], Value::Null);
+    assert_eq!(
+        writes(&radarr),
+        [
+            "DELETE queue/492462061?removeFromClient=true&blocklist=true&skipRedownload=true",
+            r#"POST command {"movieIds":[3],"name":"MoviesSearch"}"#,
+        ]
+    );
+    assert_eq!(
+        home.run(&["queue", "retry", STALLED, "--service", "radarr"])
+            .kind(),
+        "not_found"
+    );
+    assert_eq!(writes(&radarr).len(), 2);
+
+    assert_eq!(
+        home.run(&["queue", "retry", "398851302", "--service", "sonarr"])
+            .json["blocklisted"],
+        true
+    );
+    assert_eq!(
+        writes(&sonarr)[1],
+        r#"POST command {"episodeIds":[3],"name":"EpisodeSearch"}"#
+    );
+    let run = home.run(&["queue", "retry", "398851302"]);
+    assert_eq!(run.kind(), "usage", "an ID says nothing about its service");
+    assert!(run.hint().contains("radarr, sonarr"));
 }
 
 #[test]
@@ -341,6 +439,50 @@ fn retry_says_which_step_failed() {
     let fake = failing("GET", "blocklist", false, Reply::text(500, ""));
     assert_eq!(retry(&fake).kind(), "bad_response");
     assert_eq!(writes(&fake), Vec::<String>::new());
+}
+
+#[test]
+fn a_removal_without_an_answer_names_the_search_too() {
+    let fake = Library::new("radarr", "latest")
+        .start_with(|request| (request.method == "DELETE").then(Reply::dropped));
+    let run = home(&[("radarr", &fake.url)]).run(&["queue", "retry", STALLED]);
+    assert_eq!(run.kind(), "unknown_outcome");
+    // The app was told not to search, so nothing does it when the item is gone.
+    for command in [
+        "mediactl queue --service radarr",
+        "mediactl movie search 3 --service radarr",
+    ] {
+        assert!(run.hint().contains(command), "{}", run.hint());
+    }
+}
+
+#[test]
+fn the_hint_after_a_failed_search_is_no_wider_than_it_must_be() {
+    let item = |id: u32, season: u32| {
+        json!({"id": id, "seriesId": 1, "episodeId": id, "seasonNumber": season, "downloadId": "D",
+            "title": "T", "episode": {"episodeNumber": id}})
+    };
+    for (queue, command) in [
+        (
+            vec![item(3, 1)],
+            "mediactl show search 1 1 3 --service sonarr",
+        ),
+        (
+            vec![item(1, 1), item(3, 1)],
+            "mediactl show search 1 1 --service sonarr",
+        ),
+        (
+            vec![item(1, 1), item(3, 2)],
+            "mediactl show search 1 --service sonarr",
+        ),
+    ] {
+        let fake = Library::new("sonarr", "latest")
+            .with(|state| state.queue = queue)
+            .start_with(|request| (request.method == "POST").then(|| Reply::text(500, "")));
+        let run = home(&[("sonarr", &fake.url)]).run(&["queue", "retry", "3"]);
+        assert_eq!(run.kind(), "partial");
+        assert!(run.hint().ends_with(command), "{}", run.hint());
+    }
 }
 
 #[test]

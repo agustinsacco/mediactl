@@ -95,7 +95,7 @@ fn torrent(item: &Value) -> Option<Torrent> {
     let text = |name: &str| field(fields, name).and_then(Value::as_str);
     Some(Torrent {
         id: field(fields, "id")?.as_i64()?,
-        name: text("name")?.to_owned(),
+        name: without_links(text("name")?),
         hash: text("hash_string").map(str::to_owned),
         state: usize::try_from(count("status")?)
             .ok()
