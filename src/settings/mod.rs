@@ -127,6 +127,8 @@ pub struct Change {
     pub runs_program: bool,
     pub reason: Option<Reason>,
     pub warnings: Vec<String>,
+    /// The ID in the app, for an item whose name can change with its content.
+    id: Option<Value>,
     /// For the target: the new values, still with names in place of IDs and markers in place of secrets.
     wanted: Map<String, Value>,
     /// The secrets that the address rule gives, by field.
@@ -143,6 +145,7 @@ impl Change {
             runs_program: false,
             reason: None,
             warnings: Vec::new(),
+            id: None,
             wanted: Map::new(),
             fill: Vec::new(),
         }

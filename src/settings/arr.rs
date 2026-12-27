@@ -397,6 +397,38 @@ fn identities(area: &str, items: &[Item]) -> Vec<String> {
         .collect()
 }
 
+fn is_unnamed(item: &Item) -> bool {
+    let name = item.get("name").and_then(Value::as_str);
+    name.is_none_or(str::is_empty)
+}
+
+/// Gives each release profile of a file that has no name the identity of its counterpart in the app: the one with the
+/// same content, else the next one that is left. So a profile that is only in the app is not overwritten by a copy.
+fn match_unnamed(identities: &mut [String], items: &[Item], live: &[Entry<'_>]) {
+    let mut left: Vec<&Entry<'_>> = live.iter().filter(|entry| is_unnamed(entry.live)).collect();
+    let count = left.len();
+    let mut open = Vec::new();
+    for (identity, item) in identities.iter_mut().zip(items) {
+        if !is_unnamed(item) {
+            continue;
+        }
+        let is_same = |entry: &&Entry<'_>| {
+            compare(item, &entry.shown)
+                .is_ok_and(|found| found.changed.is_empty() && found.missing_secrets.is_empty())
+        };
+        match left.iter().position(is_same) {
+            Some(place) => identity.clone_from(&left.remove(place).identity),
+            None => open.push(identity),
+        }
+    }
+    open.sort();
+    let left = left.into_iter().map(|entry| entry.identity.clone());
+    let new = (count + 1..).map(|number| format!("unnamed {number}"));
+    for (identity, next) in open.into_iter().zip(left.chain(new)) {
+        *identity = next;
+    }
+}
+
 fn is_address(name: &str, before: &Value, after: &Value) -> bool {
     let lower = name.to_ascii_lowercase();
     // `ports` would also match `imported`.
@@ -451,6 +483,7 @@ fn checked(area: &str, item: &Item) -> Result<Item> {
     }
     if CONNECTIONS.contains(&area) {
         text(area, &item, "implementation")?;
+        check_kind(&item).map_err(|problem| wrong(&problem))?;
         let is_value = |value: &Value| {
             let is_scalar = |value: &Value| !value.is_array() && !value.is_object();
             is_scalar(value)
@@ -476,6 +509,30 @@ fn checked(area: &str, item: &Item) -> Result<Item> {
             .collect();
     }
     Ok(item)
+}
+
+/// The names that say what kind of connection it is.
+const KIND_NAMES: [&str; 2] = ["implementation", "configContract"];
+
+/// The app may ignore the case of a key, and case and invisible characters in a kind. Then a file could name a kind that
+/// runs a program without mediactl noticing, so only the plain spelling counts.
+fn check_kind(item: &Item) -> std::result::Result<(), String> {
+    for name in KIND_NAMES {
+        let other = |key: &&String| *key != name && key.eq_ignore_ascii_case(name);
+        if item.keys().any(|key| other(&key)) {
+            return Err(format!("{name} has another spelling"));
+        }
+        let is_plain = |value: &Value| {
+            value.is_null()
+                || value
+                    .as_str()
+                    .is_some_and(|text| text.bytes().all(|byte| byte.is_ascii_alphanumeric()))
+        };
+        if !item.get(name).is_none_or(is_plain) {
+            return Err(format!("{name} can have only letters and digits"));
+        }
+    }
+    Ok(())
 }
 
 /// The order in a file has to be 1, 2, 3, because the app numbers new profiles itself.
@@ -607,11 +664,14 @@ impl ArrLive {
             if *area == "delayprofile" {
                 check_orders(items)?;
             }
-            let identities = identities(area, items);
+            let mut identities = identities(area, items);
             if let Some(name) = repeated(identities.iter().map(String::as_str)) {
                 return Err(bad_file(area, &format!("{name} is there twice")));
             }
             let live = self.entries(area, &mut BTreeSet::new())?;
+            if *area == "releaseprofile" {
+                match_unnamed(&mut identities, items, &live);
+            }
             let in_files: Vec<&str> = identities.iter().map(String::as_str).collect();
             let in_app = live.iter().map(|entry| entry.identity.as_str());
             plan.warnings.extend(only_in_app(area, in_app, &in_files));
@@ -738,6 +798,7 @@ impl ArrLive {
         change.fields.retain(|name| name != "fields");
         change.fields.extend(changed_fields);
         change.runs_program = is_program;
+        change.id = now.live.get("id").cloned();
         Self::with_secrets(runtime, change, Some(now)).map(Some)
     }
 
@@ -840,7 +901,10 @@ impl ArrLive {
         let entries = self.entries(area, &mut BTreeSet::new())?;
         let now = entries
             .iter()
-            .find(|entry| entry.identity == change.item)
+            .find(|entry| match &change.id {
+                Some(id) => entry.live.get("id") == Some(id),
+                None => entry.identity == change.item,
+            })
             .filter(|_| change.action == Action::Update);
         let stale = || {
             Error::internal(format!(
@@ -910,10 +974,12 @@ impl ArrLive {
     }
 }
 
-/// A connection or a condition of the kind that runs a program on the app's host.
+/// A connection of the kind that runs a program on the app's host.
 fn is_program(item: &Item) -> bool {
-    let kind = item.get("implementation").and_then(Value::as_str);
-    kind.is_some_and(super::runs_program)
+    let kinds = KIND_NAMES
+        .iter()
+        .filter_map(|name| item.get(*name)?.as_str());
+    kinds.into_iter().any(super::runs_program)
 }
 
 /// The specifications of a file with the app's own secrets in place of the markers.
