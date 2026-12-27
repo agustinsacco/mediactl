@@ -179,6 +179,7 @@ pub fn check_value(name: &str, value: &str) -> Result<()> {
 }
 
 fn set(name: &str, runtime: &Runtime) -> Result<Outcome> {
+    split_name(name)?;
     let config_file = runtime.config_file()?;
     let (service, field) = find(runtime.config()?, name)?;
     refuse_configured(service, field, &config_file)?;

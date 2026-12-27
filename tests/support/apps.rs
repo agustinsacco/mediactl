@@ -13,6 +13,17 @@ pub const PLEX_TOKEN: &str = "plex-token-0123456789";
 pub const TDARR_KEY: &str = "tdarr-key-0123456789";
 pub const TRANSMISSION_PASSWORD: &str = "transmission-pass/word";
 
+/// No output may ever hold one of these.
+pub const SECRETS: &[&str] = &[
+    RADARR_KEY,
+    JACKETT_KEY,
+    ADMIN_PASSWORD,
+    PLEX_TOKEN,
+    TDARR_KEY,
+    TRANSMISSION_PASSWORD,
+    "cookie-0123456789",
+];
+
 pub fn arr(app: &'static str) -> FakeApp {
     FakeApp::start(move |request| arr_reply(app, request))
 }

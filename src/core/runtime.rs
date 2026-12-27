@@ -255,7 +255,11 @@ impl<'h> Runtime<'h> {
         write!(io.stderr, "{question} ")
             .and_then(|()| io.stderr.flush())
             .map_err(|_| cancelled())?;
-        let line = read_line(io.stdin).ok().flatten().ok_or_else(cancelled)?;
+        let Some(line) = read_line(io.stdin).ok().flatten() else {
+            // The question has no line end, and an error must be a line of its own.
+            let _ = writeln!(io.stderr);
+            return Err(cancelled());
+        };
         Ok(line.trim().to_owned())
     }
 

@@ -1,0 +1,297 @@
+//! `api`: any request, but only to the configured app, sent once, and with every secret hidden in the answer.
+
+mod support;
+
+use serde_json::{Value, json};
+use support::apps::{self, JACKETT_KEY, PLEX_TOKEN, RADARR_KEY, TDARR_KEY, TRANSMISSION_PASSWORD};
+use support::home::write;
+use support::{FakeApp, Home, Reply};
+
+fn home(name: &str, url: &str, secrets: &str) -> Home {
+    Home::with_config(&format!(
+        "[services.{name}]\nurl = \"{url}\"\ntimeout_seconds = 1\n{secrets}\n"
+    ))
+}
+
+fn radarr(app: &FakeApp) -> Home {
+    home("radarr", &app.url, &format!("api_key = \"{RADARR_KEY}\""))
+}
+
+fn echo() -> FakeApp {
+    FakeApp::start(|_| Reply::json(&json!({"ok": true})))
+}
+
+#[test]
+fn each_app_gets_its_path_and_its_credential() {
+    for (name, secret, path, line, header) in [
+        (
+            "radarr",
+            format!("api_key = \"{RADARR_KEY}\""),
+            "movie?tmdbId=603",
+            "GET /api/v3/movie?tmdbId=603",
+            ("x-api-key", RADARR_KEY),
+        ),
+        (
+            "sonarr",
+            format!("api_key = \"{RADARR_KEY}\""),
+            "/api/v3/series",
+            "GET /api/v3/series",
+            ("x-api-key", RADARR_KEY),
+        ),
+        (
+            "radarr",
+            format!("api_key = \"{RADARR_KEY}\""),
+            "ping",
+            "GET /ping",
+            ("x-api-key", RADARR_KEY),
+        ),
+        (
+            "radarr",
+            format!("api_key = \"{RADARR_KEY}\""),
+            "pingx",
+            "GET /api/v3/pingx",
+            ("x-api-key", RADARR_KEY),
+        ),
+        (
+            "tdarr",
+            format!("api_key = \"{TDARR_KEY}\""),
+            "get-nodes",
+            "GET /api/v2/get-nodes",
+            ("x-api-key", TDARR_KEY),
+        ),
+        (
+            "plex",
+            format!("token = \"{PLEX_TOKEN}\""),
+            "/library/sections",
+            "GET /library/sections",
+            ("x-plex-token", PLEX_TOKEN),
+        ),
+        (
+            "flaresolverr",
+            String::new(),
+            "health",
+            "GET /health",
+            ("accept", "application/json"),
+        ),
+    ] {
+        let app = echo();
+        let run = home(name, &app.url, &secret).run(&["api", name, path]);
+        assert_eq!(
+            (run.code, &run.json),
+            (0, &json!({"ok": true})),
+            "{}",
+            run.err
+        );
+        assert_eq!(app.lines(), [line]);
+        assert_eq!(app.seen()[0].header(header.0), Some(header.1));
+    }
+}
+
+#[test]
+fn a_body_is_sent_exactly_and_once() {
+    let app = echo();
+    let home = radarr(&app);
+    let file = home.directory.path().join("body.json");
+    write(&file, "{\"from\": \"file\"}", 0o600);
+    let at_file = format!("@{}", file.display());
+    home.run(&["api", "radarr", "command", "-d", r#"{"name":"RssSync"}"#]);
+    home.run(&["api", "radarr", "tag/1", "-X", "put", "--data", &at_file]);
+    home.pipe(&["api", "radarr", "x", "-d", "-"], "{\"from\":\"stdin\"}");
+    home.run(&["api", "radarr", "tag/1", "-X", "DELETE"]);
+    assert_eq!(
+        app.lines(),
+        [
+            r#"POST /api/v3/command {"name":"RssSync"}"#,
+            r#"PUT /api/v3/tag/1 {"from":"file"}"#,
+            r#"POST /api/v3/x {"from":"stdin"}"#,
+            "DELETE /api/v3/tag/1",
+        ]
+    );
+}
+
+#[test]
+fn a_request_that_must_not_be_sent_is_not_sent() {
+    let (app, other) = (echo(), echo());
+    let home = radarr(&app);
+    let absolute = format!("{}/x", other.url);
+    let relative = absolute.trim_start_matches("http:");
+    for argv in [
+        &["api", "radarr", &absolute][..],
+        &["api", "radarr", relative],
+        &["api", "radarr", "../../x"],
+        &["api", "radarr", "api/%2e%2e/%2E%2E/x"],
+        &["api", "radarr", "\\\\host\\x"],
+        &["api", "radarr", "x", "-X", "CONNECT"],
+        &["api", "radarr", "x", "-d", "not json"],
+        &["api", "radarr", "x", "-d", "@/no/such/file"],
+        &[
+            "api",
+            "radarr",
+            "x",
+            "-d",
+            r#"{"a":[{"apiKey":"<redacted>"}]}"#,
+        ],
+        &["api", "radarr", "x", "-d", ""],
+    ] {
+        let run = home.run(argv);
+        assert_eq!((run.code, run.kind().as_str()), (2, "usage"), "{argv:?}");
+        assert_eq!(run.out, "");
+    }
+    assert_eq!(home.run(&["api", "sonarr", "x"]).kind(), "not_configured");
+    assert_eq!(app.connections() + other.connections(), 0);
+}
+
+#[test]
+fn a_wrong_body_is_not_repeated() {
+    let app = echo();
+    let run = radarr(&app).pipe(
+        &["api", "radarr", "x", "-d", "-"],
+        "{\"password\": \"hunter2-long\"",
+    );
+    assert_eq!(run.kind(), "usage");
+    assert!(!run.err.contains("hunter2"));
+}
+
+#[test]
+fn secrets_in_the_answer_are_hidden() {
+    let app = apps::arr("radarr");
+    let home = radarr(&app);
+    let run = home.run(&["api", "radarr", "config/host"]);
+    assert_eq!(
+        run.json,
+        json!({"port": 7878, "apiKey": "<redacted>", "note": "use <redacted>"})
+    );
+    let text = home
+        .run(&["api", "radarr", "config/host", "-o", "text"])
+        .out;
+    assert_eq!(serde_json::from_str::<Value>(&text).unwrap(), run.json);
+}
+
+#[test]
+fn a_secret_with_special_characters_is_hidden_in_every_form() {
+    let password = r#"pä"ss%w+o/r d"#;
+    let forms = [
+        password.to_owned(),
+        "p%C3%A4%22ss%25w%2Bo%2Fr%20d".to_owned(),
+        "p%c3%a4%22ss%25w%2bo%2fr+d".to_owned(),
+        "cMOkInNzJXcrby9yIGQ=".to_owned(),
+        r#"p\u00e4\"ss%w+o/r d"#.to_owned(),
+    ];
+    let answer = json!({ "log": forms, "kept": "ordinary" });
+    let app = FakeApp::start(move |_| Reply::json(&answer));
+    let home = home(
+        "flaresolverr",
+        &app.url,
+        "headers = { X-Pass = { file = \"pass\" } }",
+    );
+    write(&home.config_dir().join("pass"), password, 0o600);
+    // Not every byte may be in a header, but these may.
+    let run = home.run(&["api", "flaresolverr", "x"]);
+    assert_eq!(run.code, 0, "{}", run.err);
+    let log: Vec<&str> = run.json["log"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item.as_str().unwrap())
+        .collect();
+    assert_eq!(log[..3], ["<redacted>"; 3]);
+    assert!(log[3].trim_end_matches('=') == "<redacted>", "{log:?}");
+    assert_eq!(log[4], "<redacted>");
+    assert_eq!(run.json["kept"], "ordinary");
+}
+
+#[test]
+fn other_answers_are_wrapped() {
+    let page = FakeApp::start(|_| Reply::html());
+    let run = radarr(&page).run(&["api", "radarr", "x"]);
+    assert_eq!(run.code, 0);
+    assert_eq!(run.json["content_type"], "text/html");
+    assert!(run.json["body"].as_str().unwrap().starts_with("<!DOCTYPE"));
+    let empty = FakeApp::start(|_| Reply::text(200, ""));
+    let run = radarr(&empty).run(&["api", "radarr", "x", "-X", "DELETE"]);
+    assert_eq!(run.json, json!({"body": "", "content_type": "text/plain"}));
+}
+
+#[test]
+fn a_failure_has_its_kind_and_is_never_tried_again() {
+    for (reply, kind) in [
+        (Reply::text(401, ""), "auth"),
+        (Reply::text(404, ""), "not_found"),
+        (
+            Reply::text(400, r#"[{"errorMessage":"Bad path"}]"#),
+            "rejected",
+        ),
+        (Reply::text(503, ""), "unknown_outcome"),
+        (Reply::dropped(), "unknown_outcome"),
+        (Reply::slow(), "unknown_outcome"),
+    ] {
+        let app = FakeApp::start(move |_| reply.clone());
+        let run = radarr(&app).run(&["api", "radarr", "x"]);
+        assert_eq!(run.kind(), kind);
+        assert_eq!(run.out, "");
+        assert_eq!(app.seen().len(), 1, "{kind}");
+    }
+    let run = home("radarr", "http://127.0.0.1:1", "api_key = \"abcdef\"")
+        .run(&["api", "radarr", "x", "-X", "POST"]);
+    assert_eq!(run.kind(), "unreachable", "nothing was sent");
+}
+
+#[test]
+fn transmission_takes_an_rpc_method() {
+    let app = apps::transmission(true, 9);
+    let secrets = format!("username = \"admin\"\npassword = \"{TRANSMISSION_PASSWORD}\"");
+    let home = home(
+        "transmission",
+        &format!("{}/transmission/rpc", app.url),
+        &secrets,
+    );
+    let run = home.run(&[
+        "api",
+        "transmission",
+        "session_get",
+        "-d",
+        r#"{"fields":["version"]}"#,
+    ]);
+    assert_eq!(run.json, json!({"version": "4.1.0 (abc)"}));
+    let sent = app.seen().pop().unwrap();
+    assert_eq!(
+        (sent.method.as_str(), sent.target.as_str(), sent.json()),
+        (
+            "POST",
+            "/transmission/rpc",
+            json!({"jsonrpc": "2.0", "id": 1, "method": "session_get", "params": {"fields": ["version"]}})
+        )
+    );
+    let count = app.connections();
+    assert_eq!(
+        home.run(&["api", "transmission", "session_get", "-X", "GET"])
+            .kind(),
+        "usage"
+    );
+    assert_eq!(
+        home.run(&["api", "transmission", "session_get", "-d", "[1]"])
+            .kind(),
+        "usage"
+    );
+    assert_eq!(app.connections(), count);
+    assert_eq!(
+        home.run(&["api", "transmission", "nope"]).kind(),
+        "rejected"
+    );
+}
+
+#[test]
+fn jackett_gets_its_key_in_the_query() {
+    let app = apps::jackett();
+    let home = home("jackett", &app.url, &format!("api_key = \"{JACKETT_KEY}\""));
+    let path = "/api/v2.0/indexers/all/results/torznab/api?t=indexers";
+    let run = home.run(&["api", "jackett", path]);
+    assert!(run.json["body"].as_str().unwrap().contains("<indexer id="));
+    assert_eq!(app.lines(), [format!("GET {path}&apikey={JACKETT_KEY}")]);
+    let refused = home.run(&[
+        "api",
+        "jackett",
+        "/api/v2.0/indexers/all/results/torznab/api?t=nope",
+    ]);
+    assert_eq!(refused.kind(), "rejected");
+}
