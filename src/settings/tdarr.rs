@@ -5,13 +5,14 @@ use std::collections::BTreeSet;
 
 use serde_json::{Map, Value, json};
 
-use super::value::{compare, hidden, holds_marker, is_empty, restored, same};
+use super::value::{compare, hidden, holds_marker, is_empty, restored};
 use super::{
     Action, Change, Exported, Files, Plan, Reason, STATE_COMMAND, Sent, Target, after_write,
-    bad_file, object, objects, only_in_app, repeated, runs_program, split_by, split_programs, text,
-    unknown_settings,
+    bad_file, object, objects, only_in_app, read_back, repeated, runs_program, split_by,
+    split_programs, text, unknown_settings,
 };
 use crate::adapters::tdarr::TdarrClient;
+use crate::core::app::App;
 use crate::core::config::Service;
 use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::http::Method;
@@ -353,25 +354,22 @@ impl Target for TdarrSettings {
             .json_body(&body)
             .state_command(STATE_COMMAND)
             .send()?;
+        let nothing = Document::new();
+        let read = |live: &TdarrLive| {
+            let document = if is_global {
+                Some(&live.global)
+            } else {
+                live.library(id)
+            };
+            document.unwrap_or(&nothing).clone()
+        };
+        let before = read(&self.live);
         // Tdarr answers 200 without a word, whatever it did.
-        let now = if is_global {
+        if is_global {
             self.live.global = after_write(read_global(&self.client))?;
-            Some(&self.live.global)
         } else {
             self.live.libraries = after_write(all(&self.client, LIBRARIES))?;
-            self.live.library(id)
-        };
-        let is_set = now.is_some_and(|now| {
-            document
-                .iter()
-                .all(|(key, value)| now.get(key).is_some_and(|now| same(now, value)))
-        });
-        if is_set {
-            return Ok(Sent::Done);
         }
-        Err(Error::new(
-            ErrorKind::Rejected,
-            format!("Tdarr did not take the new settings of {}", change.item),
-        ))
+        read_back(App::Tdarr, &document, &before, &read(&self.live))
     }
 }

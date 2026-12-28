@@ -4,12 +4,14 @@
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use super::value::{compare, hidden, is_empty, is_marker, same};
+use super::value::{compare, hidden, is_empty, is_marker};
 use super::{
     Action, Change, Exported, Files, Plan, Reason, STATE_COMMAND, Sent, Target, after_write,
-    bad_file, object, objects, only_in_app, repeated, runs_program, text, unknown_settings,
+    bad_file, object, objects, only_in_app, read_back, repeated, runs_program, text,
+    unknown_settings,
 };
 use crate::adapters::plex::{PlexClient, container};
+use crate::core::app::App;
 use crate::core::config::Service;
 use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::http::{Method, segment};
@@ -284,7 +286,18 @@ impl Target for PlexSettings {
                 .write(Method::POST, &path)
                 .state_command(STATE_COMMAND)
                 .send()?;
-            return Ok(Sent::Done);
+            // Plex answers with nothing that says whether it made the library.
+            self.live.sections =
+                after_write(container::<Sections>(self.client.read(SECTIONS)))?.items;
+            let mut titles = self.live.sections.iter().map(|section| &section.title);
+            return if titles.any(|title| *title == change.item) {
+                Ok(Sent::Done)
+            } else {
+                Err(Error::new(
+                    ErrorKind::Rejected,
+                    format!("Plex did not make the library {}", change.item),
+                ))
+            };
         }
         let wanted = change.wanted.iter();
         let path = with_query(PREFS, wanted.map(|(name, value)| (name.as_str(), value)));
@@ -292,20 +305,14 @@ impl Target for PlexSettings {
             .write(Method::PUT, &path)
             .state_command(STATE_COMMAND)
             .send()?;
-        // Plex can answer 200 and keep the old value.
+        let before = self.live.shown_preferences();
         self.live.preferences =
             after_write(container::<Preferences>(self.client.read(PREFS)))?.items;
-        let now = self.live.shown_preferences();
-        let is_set = |(name, value): (&String, &Value)| {
-            now.get(name)
-                .is_some_and(|now| same(now, &hidden(name, value)))
-        };
-        if change.wanted.iter().all(is_set) {
-            return Ok(Sent::Done);
-        }
-        Err(Error::new(
-            ErrorKind::Rejected,
-            format!("Plex did not take the value of {}", change.item),
-        ))
+        let wanted = change
+            .wanted
+            .iter()
+            .map(|(name, value)| (name.clone(), hidden(name, value)))
+            .collect();
+        read_back(App::Plex, &wanted, &before, &self.live.shown_preferences())
     }
 }

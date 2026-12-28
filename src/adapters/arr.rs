@@ -96,7 +96,7 @@ impl ArrClient {
 
 /// For a change whose answer says nothing: it is empty or JSON. The page of a login proxy is not, and then nothing
 /// happened.
-fn confirm(answer: &Response) -> Result<()> {
+pub fn confirm(answer: &Response) -> Result<()> {
     if answer.body.is_empty() {
         return Ok(());
     }

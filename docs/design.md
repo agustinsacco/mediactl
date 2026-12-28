@@ -78,7 +78,7 @@ SIGINT ends mediactl with exit code 130, SIGTERM with 143, SIGHUP (the terminal 
 - stdout holds only the result. Notes and progress go to stderr.
 - JSON: `snake_case` names, times as RFC 3339 UTC, sizes in bytes with a `_bytes` suffix, durations with a `_seconds` suffix, ratios from 0 to 1. A missing value is `null`, not absent.
 - Lists are `{"items": [...], "total": N, "truncated": bool}`. `total` counts matches before the limit. Every command that can return many items has `--limit`. `status`, `doctor`, `discover` and `secret list` have none, because the config and the machine bound them.
-- A command that changes something returns `"changed": bool`.
+- A command that changes something returns `"changed"`: `true` when at least one part is known to have changed, `null` when none is and one was sent without a clear answer, else `false`. The parts of a result follow the same rule. `null` can only be there where the schema says `boolean|null`: elsewhere the command fails with `unknown_outcome`.
 - An error in JSON mode is one line, the last line of stderr: `{"error":{"kind","message","hint"}}`.
 - Text: one item per line, `key=value` facts, two-space columns, no colour, no box drawing. Control characters are removed, also bidirectional overrides, and before secrets are hidden, because one of them can split a secret. The words of an app in a message are one line of at most 300 characters.
 
@@ -355,7 +355,7 @@ Service names match `^[a-z][a-z0-9-]{0,40}$`. The environment name is `MEDIACTL_
 
 **What a file cannot set.** Plex: preferences that Plex hides, because they identify the server and Plex refuses some of them; and `allowedNetworks`, because who is in there needs no login. A Plex library is created, but a changed one is `skipped` with `unsupported_change`. Tdarr: the login, the pause switches, and a processing switch that is off. A new library starts with all three off. Jackett: the port and the addresses where it listens; its own API key and admin password, where anything but a marker is `usage`; its proxy or OMDb address while it has a login for the old one; the base of its links, because they carry the API key; and the proxy and FlareSolverr while an indexer in use has a login (`stored_credentials`), because its requests go through them. Without such an indexer they are set with a warning.
 
-**After a write** to Plex, Tdarr, Transmission or Jackett, mediactl reads the settings again, because these apps can answer with success and keep the old value: `rejected`. When that read fails, it is `unknown_outcome`. After a lost answer the rest of that service is not sent and has the reason `stopped`.
+**After a write** to Plex, Tdarr, Transmission or Jackett, mediactl reads the settings again, because these apps can answer with success and keep the old value: `rejected`, with the names of the settings that were not taken. One request can hold several settings, so `changed` is `true` when the app took at least one of them. When that read fails, it is `unknown_outcome`, and `changed` is `null`. Radarr and Sonarr are not read again, but their answer must be empty or JSON: a web page with the status 200 is `bad_response`, and nothing is saved. After a lost answer the rest of that service is not sent and has the reason `stopped`.
 
 An indexer, download client or connection whose test fails is saved disabled and reported. Jackett indexers with stored cookies or credentials are `skipped`. Jackett is applied last, because it may restart.
 

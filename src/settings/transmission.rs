@@ -2,12 +2,13 @@
 
 use serde_json::{Map, Value, json};
 
-use super::value::{compare, hidden, same};
+use super::value::{compare, hidden};
 use super::{
     Action, Change, Exported, Files, Plan, Reason, Sent, Target, after_write, bad_file, object,
-    split_programs, unknown_settings,
+    read_back, split_programs, unknown_settings,
 };
 use crate::adapters::transmission::TransmissionClient;
+use crate::core::app::App;
 use crate::core::config::Service;
 use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::runtime::Runtime;
@@ -205,28 +206,19 @@ impl Target for TransmissionSettings {
             .collect();
         self.client
             .write(runtime, "session_set", &Value::Object(arguments))?;
-        // The server says "success" to a value that it does not take, so only a second look tells.
+        let before = settable(&self.session);
         self.session = after_write(read_session(&self.client, runtime))?;
-        let now = settable(&self.session);
-        let refused: Vec<&str> = change
+        let wanted = change
             .wanted
             .iter()
-            .filter(|(name, value)| {
-                !now.get(*name)
-                    .is_some_and(|now| same(now, &hidden(name, value)))
-            })
-            .map(|(name, _)| name.as_str())
+            .map(|(name, value)| (name.clone(), hidden(name, value)))
             .collect();
-        if refused.is_empty() {
-            return Ok(Sent::Done);
-        }
-        Err(Error::new(
-            ErrorKind::Rejected,
-            format!(
-                "Transmission did not take the value of {}",
-                refused.join(", ")
-            ),
-        ))
+        read_back(
+            App::Transmission,
+            &wanted,
+            &before,
+            &settable(&self.session),
+        )
     }
 }
 

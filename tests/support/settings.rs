@@ -522,6 +522,9 @@ pub struct JackettState {
     pub away_after_write: usize,
     /// Answers 204 to a change of an indexer, and keeps the old values.
     pub keeps_indexers: bool,
+    /// The login does not outlive a change of the server.
+    pub forgets_login: bool,
+    is_logged_out: bool,
     away: usize,
 }
 
@@ -552,6 +555,8 @@ pub fn jackett(version: &'static str) -> Stateful<JackettState> {
         away_after_write: 0,
         away: 0,
         keeps_indexers: false,
+        forgets_login: false,
+        is_logged_out: false,
     };
     Stateful::start(state, JackettState::answer)
 }
@@ -572,9 +577,10 @@ impl JackettState {
             .append_pair("password", ADMIN_PASSWORD)
             .finish();
         let cookie = "Jackett=cookie-0123456789; path=/; httponly";
-        let is_logged_in = request
-            .header("cookie")
-            .is_some_and(|text| text.contains("Jackett=cookie-0123456789"));
+        let is_logged_in = !self.is_logged_out
+            && request
+                .header("cookie")
+                .is_some_and(|text| text.contains("Jackett=cookie-0123456789"));
         match (request.method.as_str(), request.path()) {
             ("GET", "/UI/Login") if request.query("cookiesChecked").is_none() => {
                 return Reply::redirect("/UI/TestCookie")
@@ -601,6 +607,7 @@ impl JackettState {
                     .unwrap()
                     .extend(body.as_object().unwrap().clone());
                 self.away = self.away_after_write;
+                self.is_logged_out = self.forgets_login;
                 let mut answer = fixture("jackett", self.version, "server-config-post-cache_ttl");
                 answer["APIKey"] = JACKETT_KEY.into();
                 answer["AdminPassword"] = JACKETT_HASH.into();
@@ -641,7 +648,7 @@ pub struct PlexState {
     pub preferences: Value,
     pub sections: Value,
     refused: BTreeSet<String>,
-    /// Plex answers 200 to a change of these, and keeps the old value.
+    /// Plex answers 200 to a change of these preferences, or to a new library with this name, and does nothing.
     pub deaf: BTreeSet<String>,
     /// It takes one write, and then it does not answer.
     pub stops_after_write: bool,
@@ -724,6 +731,9 @@ impl PlexState {
                         .1
                         .clone()
                 };
+                if self.deaf.contains(&value("name")) {
+                    return Reply::text(200, "");
+                }
                 let paths = query
                     .iter()
                     .filter(|(name, _)| name == "location")

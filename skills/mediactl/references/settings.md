@@ -32,6 +32,8 @@ Exit code 12 means that some items are not as the files say. Each has a `reason`
 | `unsupported_change`, `unknown_item`, `different_type` | The user changes it in the app |
 | `stopped` | An earlier change had no clear answer. Run `mediactl config diff` before you apply again |
 
+`changed` can be `true` beside a `problem`: the app took some of the settings, and the message names the others. `changed: null` means that nobody knows whether the change happened.
+
 After `unknown_outcome`, also run `mediactl config diff` before another apply.
 
 Jackett needs `admin_password` when it has a password. It is the last one, because it may restart.
