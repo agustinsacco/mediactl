@@ -29,7 +29,8 @@ pub const OUTPUT: &[Field] = &[
     ),
 ];
 
-/// Sends only what is not yet as it should be. A node that is not connected now can't be changed.
+/// Sends only what is not yet as it should be. A node that is not connected now can't be changed, so after a resume the
+/// guard must still know its pause.
 pub fn run(runtime: &Runtime, service: &Service, is_pause: bool) -> Result<Outcome> {
     let tdarr = TdarrClient::new(runtime, service)?;
     let mut guard = Takeover::begin(runtime, service)?;
@@ -56,7 +57,14 @@ pub fn run(runtime: &Runtime, service: &Service, is_pause: bool) -> Result<Outco
         .collect();
     let has_failed = results.iter().any(Result::is_err);
     if !is_pause && !has_failed {
-        hold_cleared = guard.clear_hold("encode resume")?;
+        let is_away = |held: &&str| !nodes.iter().any(|node| node.name == *held);
+        if let Some(held) = guard.held_node().filter(is_away) {
+            runtime.note(&format!(
+                "The guard paused {held}, which is not connected now. The guard resumes it when it is back and Plex is quiet."
+            ));
+        } else {
+            hold_cleared = guard.clear_hold("encode resume")?;
+        }
     }
     // Before this point the damaged file must stay, or a node that is still paused would be forgotten.
     let was_put_aside = !has_failed && guard.end()?;

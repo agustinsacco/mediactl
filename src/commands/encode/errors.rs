@@ -60,7 +60,7 @@ pub const JOB_OUTPUT: &[Field] = &[
     field(
         "file",
         "string|null",
-        "The file in the library. null for a job that is not in Tdarr's list of jobs",
+        "The file in the library. null when Tdarr has no list of jobs, or the job is not in it",
     ),
     field("status", "string|null", "Tdarr's own word. null like file"),
     field("started_at", "string|null", "When it started"),
@@ -141,7 +141,9 @@ struct Found {
 
 /// One entry for each failed job, and one for each file in error that has none: an old Tdarr has no list of jobs.
 fn merge(jobs: Vec<JobRecord>, files: &[FileInError], since: Option<Timestamp>) -> Vec<Found> {
-    let known: BTreeSet<&str> = jobs.iter().map(|job| job.file.as_str()).collect();
+    // A failed health check says nothing about the encode that left the file in error.
+    let transcodes = jobs.iter().filter(|job| job.reference.kind == "transcode");
+    let known: BTreeSet<&str> = transcodes.map(|job| job.file.as_str()).collect();
     let mut without_job: Vec<Found> = Vec::new();
     for file in files {
         let is_old = file.at.is_some_and(|time| Some(time) < since);
@@ -283,6 +285,8 @@ pub fn show_job(
     id: &str,
     is_full: bool,
 ) -> Result<Outcome> {
+    // The report has all settings of the library and the output of plugins.
+    runtime.hide_all_secrets()?;
     let not_found = |what: &str| {
         Error::new(
             ErrorKind::NotFound,
@@ -294,7 +298,7 @@ pub fn show_job(
         let reports = tdarr.reports_of(footprint)?;
         let found = reports.into_iter().find(|(job, _)| job.job_id == id);
         let (job, start) = found.ok_or_else(|| not_found("report"))?;
-        (job, None, start)
+        (job, tdarr.job(id)?, start)
     } else {
         let record = tdarr.job(id)?.ok_or_else(|| not_found("job"))?;
         (

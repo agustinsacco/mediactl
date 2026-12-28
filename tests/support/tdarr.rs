@@ -170,6 +170,15 @@ impl FakeTdarr {
         id.clone()
     }
 
+    pub fn give_node_a_new_id(&self, new: &str) {
+        let old = self.node_id();
+        let mut state = self.state();
+        let nodes = state.nodes.as_object_mut().unwrap();
+        let mut node = nodes.remove(&old).unwrap();
+        node["_id"] = new.into();
+        nodes.insert(new.to_owned(), node);
+    }
+
     pub fn is_paused(&self, name: &str) -> bool {
         let state = self.state();
         let nodes = state.nodes.as_object().unwrap();

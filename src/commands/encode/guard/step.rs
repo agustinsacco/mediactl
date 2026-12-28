@@ -70,7 +70,7 @@ pub struct Job {
 
 #[derive(Debug, Clone, Default)]
 pub struct CancelledView {
-    /// `None` when Tdarr does not know the file any more.
+    /// `None` when Tdarr says that it does not know the file.
     pub file_status: Option<String>,
     /// The item of the cancelled job in the staging section: its status, and all of it.
     pub staged: Option<(String, Value)>,
@@ -350,7 +350,8 @@ fn verdict(file: &Cancelled, view: Option<&CancelledView>, is_running: bool, age
             job: file.job.clone(),
             file: file.file.clone(),
         }),
-        None | Some(QUEUED | "Transcode success" | "Not required") if is_settled => Verdict::Done,
+        Some(QUEUED | "Transcode success" | "Not required") if is_settled => Verdict::Done,
+        // Not known is no proof: Tdarr can give an empty answer for a file that is there and in error.
         _ => Verdict::Wait,
     }
 }

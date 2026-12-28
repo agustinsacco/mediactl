@@ -432,6 +432,12 @@ impl<'r, 'h> Takeover<'r, 'h> {
         })
     }
 
+    /// The node of this service that the guard holds.
+    pub fn held_node(&self) -> Option<&str> {
+        let hold = self.state.as_ref()?.hold.as_ref()?;
+        (hold.service == self.service.name).then_some(&hold.node)
+    }
+
     /// Forgets the guard's pause of a node of this service. Returns whether there was one.
     pub fn clear_hold(&mut self, command: &str) -> Result<bool> {
         let config = self.runtime.config()?;

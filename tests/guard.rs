@@ -545,6 +545,59 @@ fn a_person_who_uses_encode_pause_or_resume_ends_the_hold() {
     assert_eq!(lab.state()["hold"], Value::Null);
 }
 
+/// Seen on a real Tdarr: a node had another ID after its machine restarted.
+#[test]
+fn a_held_node_with_a_new_id_is_still_the_same_node() {
+    for version in VERSIONS {
+        let lab = Lab::cancelling(version);
+        lab.set_transcoding(true);
+        lab.pass();
+        lab.tdarr.let_cancelled_workers_report();
+        for file in &mut lab.tdarr.state().files {
+            if file["_id"] == FILE {
+                file["TranscodeDecisionMaker"] = "Transcode error".into();
+            }
+        }
+        lab.tdarr.give_node_a_new_id("restarted-id");
+        lab.set_transcoding(false);
+        lab.clock.advance(MINUTE);
+        let run = lab.pass();
+        assert_eq!(
+            (actions(&run), &run.json["held"]),
+            (vec!["requeue"], &json!(true)),
+            "{version}"
+        );
+        assert_eq!(lab.tdarr.file_status(FILE), "Queued");
+        lab.clock.advance(MINUTE * 5);
+        assert_eq!(actions(&lab.pass()), ["resume"], "{version}");
+        assert!(!lab.tdarr.is_paused(NODE));
+        let changes = lab.tdarr.changes();
+        assert!(changes.last().unwrap().contains("restarted-id"));
+        assert_eq!(lab.state()["requeue"], json!([]));
+    }
+}
+
+#[test]
+fn encode_resume_keeps_the_hold_on_a_node_that_is_away() {
+    let lab = Lab::cancelling("latest");
+    lab.set_transcoding(true);
+    lab.pass();
+    lab.tdarr.let_cancelled_workers_report();
+    lab.set_transcoding(false);
+    let id = lab.tdarr.node_id();
+    let node = lab.tdarr.state().nodes[&id].clone();
+    lab.tdarr.state().nodes.as_object_mut().unwrap().remove(&id);
+    let run = lab.run(&["encode", "resume"]);
+    assert_eq!((run.code, &run.json["hold_cleared"]), (0, &json!(false)));
+    assert!(run.err.contains(NODE), "{}", run.err);
+
+    lab.tdarr.state().nodes[&id] = node;
+    assert!(lab.tdarr.is_paused(NODE), "it comes back as it left");
+    lab.clock.advance(MINUTE * 5);
+    assert_eq!(actions(&lab.pass()), ["resume"]);
+    assert!(!lab.tdarr.is_paused(NODE));
+}
+
 #[test]
 fn a_pause_that_fails_is_tried_again_and_never_counts_as_done() {
     let lab = Lab::cancelling("latest");

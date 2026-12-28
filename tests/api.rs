@@ -19,6 +19,19 @@ fn radarr(app: &FakeApp) -> Home {
     home("radarr", &app.url, &format!("api_key = \"{RADARR_KEY}\""))
 }
 
+/// Radarr shows the key of Jackett in the address of an indexer, for example.
+#[test]
+fn an_answer_does_not_show_the_secret_of_another_service() {
+    let app =
+        FakeApp::start(|_| Reply::json(&json!({"note": format!("see /x/{JACKETT_KEY}/feed")})));
+    let home = Home::with_config(&format!(
+        "[services.radarr]\nurl = \"{}\"\napi_key = \"{RADARR_KEY}\"\n[services.jackett]\nenabled = false\nurl = \"http://127.0.0.1:1\"\napi_key = \"{JACKETT_KEY}\"\n",
+        app.url
+    ));
+    let run = home.run(&["api", "radarr", "indexer"]);
+    assert_eq!(run.json["note"], "see /x/<redacted>/feed");
+}
+
 fn echo() -> FakeApp {
     FakeApp::start(|_| Reply::json(&json!({"ok": true})))
 }

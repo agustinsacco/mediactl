@@ -745,6 +745,41 @@ fn a_file_that_is_never_confirmed_is_given_up_after_an_hour_with_a_warning() {
     assert_eq!(warnings.count(), files);
 }
 
+/// From a real case: the record came back empty, although the file was there and in error.
+#[test]
+fn a_file_that_tdarr_does_not_know_is_watched_for_an_hour() {
+    for comes_back in [true, false] {
+        let mut sim = Sim::new(Library::Flow);
+        sim.transcodes = 1;
+        sim.pass_killed_at(8);
+        let files: Vec<String> = sim.cancelled_files.iter().cloned().collect();
+        sim.wait(60);
+        for file in &files {
+            sim.files.remove(file);
+        }
+        sim.pass().1.unwrap();
+        sim.wait(3400);
+        sim.pass().1.unwrap();
+        assert_eq!(sim.disk.requeue.len(), files.len());
+        if comes_back {
+            for file in &files {
+                sim.files.insert(file.clone(), "Transcode error".into());
+            }
+        }
+        sim.wait(200);
+        sim.pass().1.unwrap();
+        assert_eq!(sim.disk.requeue, []);
+        for file in &files {
+            let is_warned = sim.disk.log.iter().any(|entry| {
+                entry.text.starts_with(file.as_str()) && entry.text.contains("did not confirm")
+            });
+            assert!(is_warned, "{file}");
+            let expected = comes_back.then_some("Queued");
+            assert_eq!(sim.files.get(file).map(String::as_str), expected);
+        }
+    }
+}
+
 #[test]
 fn a_file_is_queued_again_also_when_tdarr_was_down_for_longer_than_an_hour() {
     for library in [Library::Classic, Library::Flow] {

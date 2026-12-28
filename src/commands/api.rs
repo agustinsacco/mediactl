@@ -64,6 +64,8 @@ pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
         path: args.path.clone(),
         body,
     };
+    // An app can know the secrets of others: Radarr has the key of Jackett.
+    runtime.hide_all_secrets()?;
     let answer = adapter(service.app).call(runtime, service, call)?;
     if let Ok(value) = serde_json::from_slice::<Value>(&answer.body) {
         let value = runtime.redactor.remote_value(&value);

@@ -10,7 +10,7 @@ use mediactl::commands::Limit;
 use mediactl::commands::encode::failed_since;
 use mediactl::core::files::FileLock;
 use serde_json::{Value, json};
-use support::apps::TDARR_KEY;
+use support::apps::{PLEX_TOKEN, TDARR_KEY};
 use support::tdarr::{FILE, FakeTdarr, NODE, OTHER_NODE, fixture};
 use support::{Clock, FakeApp, Home, Input, Reply, Run};
 
@@ -504,6 +504,63 @@ fn the_report_of_a_job_is_short_or_full() {
         let full = run(&home, &["encode", "job", &job_id(version), "--full"]).json;
         assert_eq!(full["truncated"], false);
         assert!(full["report"].as_str().unwrap().contains("librarySettings"));
+    }
+}
+
+#[test]
+fn an_id_with_a_footprint_uses_the_list_of_jobs_when_there_is_one() {
+    for version in VERSIONS {
+        let tdarr = FakeTdarr::new(version);
+        let (footprint, job) = failed_job(version);
+        let id = format!("{footprint}/{job}");
+        let data = run(&home(&tdarr), &["encode", "job", &id]).json;
+        assert_eq!(data["id"], id.as_str());
+        let (file, status) = match version {
+            "oldest" => (Value::Null, Value::Null),
+            _ => (json!(BROKEN), json!("Transcode error")),
+        };
+        assert_eq!((&data["file"], &data["status"]), (&file, &status));
+        assert_ne!(data["started_at"], Value::Null, "{version}");
+    }
+}
+
+#[test]
+fn a_failed_health_check_does_not_hide_a_file_in_error() {
+    let tdarr = FakeTdarr::new("latest");
+    {
+        let mut state = tdarr.state();
+        state.jobs.retain(|job| job["file"] == BROKEN);
+        state.jobs[0]["job"]["type"] = "healthcheck".into();
+        state.jobs[0]["status"] = "Healthcheck error".into();
+    }
+    let result = run(&home(&tdarr), &["encode", "errors"]).json;
+    let in_error: Vec<&Value> = result["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| &item["file_in_error"])
+        .collect();
+    assert_eq!(in_error, [&json!(true), &Value::Null]);
+}
+
+#[test]
+fn a_report_does_not_show_the_secret_of_another_service() {
+    let tdarr = FakeTdarr::new("latest");
+    let report = format!("Error: the notice to Plex with {PLEX_TOKEN} failed");
+    tdarr.state().broken = vec![("read-job-file", Reply::json(&json!({"text": report})))];
+    let home = Home::with_config(&format!(
+        "{}\n[services.plex]\nurl = \"http://127.0.0.1:1\"\ntoken = \"{PLEX_TOKEN}\"\n",
+        config(&tdarr.app.url)
+    ));
+    for argv in [
+        &["encode", "job", &job_id("latest")][..],
+        &["encode", "job", &job_id("latest"), "--full"],
+    ] {
+        let data = run(&home, argv).json;
+        assert_eq!(
+            data["report"],
+            "Error: the notice to Plex with <redacted> failed"
+        );
     }
 }
 
