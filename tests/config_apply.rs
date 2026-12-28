@@ -508,38 +508,91 @@ fn nothing_is_ever_deleted_and_the_difference_is_named() {
     assert_eq!(writes(&radarr.app), Vec::<String>::new());
 }
 
-/// The first change turns their order round.
+/// The other one is the same on both sides, so nothing is guessed.
 #[test]
-fn two_profiles_without_a_name_each_get_their_own_change() {
-    let (radarr, lab) = unnamed_profiles(["CAM", "DVD"]);
-    lab.edit("radarr/releaseprofile", |file| {
-        file[0]["enabled"] = true.into();
-        file[1]["enabled"] = true.into();
-    });
-    let run = lab.apply(&[]);
-    assert_eq!(run.code, 0, "{}", run.err);
-    let on = |word: &str| (json!(true), json!(word));
-    assert_eq!(profiles(&radarr), [on("CAM"), on("DVD")]);
-    let targets: Vec<String> = writes(&radarr.app)
-        .iter()
-        .map(|line| line.split(' ').nth(1).unwrap().to_owned())
-        .collect();
-    assert_eq!(targets.len(), 2);
-    assert_ne!(targets[0], targets[1]);
-    assert_eq!(lab.diff(), Vec::<Value>::new());
+fn a_changed_profile_without_a_name_is_updated_when_it_is_the_only_one_left() {
+    for (word, place) in [("CAM", 0), ("DVD", 1)] {
+        let (radarr, lab) = unnamed_profiles(["CAM", "DVD"]);
+        lab.edit("radarr/releaseprofile", |file| {
+            let mut items = file.as_array_mut().unwrap().iter_mut();
+            let item = items.find(|item| item["ignored"][0] == word).unwrap();
+            item["ignored"] = json!(["ZZZ"]);
+            item["enabled"] = true.into();
+        });
+        let mut expected = profiles(&radarr);
+        expected[place] = (json!(true), json!("ZZZ"));
+        assert_eq!(lab.apply(&[]).code, 0);
+        assert_eq!(profiles(&radarr), expected);
+        assert_eq!(writes(&radarr.app).len(), 1);
+        assert_eq!(lab.diff(), Vec::<Value>::new());
+    }
+}
 
+/// mediactl never guesses which profile of the app is meant.
+#[test]
+fn a_changed_profile_without_a_name_is_skipped_when_it_could_be_another_one() {
+    let profile = |word: &str, enabled: bool| json!({"name": null, "enabled": enabled, "required": [], "ignored": [word], "indexerId": null, "tags": []});
+    for (file, skipped) in [
+        // One in the file, two in the app.
+        (json!([profile("CAM", true)]), 1),
+        (json!([profile("ZZZ", false)]), 1),
+        // Two on each side.
+        (json!([profile("CAM", true), profile("DVD", true)]), 2),
+        // Two in the file, and one of the app is left.
+        (
+            json!([
+                profile("CAM", false),
+                profile("DVD", true),
+                profile("ZZZ", true)
+            ]),
+            2,
+        ),
+        // One is left on each side, but the one in the file is a copy of a profile that is already matched.
+        (json!([profile("CAM", false), profile("CAM", false)]), 1),
+        (json!([{"enabled": false}, profile("CAM", false)]), 1),
+    ] {
+        let (radarr, lab) = unnamed_profiles(["CAM", "DVD"]);
+        let before = profiles(&radarr);
+        lab.write("radarr/releaseprofile", &file);
+        assert_eq!(lab.diff().len(), skipped, "{file}");
+        let run = lab.apply(&[]);
+        assert_eq!((run.code, items(&run).len()), (12, skipped), "{file}");
+        for item in items(&run) {
+            assert_eq!(
+                (&item["action"], &item["reason"], &item["changed"]),
+                (&json!("skip"), &json!("ambiguous"), &json!(false)),
+                "{file}"
+            );
+            let warnings = item["warnings"].to_string();
+            assert!(warnings.contains("a name in the app"), "{warnings}");
+        }
+        assert!(run.json["warnings"].to_string().contains("only in the app"));
+        assert_eq!(writes(&radarr.app), Vec::<String>::new(), "{file}");
+        assert_eq!(profiles(&radarr), before);
+    }
+}
+
+/// A mistake in a file stops everything, also in an item that would be skipped.
+#[test]
+fn a_wrong_type_in_a_profile_that_would_be_skipped_is_a_usage_error() {
     let (radarr, lab) = unnamed_profiles(["CAM", "DVD"]);
-    lab.edit("radarr/releaseprofile", |file| {
-        file[0]["ignored"] = json!(["ZZZ"]);
-        file[1]["ignored"] = json!(["TS"]);
-    });
-    assert_eq!(lab.apply(&[]).code, 0);
-    let mut words: Vec<Value> = profiles(&radarr)
-        .into_iter()
-        .map(|(_, word)| word)
-        .collect();
-    words.sort_by_key(ToString::to_string);
-    assert_eq!(words, ["TS", "ZZZ"]);
+    lab.write("radarr/releaseprofile", &json!([{"enabled": "yes"}]));
+    assert_eq!(lab.apply(&[]).kind(), "usage");
+    assert_eq!(writes(&radarr.app), Vec::<String>::new());
+}
+
+/// No profile of the app is left that it could be.
+#[test]
+fn a_profile_without_a_name_is_created_when_the_app_has_no_other() {
+    let (radarr, lab) = unnamed_profiles(["CAM", "DVD"]);
+    let before = profiles(&radarr);
+    *radarr.state().areas.get_mut("releaseprofile").unwrap() = json!([]);
+    let run = lab.apply(&[]);
+    assert_eq!((run.code, items(&run).len()), (0, 2), "{}", run.out);
+    assert!(items(&run).iter().all(|item| item["action"] == "create"));
+    let mut now = profiles(&radarr);
+    now.sort_by_key(|(_, word)| word.to_string());
+    assert_eq!(now, before);
     assert_eq!(lab.diff(), Vec::<Value>::new());
 }
 
@@ -1323,59 +1376,6 @@ fn the_logins_of_the_indexers_do_not_move_to_another_address() {
     }
 }
 
-#[test]
-fn an_address_that_no_login_goes_through_is_set_with_a_warning() {
-    let jackett = settings::jackett("latest");
-    jackett.state().indexers.remove("mediactl-lab");
-    let lab = Lab::new(&[service("jackett", "jackett", &jackett.app)]);
-    lab.export();
-    lab.edit("jackett/server", |server| {
-        server["flaresolverrurl"] = "http://192.0.2.7:8191".into();
-    });
-    let warnings = lab.diff()[0]["warnings"].to_string();
-    assert!(warnings.contains("requests of its indexers"), "{warnings}");
-    assert_eq!(lab.apply(&[]).code, 0);
-    assert_eq!(
-        jackett.state().server["flaresolverrurl"],
-        "http://192.0.2.7:8191"
-    );
-}
-
-#[test]
-fn a_change_of_an_indexer_that_jackett_silently_drops_is_noticed() {
-    let jackett = settings::jackett("latest");
-    let lab = Lab::new(&[service("jackett", "jackett", &jackett.app)]);
-    lab.export();
-    jackett.state().keeps_indexers = true;
-    lab.edit("jackett/indexers/open-one", |indexer| {
-        indexer["sort"] = "size".into();
-    });
-    let run = lab.apply(&[]);
-    let item = &items(&run)[0];
-    assert_eq!(
-        (&item["problem"]["kind"], &item["changed"]),
-        (&json!("rejected"), &json!(false))
-    );
-}
-
-/// Nobody can say that such a text is harmless, so it is not taken from a file either.
-#[test]
-fn an_unknown_text_of_an_indexer_in_plain_text_is_refused() {
-    let jackett = settings::jackett("latest");
-    let kinds = [
-        ("mam_id", "inputstring"),
-        ("passhash", "password"),
-        ("anything", "new-kind"),
-    ];
-    for config in jackett.state().indexers.values_mut() {
-        for (id, kind) in kinds {
-            let item = json!({"id": id, "type": kind, "name": id, "value": ""});
-            config.1.as_array_mut().unwrap().push(item);
-        }
-    }
-    let lab = Lab::new(&[service("jackett", "jackett", &jackett.app)]);
-    lab.export();
-    let exported = lab.tree();
 /// Without the key in the app, nothing would hold the new base of the links back.
 #[test]
 fn a_file_cannot_clear_or_set_the_logins_of_jackett_itself() {
@@ -1435,6 +1435,59 @@ fn a_jackett_without_an_admin_password_can_be_exported_and_compared() {
     }
 }
 
+#[test]
+fn an_address_that_no_login_goes_through_is_set_with_a_warning() {
+    let jackett = settings::jackett("latest");
+    jackett.state().indexers.remove("mediactl-lab");
+    let lab = Lab::new(&[service("jackett", "jackett", &jackett.app)]);
+    lab.export();
+    lab.edit("jackett/server", |server| {
+        server["flaresolverrurl"] = "http://192.0.2.7:8191".into();
+    });
+    let warnings = lab.diff()[0]["warnings"].to_string();
+    assert!(warnings.contains("requests of its indexers"), "{warnings}");
+    assert_eq!(lab.apply(&[]).code, 0);
+    assert_eq!(
+        jackett.state().server["flaresolverrurl"],
+        "http://192.0.2.7:8191"
+    );
+}
+
+#[test]
+fn a_change_of_an_indexer_that_jackett_silently_drops_is_noticed() {
+    let jackett = settings::jackett("latest");
+    let lab = Lab::new(&[service("jackett", "jackett", &jackett.app)]);
+    lab.export();
+    jackett.state().keeps_indexers = true;
+    lab.edit("jackett/indexers/open-one", |indexer| {
+        indexer["sort"] = "size".into();
+    });
+    let run = lab.apply(&[]);
+    let item = &items(&run)[0];
+    assert_eq!(
+        (&item["problem"]["kind"], &item["changed"]),
+        (&json!("rejected"), &json!(false))
+    );
+}
+
+/// Nobody can say that such a text is harmless, so it is not taken from a file either.
+#[test]
+fn an_unknown_text_of_an_indexer_in_plain_text_is_refused() {
+    let jackett = settings::jackett("latest");
+    let kinds = [
+        ("mam_id", "inputstring"),
+        ("passhash", "password"),
+        ("anything", "new-kind"),
+    ];
+    for config in jackett.state().indexers.values_mut() {
+        for (id, kind) in kinds {
+            let item = json!({"id": id, "type": kind, "name": id, "value": ""});
+            config.1.as_array_mut().unwrap().push(item);
+        }
+    }
+    let lab = Lab::new(&[service("jackett", "jackett", &jackett.app)]);
+    lab.export();
+    let exported = lab.tree();
     for indexer in ["open-one", "open-two"] {
         for (id, _) in kinds {
             lab.write(

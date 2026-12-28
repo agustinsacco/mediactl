@@ -403,30 +403,56 @@ fn is_unnamed(item: &Item) -> bool {
 }
 
 /// Gives each release profile of a file that has no name the identity of its counterpart in the app: the one with the
-/// same content, else the next one that is left. So a profile that is only in the app is not overwritten by a copy.
-fn match_unnamed(identities: &mut [String], items: &[Item], live: &[Entry<'_>]) {
-    let mut left: Vec<&Entry<'_>> = live.iter().filter(|entry| is_unnamed(entry.live)).collect();
-    let count = left.len();
+/// same content, or the only one that is left when one is left on each side. The result has the identities of those
+/// that could be more than one profile of the app. mediactl does not guess, because it would overwrite the wrong one.
+fn match_unnamed(
+    identities: &mut [String],
+    items: &[Item],
+    live: &[Entry<'_>],
+) -> BTreeSet<String> {
+    let in_app = || live.iter().filter(|entry| is_unnamed(entry.live));
+    let is_same = |item: &Item, entry: &Entry<'_>| {
+        compare(item, &entry.shown)
+            .is_ok_and(|found| found.changed.is_empty() && found.missing_secrets.is_empty())
+    };
+    let mut left: Vec<&Entry<'_>> = in_app().collect();
     let mut open = Vec::new();
     for (identity, item) in identities.iter_mut().zip(items) {
         if !is_unnamed(item) {
             continue;
         }
-        let is_same = |entry: &&Entry<'_>| {
-            compare(item, &entry.shown)
-                .is_ok_and(|found| found.changed.is_empty() && found.missing_secrets.is_empty())
-        };
-        match left.iter().position(is_same) {
+        match left.iter().position(|entry| is_same(item, entry)) {
             Some(place) => identity.clone_from(&left.remove(place).identity),
-            None => open.push(identity),
+            None => open.push((identity, item)),
         }
     }
-    open.sort();
-    let left = left.into_iter().map(|entry| entry.identity.clone());
-    let new = (count + 1..).map(|number| format!("unnamed {number}"));
-    for (identity, next) in open.into_iter().zip(left.chain(new)) {
-        *identity = next;
+    if let ([(identity, item)], [entry]) = (open.as_mut_slice(), left.as_slice()) {
+        // It can also mean a profile that another one of the file was matched with.
+        if !in_app().any(|entry| is_same(item, entry)) {
+            identity.clone_from(&entry.identity);
+            return BTreeSet::new();
+        }
     }
+    let mut ambiguous = BTreeSet::new();
+    for (number, (identity, _)) in (in_app().count() + 1..).zip(open) {
+        *identity = format!("unnamed {number}");
+        if !left.is_empty() {
+            ambiguous.insert(identity.clone());
+        }
+    }
+    ambiguous
+}
+
+/// A release profile that could be more than one of the app. A wrong type in it is still a mistake in the file.
+fn skipped_unnamed(area: &str, identity: &str, item: &Item, live: &[Entry<'_>]) -> Result<Change> {
+    for entry in live.iter().filter(|entry| is_unnamed(entry.live)) {
+        compare(item, &entry.shown).map_err(|problem| bad_file(area, &problem))?;
+    }
+    let mut change = Change::new(area, identity, Action::Skip).skipped(Reason::Ambiguous);
+    change.warn(
+        "It has no name, and it could be more than one profile of the app. Give the profile a name in the app, and the same name in the file",
+    );
+    Ok(change)
 }
 
 fn is_address(name: &str, before: &Value, after: &Value) -> bool {
@@ -694,9 +720,11 @@ impl ArrLive {
             };
             let mut identities = identities(area, items);
             let live = self.entries(area, &mut BTreeSet::new())?;
-            if *area == "releaseprofile" {
-                match_unnamed(&mut identities, items, &live);
-            }
+            let ambiguous = if *area == "releaseprofile" {
+                match_unnamed(&mut identities, items, &live)
+            } else {
+                BTreeSet::new()
+            };
             let in_files: Vec<&str> = identities.iter().map(String::as_str).collect();
             let in_app = live.iter().map(|entry| entry.identity.as_str());
             plan.warnings.extend(only_in_app(area, in_app, &in_files));
@@ -707,6 +735,11 @@ impl ArrLive {
             }
             for (identity, item) in pairs {
                 names.check(area, item, identity)?;
+                if ambiguous.contains(identity) {
+                    plan.changes
+                        .push(skipped_unnamed(area, identity, item, &live)?);
+                    continue;
+                }
                 let now = live.iter().find(|entry| entry.identity == *identity);
                 let change = self.plan_item(
                     runtime,

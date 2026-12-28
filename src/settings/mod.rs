@@ -86,6 +86,7 @@ pub enum Reason {
     DifferentType,
     UnsupportedChange,
     UnknownItem,
+    Ambiguous,
     TestFailed,
     Stopped,
 }
@@ -98,6 +99,7 @@ impl Reason {
         "different_type",
         "unsupported_change",
         "unknown_item",
+        "ambiguous",
         "test_failed",
         "stopped",
     ];
@@ -111,6 +113,7 @@ impl Reason {
             Self::DifferentType => "different_type",
             Self::UnsupportedChange => "unsupported_change",
             Self::UnknownItem => "unknown_item",
+            Self::Ambiguous => "ambiguous",
             Self::TestFailed => "test_failed",
             Self::Stopped => "stopped",
         }
