@@ -24,6 +24,8 @@ pub struct ErrorGroup {
     pub message: String,
     pub count: u64,
     pub last_at: Option<Timestamp>,
+    /// The ID that Jackett gives the indexer that every line of the group is about.
+    pub indexer: Option<String>,
 }
 
 /// Lines that apps write all the time as a warning or an error, and that nobody can act on. Each pattern begins where the
@@ -41,9 +43,11 @@ pub fn is_harmless(app: Option<App>, text: &str) -> bool {
                 r"Missing X-Plex-Container-Size header",
                 r"NAT: PMP",
                 r"QueryParser: Invalid field",
-                r"(?:[A-Za-z]+: )?Range could not be satisfied",
+                r"Range could not be satisfied",
                 r"Unrecognized MediaProvider feature",
                 r"incomplete marker attributes",
+                // Written after each answer of `/diagnostics/logs`, also when the client stays connected.
+                r#"Deleted file "[^"]*/logs\.zip[0-9a-f-]{36}" after connection reset$"#,
             ],
         )
     });
@@ -57,8 +61,12 @@ pub fn is_harmless(app: Option<App>, text: &str) -> bool {
     });
     static JACKETT: LazyLock<Regex> = LazyLock::new(|| {
         harmless(
-            r"(?:\w+(?:\||: ))?(?:\[[\w.-]+\] )?",
-            &[r"Invalid category for value", r"No categories provided"],
+            &format!(r"{JACKETT_START}(?:\[[\w.-]+\] )?"),
+            &[
+                r"Invalid category for value",
+                // The link comes from the tracker. With a quote in it nobody can tell where it ends.
+                r"Invalid Release: '[^']*'\. No categories provided\.$",
+            ],
         )
     });
     static TDARR: LazyLock<Regex> =
@@ -80,6 +88,50 @@ fn own_message(text: &str) -> &str {
     let behind_time =
         split_stamp(first, Timestamp::UNIX_EPOCH).map_or(first, |(_, behind)| behind.trim_start());
     message_of(behind_time)
+}
+
+/// What can stand before a message of Jackett: the time without a year of its console, and the level.
+const JACKETT_START: &str = r"(?:\d\d-\d\d \d\d:\d\d:\d\d )?(?:(?:Warn|Error|Fatal) )?";
+
+/// The indexer that a message is about, only from the places where the app itself writes the ID that Jackett gives it.
+/// It is the same for every Jackett, so lines of different apps with one ID are about one tracker.
+fn indexer_of(app: Option<App>, message: &str) -> Option<&str> {
+    static JACKETT: LazyLock<Regex> = LazyLock::new(|| {
+        changing(&format!(
+            r"^{JACKETT_START}(?:Jackett\.Common\.IndexerException: Exception \(([^)]*)\): |CardigannIndexer \(([^)]*)\): |\[([^\]]*)\] )"
+        ))
+    });
+    let id = match app? {
+        App::Jackett => JACKETT
+            .captures(message)?
+            .iter()
+            .skip(1)
+            .flatten()
+            .next()?
+            .as_str(),
+        // `HttpClient: HTTP Error - Res: HTTP/1.1 [GET] http://jackett:9117/api/v2.0/indexers/one/results/torznab/api?...`
+        App::Radarr | App::Sonarr => {
+            let mut loggers = ["HttpClient", "Torznab"].iter();
+            let behind = loggers.find_map(|logger| message.strip_prefix(logger))?;
+            let words = behind
+                .strip_prefix(": ")
+                .or_else(|| behind.strip_prefix('|'))?;
+            // The first link is the one of the request. The answer of a stranger can follow.
+            let (_, link) = words.split_once("://")?;
+            let path = link.split(['?', ' ', ']']).next()?;
+            let (_, behind) = path.split_once("/api/v2.0/indexers/")?;
+            let (id, end) = behind.split_once("/results/torznab")?;
+            (end.is_empty() || end.starts_with('/')).then_some(id)?
+        }
+        _ => return None,
+    };
+    // `all` and a filter such as `tag:x` stand for many.
+    let is_one = !id.is_empty()
+        && id != "all"
+        && id
+            .bytes()
+            .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'.' | b'_' | b'-'));
+    is_one.then_some(id)
 }
 
 fn harmless(start: &str, patterns: &[&str]) -> Regex {
@@ -113,11 +165,13 @@ fn key(message: &str) -> String {
 }
 
 /// A random ID looks like the name of a film, a node or a directory. So it counts only in the places where Tdarr writes
-/// one: `[arE8MMo]`, `Job A2YIDou` and `Tdarr_Server - lMnyVee:Ignoring result`.
+/// one: `[arE8MMo]`, `Job A2YIDou` and `Tdarr_Server - lMnyVee:Ignoring result`. Behind `EXTERNAL` there is nothing but
+/// the ID of a request, so there it also counts when it looks like a word.
 fn without_random_ids(message: &str) -> Cow<'_, str> {
     static PLACES: LazyLock<Regex> = LazyLock::new(|| {
         changing(concat!(
-            r"\[(?P<tag>[A-Za-z0-9]{7,14})\]",
+            r"^(?:Tdarr_\w+ - )?EXTERNAL \[(?P<request>[A-Za-z0-9_-]{7,14})\]",
+            r"|\[(?P<tag>[A-Za-z0-9]{7,14})\]",
             r"|^Tdarr_\w+ - (?P<first>[A-Za-z0-9]{7,14}):",
             r"|\bJob (?P<job>[A-Za-z0-9]{7,14})\b",
         ))
@@ -127,6 +181,7 @@ fn without_random_ids(message: &str) -> Cow<'_, str> {
         let in_place = found.name("tag").or_else(|| found.name("first"));
         let id = in_place
             .filter(|word| is_random(word.as_str()))
+            .or_else(|| found.name("request"))
             .or_else(|| found.name("job").filter(|word| is_mixed(word.as_str())));
         id.map_or_else(|| whole.to_owned(), |id| whole.replace(id.as_str(), "N"))
     })
@@ -150,12 +205,20 @@ fn is_mixed(word: &str) -> bool {
     has(char::is_ascii_uppercase) && has(char::is_ascii_lowercase) && has(char::is_ascii_digit)
 }
 
-#[derive(Default)]
 pub struct Groups {
+    app: Option<App>,
     groups: HashMap<String, ErrorGroup>,
 }
 
 impl Groups {
+    /// `app` is the one that writes the lines, if they come from one.
+    pub fn new(app: Option<App>) -> Self {
+        Self {
+            app,
+            groups: HashMap::new(),
+        }
+    }
+
     pub fn add(&mut self, line: &LogLine) {
         let level = line.level.unwrap_or(Level::Error);
         let own = own_message(&line.text);
@@ -164,18 +227,23 @@ impl Groups {
         } else {
             message_of(line.text.lines().next().unwrap_or_default())
         };
-        self.count_as(key(own), level, shown, line.time);
+        self.count_as(own, level, shown, line.time);
     }
 
     /// `message` must have no secret any more, because it is cut here.
     pub fn count(&mut self, level: Level, message: &str, time: Option<Timestamp>) {
-        self.count_as(key(message), level, message, time);
+        self.count_as(message, level, message, time);
     }
 
-    fn count_as(&mut self, mut key: String, level: Level, message: &str, time: Option<Timestamp>) {
-        let mut message = redacted_words(message);
+    /// `own` is the message without what stands before it, and `shown` is the one for the result.
+    fn count_as(&mut self, own: &str, level: Level, shown: &str, time: Option<Timestamp>) {
+        let mut indexer = indexer_of(self.app, own).map(str::to_owned);
+        // `tracker1` and `tracker2` have the same key.
+        let mut key = format!("{}\n{}", indexer.as_deref().unwrap_or_default(), key(own));
+        let mut message = redacted_words(shown);
         if self.groups.len() >= MAX_GROUPS && !self.groups.contains_key(&key) {
             key = String::new();
+            indexer = None;
             "(other messages)".clone_into(&mut message);
         }
         let group = self.groups.entry(key).or_insert_with(|| ErrorGroup {
@@ -183,6 +251,7 @@ impl Groups {
             message: message.clone(),
             count: 0,
             last_at: time,
+            indexer,
         });
         group.count += 1;
         group.level = group.level.max(level);
@@ -211,7 +280,7 @@ mod tests {
     use crate::logs::zone::Clock;
 
     fn grouped(messages: &[(&str, &str)]) -> Vec<(u64, String, String)> {
-        let mut groups = Groups::default();
+        let mut groups = Groups::new(None);
         for (time, message) in messages {
             groups.count(Level::Error, message, Some(time.parse().unwrap()));
         }
@@ -272,6 +341,13 @@ mod tests {
                 "Deleted file \"/tmp/PlexMediaServer-911/logs.zipedab1a3c-ded0-4046-8abc-bc8dc3617d4a\" after connection reset",
                 "Deleted file \"/tmp/PlexMediaServer-911/logs.zip0dab1a3c-ded0-4046-8abc-bc8dc3617d4b\" after connection reset",
             ],
+            // The second and the third look like words.
+            &[
+                "Tdarr_Server - EXTERNAL [75Pso8S] 401 GET /api/v2/get-nodes",
+                "Tdarr_Server - EXTERNAL [KPtrWLT] 401 GET /api/v2/get-nodes",
+                "Tdarr_Server - EXTERNAL [Ooiqygm] 401 GET /api/v2/get-nodes",
+                "Tdarr_Server - EXTERNAL [a_B-c1D] 401 GET /api/v2/get-nodes",
+            ],
             &["Job A2YIDou failed", "Job pWLpsQ5VP failed"],
             &[
                 "Tdarr_Server - 5fpszHc:Ignoring result, no longer staged for this job",
@@ -289,7 +365,7 @@ mod tests {
     #[test]
     fn a_job_id_behind_the_time_of_the_app_makes_no_new_group() {
         let ignoring = "Ignoring result \"transcodeError\", no longer staged for this job";
-        let mut groups = Groups::default();
+        let mut groups = Groups::new(None);
         for (minute, id) in [(44, "5fpszHc"), (53, "lMnyVee"), (55, "P4azGAgUT")] {
             let time = format!("2026-12-28T04:{minute}:14");
             groups.add(&LogLine {
@@ -314,7 +390,7 @@ mod tests {
         let clock = Clock::UnknownZone;
         let now = "2026-12-28T12:00:00Z".parse().unwrap();
         let redactor = Redactor::new();
-        let mut groups = Groups::default();
+        let mut groups = Groups::new(None);
         let mut reader = Reader::new(&clock, Timestamp::MIN, now, &redactor);
         let log = "[2026-12-28T04:44:14.851] [WARN] Tdarr_Server - 5fpszHc:Ignoring result\n\
                    [2026-12-28T04:53:14.063] [WARN] Tdarr_Server - lMnyVee:Ignoring result\n";
@@ -326,6 +402,7 @@ mod tests {
                 .to_owned(),
             count: 2,
             last_at: None,
+            indexer: None,
         };
         assert_eq!(groups.sorted(), [expected]);
     }
@@ -375,7 +452,7 @@ mod tests {
 
     #[test]
     fn endless_different_messages_are_counted_together() {
-        let mut groups = Groups::default();
+        let mut groups = Groups::new(None);
         let word = |number: usize| -> String {
             // Letters only, because a number would not make a difference.
             format!("{number:05}")
@@ -447,6 +524,22 @@ mod tests {
                 "[2] WARN - [MediaProviderManager] [Req#1d/Worker] Unrecognized MediaProvider feature: hero",
             ),
             (
+                App::Plex,
+                "[2] WARN - Deleted file \"/run/plex-temp/PlexMediaServer-911/logs.zipedab1a3c-ded0-4046-8abc-bc8dc3617d4a\" after connection reset",
+            ),
+            (
+                App::Plex,
+                "[2] WARN - [Req#1d] Range could not be satisfied",
+            ),
+            (
+                App::Jackett,
+                "Warn [one-to] Invalid Release: 'https://example.org/a+film.html'. No categories provided.",
+            ),
+            (
+                App::Jackett,
+                "12-28 09:49:16 Warn [one-to] Invalid category for value: 'x'",
+            ),
+            (
                 App::Radarr,
                 "Warn|Torznab|Indexer Lab (Prowlarr) rss sync didn't cover the period between a and b UTC. Search may be required.",
             ),
@@ -461,6 +554,109 @@ mod tests {
         ] {
             assert!(is_harmless(Some(app), text), "{text}");
         }
+    }
+
+    #[test]
+    fn an_indexer_is_known_only_where_the_app_writes_its_id() {
+        let torznab =
+            "http://jackett:9117/api/v2.0/indexers/one-to/results/torznab/api?t=search&q=x";
+        for (app, text) in [
+            (
+                App::Jackett,
+                "Error Jackett.Common.IndexerException: Exception (one-to): A task was canceled.",
+            ),
+            (
+                App::Jackett,
+                "12-28 09:49:16 Error Jackett.Common.IndexerException: Exception (one-to): x",
+            ),
+            (
+                App::Jackett,
+                "Warn [one-to] Invalid Release: 'x'. No size provided.",
+            ),
+            (
+                App::Jackett,
+                "CardigannIndexer (one-to): Found captcha during automatic login, aborting",
+            ),
+            (
+                App::Radarr,
+                &format!("HttpClient: HTTP Error - Res: HTTP/1.1 [GET] {torznab}: 400.BadRequest"),
+            ),
+            (
+                App::Sonarr,
+                &format!("Torznab: One HTTP request failed: [400:BadRequest] [GET] at [{torznab}]"),
+            ),
+            (
+                App::Sonarr,
+                &format!("Torznab|One server is currently unavailable. {torznab} Timeout"),
+            ),
+            (
+                App::Radarr,
+                "Torznab: Unable to connect to One at [http://h/base/api/v2.0/indexers/one-to/results/torznab]. x",
+            ),
+        ] {
+            assert_eq!(indexer_of(Some(app), text), Some("one-to"), "{text}");
+            assert_eq!(indexer_of(Some(App::Plex), text), None);
+            assert_eq!(indexer_of(None, text), None);
+        }
+        for (app, text) in [
+            // The name that a user gave it is not the ID.
+            (
+                App::Radarr,
+                "Torznab: API Request Limit reached for one-to. Disabled for 1",
+            ),
+            (
+                App::Jackett,
+                "Error Error on 20261228094916 for one-to.txtSystem.Exception: x",
+            ),
+            (App::Jackett, "Error Can't read [one-to] x"),
+            (App::Jackett, "Error [All] x"),
+            // Many at once.
+            (
+                App::Radarr,
+                "Torznab: All at [http://h/api/v2.0/indexers/all/results/torznab]",
+            ),
+            (
+                App::Radarr,
+                "Torznab: Some at [http://h/api/v2.0/indexers/tag:x/results/torznab]",
+            ),
+            (
+                App::Radarr,
+                "Torznab: Odd at [http://h/api/v2.0/indexers/a/b/results/torznab]",
+            ),
+            (
+                App::Radarr,
+                "Torznab: Odd at [http://h/api/v2.0/indexers/a/results/torznabs]",
+            ),
+            // A stranger wrote the link.
+            (App::Radarr, &format!("Import: Can't import {torznab}")),
+            (
+                App::Radarr,
+                &format!("HttpClient: HTTP Error [GET] http://h/x: 400 {torznab}"),
+            ),
+            (
+                App::Radarr,
+                &format!("HttpClient: HTTP Error [GET] http://h/x?q={torznab}"),
+            ),
+        ] {
+            assert_eq!(indexer_of(Some(app), text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn two_indexers_are_two_groups_also_when_only_a_number_differs() {
+        let mut groups = Groups::new(Some(App::Jackett));
+        for id in ["tracker1", "tracker2", "tracker1"] {
+            groups.count(Level::Error, &format!("[{id}] gone"), None);
+        }
+        let found: Vec<(u64, Option<String>)> = groups
+            .sorted()
+            .into_iter()
+            .map(|group| (group.count, group.indexer))
+            .collect();
+        assert_eq!(
+            found,
+            [(2, Some("tracker1".into())), (1, Some("tracker2".into()))]
+        );
     }
 
     /// A release, a path and a file have the names that a stranger gave them.
@@ -518,7 +714,28 @@ mod tests {
             (App::Plex, "[2] ERROR - [\"Film\"] NAT: PMP.mkv"),
             (App::Plex, "[2] ERROR - ['Film'] NAT: PMP.mkv"),
             (App::Plex, "[2] ERROR - [Scanner] Film: NAT: PMP.mkv"),
+            (
+                App::Plex,
+                "[2] ERROR - [Scanner] Film: Range could not be satisfied",
+            ),
+            // Only the file that Plex makes for each answer.
+            (
+                App::Plex,
+                "[2] WARN - Deleted file \"/media/Film.mkv\" after connection reset",
+            ),
+            (
+                App::Plex,
+                "[2] WARN - Deleted file \"/tmp/logs.zipedab1a3c-ded0-4046-8abc-bc8dc3617d4a\" after connection reset: disk full",
+            ),
             (App::Jackett, "Search for \"No categories provided\" failed"),
+            (
+                App::Jackett,
+                "Warn [one] Invalid Release: 'https://example.org/x'. No size provided.",
+            ),
+            (
+                App::Jackett,
+                "Error [one] Can't log in: 'x'. No categories provided.",
+            ),
             (
                 App::Tdarr,
                 "[ERROR] Tdarr_Server - /media/Exit approved. Closing process.mkv",

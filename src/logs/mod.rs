@@ -59,7 +59,7 @@ fn read_errors(
     target: &Target<'_>,
     since: Timestamp,
 ) -> Result<(Vec<ErrorGroup>, Coverage)> {
-    let mut groups = group::Groups::default();
+    let mut groups = group::Groups::new(target.app());
     let coverage = read(runtime, target, since, &mut |line| {
         if is_problem(config, target, &line) {
             groups.add(&line);
@@ -77,7 +77,7 @@ fn arr_errors(
     runtime.hide_all_secrets()?;
     let client = ArrClient::new(runtime, service)?;
     let target = Target::of_service(service);
-    let mut groups = group::Groups::default();
+    let mut groups = group::Groups::new(Some(service.app));
     let warnings = client.logged_warnings(since)?;
     let oldest_read = warnings.records.last().map(|record| record.time);
     for record in warnings.records {
