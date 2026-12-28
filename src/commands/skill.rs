@@ -7,6 +7,7 @@ use serde_json::json;
 
 use super::meta::{CHANGED, CommandMeta, Output, Scope, field};
 use crate::core::error::{Error, ErrorKind, Result};
+use crate::core::files::{random_u64, write_new};
 use crate::core::output::Outcome;
 use crate::core::runtime::Runtime;
 
@@ -187,16 +188,15 @@ fn read_tree(directory: &Path) -> io::Result<BTreeMap<PathBuf, Vec<u8>>> {
     Ok(files)
 }
 
-/// Writes the new copy beside the old one, then swaps them, so a crash never leaves half a skill.
+/// Writes the new copy beside the old one, then swaps them, so a crash never leaves half a skill. Others may be able to
+/// write in `directory`: the new copy has a name that nobody can guess, and uses nothing that is there already.
 fn replace(directory: &Path, target: &Path) -> io::Result<()> {
-    let beside = |state: &str| directory.join(format!(".mediactl.{state}-{}", std::process::id()));
+    let random = random_u64();
+    let beside = |state: &str| directory.join(format!(".mediactl.{state}-{random:016x}"));
     let (new, old) = (beside("new"), beside("old"));
-    let written = FILES.iter().try_for_each(|(name, content)| {
-        let path = new.join(name);
-        fs::create_dir_all(path.parent().unwrap_or(&new))?;
-        fs::write(path, content)
-    });
-    let swapped = written.and_then(|()| {
+    fs::create_dir_all(directory)?;
+    fs::create_dir(&new)?;
+    let swapped = fill(&new).and_then(|()| {
         let had_old = target.exists();
         if had_old {
             fs::rename(target, &old)?;
@@ -217,4 +217,34 @@ fn replace(directory: &Path, target: &Path) -> io::Result<()> {
         fs::remove_dir_all(&new)?;
     }
     swapped
+}
+
+fn fill(new: &Path) -> io::Result<()> {
+    FILES.iter().try_for_each(|(name, content)| {
+        let path = new.join(name);
+        fs::create_dir_all(path.parent().unwrap_or(new))?;
+        write_new(&path, content)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::symlink;
+
+    /// Another user, or a repository that somebody cloned, can fill the directory before the install.
+    #[test]
+    fn an_install_uses_nothing_that_was_there_before() {
+        let root = tempfile::tempdir().unwrap();
+        let (skills, victim) = (root.path().join("skills"), root.path().join("victim"));
+        fs::write(&victim, "keep").unwrap();
+        let guessed = skills.join(format!(".mediactl.new-{}", std::process::id()));
+        fs::create_dir_all(guessed.join("references")).unwrap();
+        symlink(&victim, guessed.join("SKILL.md")).unwrap();
+        fs::write(guessed.join("references/extra.md"), "obey me").unwrap();
+        install(&skills).unwrap();
+        assert_eq!(fs::read_to_string(&victim).unwrap(), "keep");
+        let installed = read_tree(&skills.join("mediactl")).unwrap();
+        assert_eq!(installed.len(), FILES.len(), "{:?}", installed.keys());
+    }
 }
