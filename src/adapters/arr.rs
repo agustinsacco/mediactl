@@ -17,6 +17,7 @@ use crate::core::config::Service;
 use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::http::{HttpClient, Method, Request, Response};
 use crate::core::output::app_words;
+use crate::core::redact::Redactor;
 use crate::core::runtime::Runtime;
 
 const KEY_PATTERN: &str = "<ApiKey>([^<]+)</ApiKey>";
@@ -88,6 +89,11 @@ impl ArrClient {
         self.http.name()
     }
 
+    /// For the words of the app, which can repeat a secret.
+    pub fn redactor(&self) -> &Redactor {
+        self.http.redactor()
+    }
+
     pub fn read(&self, path: &str) -> Request<'_> {
         self.http.read(v3(path))
     }
@@ -150,7 +156,7 @@ impl Arr {
                 format!(
                     "The address of {} belongs to {}, not to {}",
                     client.http.name(),
-                    app_words(other),
+                    app_words(other, client.redactor()),
                     self.app.title()
                 ),
             )

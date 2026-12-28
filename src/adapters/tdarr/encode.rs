@@ -24,27 +24,50 @@ const GIB: f64 = 1_073_741_824.0;
 pub struct EncodeNode {
     pub id: String,
     pub name: String,
-    /// `None` when Tdarr does not tell it in a known form. Then the workers can be missing too.
+    /// `None` when Tdarr does not tell it, or not as a boolean.
     pub is_paused: Option<bool>,
     pub workers: Vec<Worker>,
+    /// How many are not in `workers`, because they can't be read.
+    pub unread_workers: usize,
 }
 
 impl EncodeNode {
     /// `None` for an entry that is no node: an old Tdarr makes one without a name for an update of a node that it does
     /// not know. Checked.
-    fn from_entry(id: String, entry: Value) -> Option<Self> {
+    fn from_entry(id: String, entry: &Value) -> Option<Self> {
         let name = entry["nodeName"].as_str().filter(|name| !name.is_empty())?;
-        let name = name.to_owned();
-        // One odd entry must not hide the other nodes.
-        let state: NodeState = serde_json::from_value(entry).unwrap_or_default();
-        let workers = state.workers.into_iter();
+        let (workers, unread_workers) = workers(&entry["workers"]);
         Some(Self {
             id,
-            name,
-            is_paused: state.is_paused,
-            workers: workers.map(|(id, raw)| raw.into_worker(id)).collect(),
+            name: name.to_owned(),
+            is_paused: entry["nodePaused"].as_bool(),
+            workers,
+            unread_workers,
         })
     }
+
+    /// `2 workers that can't be read`, when there are any.
+    pub fn unread(&self) -> Option<String> {
+        match self.unread_workers {
+            0 => None,
+            1 => Some("1 worker that can't be read".to_owned()),
+            count => Some(format!("{count} workers that can't be read")),
+        }
+    }
+}
+
+/// One odd worker must not hide the others, so it is left out and counted. A node without the field has none. Anything
+/// else that is no list counts as one, because it does not say "none".
+fn workers(entry: &Value) -> (Vec<Worker>, usize) {
+    let Some(entries) = entry.as_object() else {
+        return (Vec::new(), usize::from(!entry.is_null()));
+    };
+    let workers: Vec<Worker> = entries
+        .iter()
+        .filter_map(|(id, worker)| RawWorker::deserialize(worker).ok()?.into_worker(id.clone()))
+        .collect();
+    let unread = entries.len() - workers.len();
+    (workers, unread)
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -178,7 +201,7 @@ impl TdarrClient {
         let entries: BTreeMap<String, Value> = self.read("get-nodes").json()?;
         let mut nodes: Vec<EncodeNode> = entries
             .into_iter()
-            .filter_map(|(id, entry)| EncodeNode::from_entry(id, entry))
+            .filter_map(|(id, entry)| EncodeNode::from_entry(id, &entry))
             .collect();
         nodes.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
         Ok(nodes)
@@ -549,14 +572,6 @@ fn job_query(filters: &Value, size: usize) -> Value {
     })
 }
 
-#[derive(Default, Deserialize)]
-struct NodeState {
-    #[serde(rename = "nodePaused")]
-    is_paused: Option<bool>,
-    #[serde(default)]
-    workers: BTreeMap<String, RawWorker>,
-}
-
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawWorker {
@@ -571,21 +586,24 @@ struct RawWorker {
 }
 
 impl RawWorker {
-    fn into_worker(self, id: String) -> Worker {
+    /// `None` when it has a job that can't be read. Without its job it would look free.
+    fn into_worker(self, id: String) -> Option<Worker> {
+        // An idle worker can have an empty one.
+        let is_job = |job: &Value| job.as_object().is_none_or(|fields| !fields.is_empty());
+        let job = self.job.filter(is_job).map(serde_json::from_value);
         let original = self.original_library_file;
-        Worker {
+        Some(Worker {
             id,
             kind: self.worker_type.unwrap_or_default(),
             file: self.file.filter(|file| !file.is_empty()),
             original_file: original.and_then(|file| file["_id"].as_str().map(str::to_owned)),
-            // An idle worker can have an empty one.
-            job: self.job.and_then(|job| serde_json::from_value(job).ok()),
+            job: job.transpose().ok()?,
             progress: self
                 .percentage
                 .map(|percent| (percent / 100.0).clamp(0.0, 1.0)),
             fps: self.fps,
             eta: self.eta.and_then(|eta| eta.as_str().map(str::to_owned)),
-        }
+        })
     }
 }
 

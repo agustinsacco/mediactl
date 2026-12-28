@@ -13,7 +13,7 @@ use crate::commands::encode::{FailedEncode, failed_since, guarded_tdarr, warning
 use crate::core::app::App;
 use crate::core::config::{Config, Service};
 use crate::core::error::Result;
-use crate::core::output::app_words;
+use crate::core::output::{redacted_words, shown_text};
 use crate::core::runtime::Runtime;
 use crate::logs::{Coverage, Target, errors_since};
 
@@ -127,12 +127,13 @@ impl Section<'_> {
         })
     }
 
-    fn entry(&self, group: &str, message: &str) -> Entry {
+    /// `errors` reads the secrets of every service before any section, so the message can be cut after it is hidden.
+    fn entry(&self, runtime: &Runtime, group: &str, message: &str) -> Entry {
         Entry {
             service: self.service().unwrap_or_default().to_owned(),
             kind: self.kind(),
             group: group.to_owned(),
-            message: app_words(message),
+            message: redacted_words(&shown_text(message, &runtime.redactor)),
             count: 1,
             last_at: None,
             torrent: None,
@@ -146,7 +147,10 @@ impl Section<'_> {
         } else {
             adapter(service.app).report(runtime, service)?.warnings
         };
-        Ok(warnings.iter().map(|text| self.entry(text, text)).collect())
+        Ok(warnings
+            .iter()
+            .map(|text| self.entry(runtime, text, text))
+            .collect())
     }
 
     fn queue(&self, runtime: &Runtime, service: &Service) -> Result<Vec<Entry>> {
@@ -163,7 +167,7 @@ impl Section<'_> {
                 let message = format!("{title}: {reason}");
                 Entry {
                     torrent: download.download_id.as_deref().map(str::to_lowercase),
-                    ..self.entry(&download.id.to_string(), &message)
+                    ..self.entry(runtime, &download.id.to_string(), &message)
                 }
             })
             .collect())
@@ -178,7 +182,7 @@ impl Section<'_> {
                 let error = torrent.error.as_deref()?;
                 Some(Entry {
                     torrent: torrent.hash.as_deref().map(str::to_lowercase),
-                    ..self.entry(error, &format!("{error}: {}", torrent.name))
+                    ..self.entry(runtime, error, &format!("{error}: {}", torrent.name))
                 })
             })
             .collect())
@@ -209,7 +213,7 @@ impl Section<'_> {
                 };
                 Entry {
                     last_at: Some(event.at),
-                    ..self.entry(title, &message)
+                    ..self.entry(runtime, title, &message)
                 }
             })
             .collect())
@@ -225,19 +229,23 @@ impl Section<'_> {
         let mut entries: Vec<Entry> = failed
             .iter()
             .filter(|failed| !failed.was_only_cancelled())
-            .map(|failed| self.encode(failed))
+            .map(|failed| self.encode(runtime, failed))
             .collect();
         let others = total - failed.len();
         if others > 0 {
             entries.push(Entry {
                 count: others as u64,
-                ..self.entry("", "older failed jobs. See: mediactl encode errors")
+                ..self.entry(
+                    runtime,
+                    "",
+                    "older failed jobs. See: mediactl encode errors",
+                )
             });
         }
         Ok(entries)
     }
 
-    fn encode(&self, failed: &FailedEncode) -> Entry {
+    fn encode(&self, runtime: &Runtime, failed: &FailedEncode) -> Entry {
         let cause = match &failed.cause {
             Ok(Some(cause)) => Some(cause.as_str()),
             Ok(None) | Err(_) => None,
@@ -250,6 +258,7 @@ impl Section<'_> {
             last_at: failed.at,
             // Two unknown causes can be two causes.
             ..self.entry(
+                runtime,
                 cause.unwrap_or(&failed.file),
                 &format!("{shown}: {}", failed.file),
             )
@@ -263,7 +272,7 @@ impl Section<'_> {
             .map(|warning| Entry {
                 count: warning.count,
                 last_at: Some(warning.at),
-                ..self.entry(&warning.text, &warning.text)
+                ..self.entry(runtime, &warning.text, &warning.text)
             })
             .collect())
     }
@@ -274,7 +283,7 @@ impl Section<'_> {
         Ok(failed
             .map(|result| Entry {
                 service: result.name.clone(),
-                ..self.entry(&result.name, &check_message(result))
+                ..self.entry(runtime, &result.name, &check_message(result))
             })
             .collect())
     }
@@ -290,7 +299,7 @@ impl Section<'_> {
             .map(|group| Entry {
                 count: group.count,
                 last_at: group.last_at,
-                ..self.entry(&group.message, &group.message)
+                ..self.entry(runtime, &group.message, &group.message)
             })
             .collect();
         Ok(Found {

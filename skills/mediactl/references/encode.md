@@ -4,7 +4,7 @@
 
 `mediactl encode status`, `mediactl encode errors` and `mediactl encode job` change nothing.
 
-- `encode status` shows nodes, workers, libraries, the space saved, and the hold of the guard. `saved_bytes` can be negative, when the new files are larger. `eta` is Tdarr's own text.
+- `encode status` shows nodes, workers, libraries, the space saved, and the hold of the guard. `saved_bytes` can be negative, when the new files are larger. `eta` is Tdarr's own text. `unread_workers` above 0 means that jobs are missing in the list, so do not call the node free.
 - `encode errors` lists every file that is still in error, whatever its age, and then the failed jobs since `--since`.
   - `file_in_error: true` needs attention. `false` means that a later run fixed it.
   - The cause "cancelled by a person or the guard" is normal while Plex is in use.

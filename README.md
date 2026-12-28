@@ -11,7 +11,7 @@ tdarr  up  2.35.02  active_jobs=2  nodes=2  paused_nodes=["cpu"]
 transmission  up  4.1.0  active=2  down=1.5MB/s  torrents=9  up=0B/s
 ```
 
-> **Not released yet.** The commands work against recorded answers of the real apps. The tests with real apps, where every command also writes, are still being built. Until the first release, the install line below finds nothing: [build it from source](#from-source).
+> **Early version.** Commands, flags and JSON fields can still change before 1.0. The release notes say when they do.
 
 ## Install
 
@@ -159,7 +159,7 @@ All keys that you may need are in [the config file](skills/mediactl/references/c
 
 ## Versions
 
-The tests use recorded answers of the oldest and the latest version below. Older versions may work. `doctor` warns about them.
+The tests run every command against the real apps, in the oldest and the latest version below. Older versions may work. `doctor` warns about them.
 
 | App | Oldest | Latest |
 |---|---|---|

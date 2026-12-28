@@ -115,8 +115,19 @@ impl Adapter for Tdarr {
         let none = nodes
             .is_empty()
             .then(|| "no nodes are connected".to_owned());
-        let unknown = names(None).into_iter().map(|name| {
-            format!("Tdarr does not say whether the node {name} is paused, so its jobs can be missing here")
+        let unknown = names(None)
+            .into_iter()
+            .map(|name| format!("Tdarr does not say whether the node {name} is paused"));
+        let unread = nodes.iter().filter_map(|node| {
+            let jobs = match node.unread_workers {
+                1 => "Its job is",
+                _ => "Their jobs are",
+            };
+            Some(format!(
+                "The node {} has {}. {jobs} missing here",
+                node.name,
+                node.unread()?
+            ))
         });
         Ok(Report {
             version: client.read("status").json::<Status>()?.version,
@@ -125,7 +136,7 @@ impl Adapter for Tdarr {
                 ("active_jobs", json!(jobs)),
                 ("paused_nodes", json!(names(Some(true)))),
             ]),
-            warnings: none.into_iter().chain(unknown).collect(),
+            warnings: none.into_iter().chain(unknown).chain(unread).collect(),
         })
     }
 

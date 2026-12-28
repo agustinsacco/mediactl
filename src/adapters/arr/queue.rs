@@ -9,6 +9,7 @@ use super::releases::QualityOf;
 use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::http::Method;
 use crate::core::output::{app_words, without_links};
+use crate::core::redact::Redactor;
 
 const PAGE_SIZE: u32 = 200;
 /// Far more than any real queue. An app that never ends must not keep mediactl busy.
@@ -140,7 +141,7 @@ impl ArrClient {
     pub fn queue(&self) -> Result<Vec<Download>> {
         for _ in 0..MOST_READS {
             if let Some(records) = self.queue_records()? {
-                return Ok(downloads(records));
+                return Ok(downloads(records, self.redactor()));
             }
         }
         Err(Error::new(
@@ -219,7 +220,7 @@ impl ArrClient {
     }
 }
 
-fn downloads(records: Vec<QueueRecord>) -> Vec<Download> {
+fn downloads(records: Vec<QueueRecord>, redactor: &Redactor) -> Vec<Download> {
     let mut downloads: Vec<(Option<String>, Download)> = Vec::new();
     for record in records {
         let key = record.download_id.clone().filter(|id| !id.is_empty());
@@ -230,8 +231,8 @@ fn downloads(records: Vec<QueueRecord>) -> Vec<Download> {
                 && download.show_id == record.series_id
         });
         match same {
-            Some((_, download)) => join(download, &record),
-            None => downloads.push((key, download(record))),
+            Some((_, download)) => join(download, &record, redactor),
+            None => downloads.push((key, download(record, redactor))),
         }
     }
     downloads
@@ -240,7 +241,7 @@ fn downloads(records: Vec<QueueRecord>) -> Vec<Download> {
         .collect()
 }
 
-fn join(download: &mut Download, record: &QueueRecord) {
+fn join(download: &mut Download, record: &QueueRecord, redactor: &Redactor) {
     download.ids.push(record.id);
     download.episode_ids.extend(record.episode_id);
     download.episodes.extend(
@@ -252,14 +253,14 @@ fn join(download: &mut Download, record: &QueueRecord) {
     if download.season != record.season_number {
         download.season = None;
     }
-    for message in messages(record) {
+    for message in messages(record, redactor) {
         if !download.messages.contains(&message) {
             download.messages.push(message);
         }
     }
 }
 
-fn download(record: QueueRecord) -> Download {
+fn download(record: QueueRecord, redactor: &Redactor) -> Download {
     Download {
         id: record.id,
         ids: vec![record.id],
@@ -273,11 +274,14 @@ fn download(record: QueueRecord) -> Download {
             .iter()
             .map(|episode| episode.episode_number)
             .collect(),
-        messages: messages(&record),
+        messages: messages(&record, redactor),
         size_bytes: record.size.and_then(whole_bytes),
         left_bytes: record.sizeleft.and_then(whole_bytes),
         eta_seconds: record.timeleft.as_deref().and_then(seconds),
-        title: record.title.as_deref().map(without_links),
+        title: record
+            .title
+            .as_deref()
+            .map(|title| without_links(title, redactor)),
         status: record.status,
         health: record.tracked_download_status,
         state: record.tracked_download_state,
@@ -292,7 +296,7 @@ fn download(record: QueueRecord) -> Download {
 }
 
 /// Why it is stuck. A file name without a reason counts too: the app shows it as the problem.
-fn messages(record: &QueueRecord) -> Vec<String> {
+fn messages(record: &QueueRecord, redactor: &Redactor) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
     let of_status = record.status_messages.iter().flatten().flat_map(|status| {
         let reasons = status.messages.as_deref().unwrap_or_default();
@@ -300,7 +304,7 @@ fn messages(record: &QueueRecord) -> Vec<String> {
         reasons.iter().chain(title)
     });
     for text in record.error_message.iter().chain(of_status) {
-        let words = app_words(&without_links(text));
+        let words = app_words(&without_links(text, redactor), redactor);
         if !words.is_empty() && !found.contains(&words) {
             found.push(words);
         }
@@ -358,7 +362,7 @@ mod tests {
     }
 
     fn all(records: serde_json::Value) -> Vec<Download> {
-        downloads(serde_json::from_value(records).unwrap())
+        downloads(serde_json::from_value(records).unwrap(), &Redactor::new())
     }
 
     #[test]

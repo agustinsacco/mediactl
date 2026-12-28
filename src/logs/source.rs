@@ -23,7 +23,8 @@ use crate::core::child::{self, ChildOutput, ChildSpec, Exit, Stream};
 use crate::core::config::{Config, LogSource, LogSourceKind, Service};
 use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::files::directory_of;
-use crate::core::output::app_words;
+use crate::core::output::{redacted_words, shown_text};
+use crate::core::redact::Redactor;
 use crate::core::runtime::Runtime;
 
 /// The end of a log, in which the newest line with a time is looked for.
@@ -652,7 +653,7 @@ impl Reading<'_, '_> {
             Exit::Signal(signal) => format!("was stopped by signal {signal}"),
         };
         let words = note
-            .last_words()
+            .last_words(&self.runtime.redactor)
             .map(|words| format!(": {words}"))
             .unwrap_or_default();
         Err(Error::new(
@@ -812,10 +813,11 @@ impl Note {
         String::from_utf8_lossy(last_lines(&self.bytes, self.is_cut, MAX_NOTE_BYTES))
     }
 
-    fn last_words(&self) -> Option<String> {
-        let text = self.text();
+    /// `redactor` knows the secrets of every service, as for each line of a log.
+    fn last_words(&self, redactor: &Redactor) -> Option<String> {
+        let text = shown_text(&self.text(), redactor);
         let last = text.lines().rev().find(|line| !line.trim().is_empty())?;
-        Some(app_words(last))
+        Some(redacted_words(last))
     }
 }
 

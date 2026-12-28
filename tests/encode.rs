@@ -12,6 +12,7 @@ use mediactl::commands::encode::failed_since;
 use mediactl::core::files::FileLock;
 use serde_json::{Value, json};
 use support::apps::{PLEX_TOKEN, TDARR_KEY};
+use support::spaced::{SPACED_SECRET, around_the_cut, assert_no_part};
 use support::tdarr::{FILE, FakeTdarr, NODE, OTHER_NODE, fixture};
 use support::{Clock, FakeApp, Home, Input, Reply, Run};
 
@@ -380,10 +381,16 @@ fn an_entry_of_an_unknown_node_is_not_a_node() {
 #[test]
 fn a_node_with_an_odd_entry_is_shown_as_not_known_everywhere() {
     for version in VERSIONS {
-        for odd in [
-            json!({"nodeName": "odd-node", "workers": {}}),
-            json!({"nodeName": "odd-node", "nodePaused": "yes", "workers": {}}),
-            json!({"nodeName": "odd-node", "nodePaused": false, "workers": 5}),
+        for (odd, is_known) in [
+            (json!({"nodeName": "odd-node", "workers": {}}), false),
+            (
+                json!({"nodeName": "odd-node", "nodePaused": "yes", "workers": {}}),
+                false,
+            ),
+            (
+                json!({"nodeName": "odd-node", "nodePaused": true, "workers": 5}),
+                true,
+            ),
         ] {
             let tdarr = FakeTdarr::new(version);
             tdarr.state().nodes["odd-id"] = odd.clone();
@@ -392,29 +399,93 @@ fn a_node_with_an_odd_entry_is_shown_as_not_known_everywhere() {
             let service = status.service("tdarr");
             assert_eq!(service["problem"], Value::Null, "{version} {odd}");
             assert_eq!(service["facts"]["nodes"], 3);
-            assert_eq!(service["facts"]["paused_nodes"], json!([]));
-            assert!(
-                service["warnings"].to_string().contains("odd-node"),
-                "{service}"
-            );
+            let (paused_nodes, paused) = if is_known {
+                (json!(["odd-node"]), json!(true))
+            } else {
+                (json!([]), Value::Null)
+            };
+            assert_eq!(service["facts"]["paused_nodes"], paused_nodes, "{odd}");
+            // Its pause or its workers can't be read.
+            let warnings = service["warnings"].as_array().unwrap();
+            assert_eq!(warnings.len(), 1, "{service}");
+            assert!(warnings[0].as_str().unwrap().contains("odd-node"));
             assert_eq!(run(&home, &["doctor"]).service("tdarr")["ok"], true);
 
             let encode = run(&home, &["encode", "status"]);
             assert_eq!(encode.code, 0, "{}", encode.err);
             let nodes = encode.json["nodes"].as_array().unwrap();
-            let paused: Vec<_> = nodes
+            let shown: Vec<_> = nodes
                 .iter()
                 .map(|node| (node["node"].as_str().unwrap(), &node["paused"]))
                 .collect();
             assert_eq!(
-                paused,
+                shown,
                 [
                     (NODE, &json!(false)),
-                    ("odd-node", &Value::Null),
+                    ("odd-node", &paused),
                     (OTHER_NODE, &json!(false))
                 ]
             );
         }
+    }
+}
+
+/// Workers that can't be read. The last one has a job, but nobody can tell which.
+fn odd_workers() -> [Value; 3] {
+    [
+        json!({"file": "/media/a.mkv", "percentage": "half"}),
+        json!(5),
+        json!({"file": "/media/a.mkv", "job": {"jobId": 7, "type": "transcode"}}),
+    ]
+}
+
+#[test]
+fn an_odd_worker_is_counted_and_hides_nothing_else() {
+    for version in VERSIONS {
+        let tdarr = FakeTdarr::new(version);
+        let id = tdarr.node_id();
+        let home = home(&tdarr);
+        let workers = |unread: u64| {
+            let encode = run(&home, &["encode", "status"]).json;
+            let nodes = encode["nodes"].as_array().unwrap();
+            for node in nodes {
+                let expected = if node["id"] == id { unread } else { 0 };
+                assert_eq!(node["unread_workers"], expected, "{version} {node}");
+            }
+            let node = nodes.iter().find(|node| node["id"] == id).unwrap();
+            assert_eq!(node["paused"], true, "{version}");
+            node["workers"].clone()
+        };
+        let text = || run(&home, &["encode", "status", "-o", "text"]).out;
+        let status = || run(&home, &["status"]).service("tdarr").clone();
+        let warning = |words: &str| json!([format!("The node {NODE} has {words}")]);
+
+        tdarr.state().nodes[&id]["nodePaused"] = true.into();
+        let before = workers(0);
+        let facts = status()["facts"].clone();
+        assert_eq!(facts["paused_nodes"], json!([NODE]));
+        assert_eq!(status()["warnings"], json!([]));
+        assert_ne!(before, json!([]), "{version}");
+        assert!(!text().contains("can't be read"));
+
+        for (number, odd) in odd_workers().into_iter().enumerate() {
+            tdarr.state().nodes[&id]["workers"][format!("odd-{number}")] = odd;
+        }
+        assert_eq!(workers(3), before, "{version}");
+        assert!(text().contains("\n  ! 3 workers that can't be read\n"));
+        assert_eq!(status()["facts"], facts, "{version}");
+        assert_eq!(
+            status()["warnings"],
+            warning("3 workers that can't be read. Their jobs are missing here")
+        );
+
+        // No list of workers at all: nobody knows how many there are, but it is not "none".
+        tdarr.state().nodes[&id]["workers"] = json!(5);
+        assert_eq!(workers(1), json!([]));
+        assert_eq!(
+            status()["warnings"],
+            warning("1 worker that can't be read. Its job is missing here")
+        );
     }
 }
 
@@ -659,6 +730,23 @@ fn the_causes_of_the_user_come_first() {
     ));
     let item = run(&home, &["encode", "errors"]).json["items"][0].clone();
     assert_eq!(item["cause"], "the lab encoder is missing");
+}
+
+#[test]
+fn a_short_report_shows_no_part_of_a_secret_with_spaces() {
+    let tdarr = FakeTdarr::new("latest");
+    let home = Home::with_config(&format!(
+        "{}headers = {{ X-Proxy = \"{SPACED_SECRET}\" }}\n",
+        config(&tdarr.app.url)
+    ));
+    for text in around_the_cut(260) {
+        let report = json!({"text": format!("error {text}\n")});
+        tdarr.state().broken = vec![("read-job-file", Reply::json(&report))];
+        let shown = run(&home, &["encode", "job", &job_id("latest")]);
+        let report = shown.json["report"].as_str().unwrap();
+        assert!(report.starts_with("error z z"), "{}", shown.out);
+        assert_no_part(&shown.out);
+    }
 }
 
 #[test]

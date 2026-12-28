@@ -8,12 +8,14 @@ use serde_json::{Value, json};
 use url::Url;
 
 use super::error::Error;
-use super::redact::Redactor;
+use super::redact::{MASK, Redactor};
 
 static LINK: LazyLock<Regex> = LazyLock::new(|| {
-    // Invariant: the pattern is a constant, and a test uses it.
-    Regex::new(r#"(?i)(?:magnet:|[a-z][a-z0-9+.-]*://)[^\s"'<>]*"#)
-        .expect("a constant pattern compiles")
+    // A link goes on behind a hidden secret. Invariant: the pattern is a constant, and a test uses it.
+    Regex::new(&format!(
+        r#"(?i)(?:magnet:|[a-z][a-z0-9+.-]*://)(?:{MASK}|[^\s"'<>])*"#
+    ))
+    .expect("a constant pattern compiles")
 });
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -150,40 +152,51 @@ pub fn shown_text(text: &str, redactor: &Redactor) -> String {
     redactor.text(&printable(text))
 }
 
-/// The words of an app for a message: one line, and not longer than a message should be.
+/// How long the words of an app in a message can be.
+const MOST_CHARACTERS: usize = 300;
+
+/// The words of an app for a message: one line, and not longer than a message should be. Secrets are hidden before the
+/// cut, because half a secret is not recognized. One that mediactl did not read yet can still be in the text, so the cut
+/// is between two words.
 #[must_use]
-pub fn app_words(text: &str) -> String {
-    const MOST_CHARACTERS: usize = 300;
-    let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    first_words(&words, MOST_CHARACTERS)
+pub fn app_words(text: &str, redactor: &Redactor) -> String {
+    first_words(&one_line(&shown_text(text, redactor)))
 }
 
-/// The start of a text, without half a word at its end: that can be half a secret, and nothing recognizes it.
+/// Like `app_words`, for a text that already went through a redactor that knows the secrets of every service. No secret
+/// is left that the cut could halve, so a long word keeps its start.
 #[must_use]
-pub fn first_words(text: &str, most_characters: usize) -> String {
-    let Some((end, next)) = text.char_indices().nth(most_characters) else {
+pub fn redacted_words(text: &str) -> String {
+    one_line(text).chars().take(MOST_CHARACTERS).collect()
+}
+
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn first_words(text: &str) -> String {
+    let Some((end, next)) = text.char_indices().nth(MOST_CHARACTERS) else {
         return text.to_owned();
     };
     let start = &text[..end];
-    let whole = if next.is_whitespace() {
+    let whole = if next == ' ' {
         start
     } else {
-        start
-            .rfind(char::is_whitespace)
-            .map_or("", |space| &start[..space])
+        start.rfind(' ').map_or("", |space| &start[..space])
     };
-    if whole.trim().is_empty() {
-        return format!("(a word of more than {most_characters} characters)");
+    if whole.is_empty() {
+        return format!("(a word of more than {MOST_CHARACTERS} characters)");
     }
     whole.trim_end().to_owned()
 }
 
 /// Cuts every link in the words of an app down to its host. The path and the query of a torrent link can hold a passkey,
-/// and no pattern can tell which part it is.
+/// and no pattern can tell which part it is. Secrets are hidden before that: a link ends at a space, and a secret can
+/// go on behind it.
 #[must_use]
-pub fn without_links(text: &str) -> String {
+pub fn without_links(text: &str, redactor: &Redactor) -> String {
     // An invisible character could hide the start of a link.
-    LINK.replace_all(&printable(text), |link: &Captures<'_>| {
+    LINK.replace_all(&shown_text(text, redactor), |link: &Captures<'_>| {
         let url = Url::parse(&link[0]).ok();
         match url.as_ref().and_then(|url| Some((url, url.host_str()?))) {
             Some((url, host)) => format!("{}://{host}/...", url.scheme()),
@@ -291,19 +304,59 @@ pub fn fact(key: &str, value: &Value) -> String {
 mod tests {
     use super::*;
 
-    /// Half a secret at the cut is not known to the redactor.
+    /// Whether it has spaces or not, and wherever the cut falls.
+    #[test]
+    fn a_cut_never_shows_a_part_of_a_secret() {
+        for secret in ["s3cret-0123456789", "s3cret  word with\tspaces"] {
+            let redactor = Redactor::new();
+            redactor.add(secret);
+            for before in 250..310 {
+                let start = "z ".repeat(before / 2) + if before % 2 == 1 { " " } else { "" };
+                let shown = app_words(&format!("{start}{secret} more"), &redactor);
+                assert!(
+                    shown.starts_with("z z") && !shown.contains("s3c"),
+                    "{shown}"
+                );
+                assert!(!shown.contains("wor") && !shown.contains("spa"), "{shown}");
+            }
+        }
+    }
+
+    /// Nothing recognizes a secret that was not read yet, and then a cut between two words keeps it whole.
     #[test]
     fn a_long_text_is_cut_between_two_words() {
-        let redactor = Redactor::new();
-        redactor.add("s3cret-0123456789");
+        let app_words = |text: &str| app_words(text, &Redactor::new());
         for before in 285..300 {
-            let text = format!("{} s3cret-0123456789 more", "x".repeat(before - 1));
-            let shown = redactor.text(&app_words(&text));
+            let shown = app_words(&format!(
+                "{} s3cret-0123456789 more",
+                "x".repeat(before - 1)
+            ));
             assert!(!shown.contains("s3c"), "{shown}");
         }
         let words = "word ".repeat(100);
         assert_eq!(app_words(&words), "word ".repeat(60).trim_end());
         assert!(app_words(&"s3cret".repeat(100)).starts_with('('));
+    }
+
+    #[test]
+    fn a_link_with_a_secret_is_cut_to_its_host() {
+        let redactor = Redactor::new();
+        redactor.add("my secret words");
+        for (text, expected) in [
+            (
+                "a http://h/x/my secret words/passkey1 b",
+                "a http://h/... b",
+            ),
+            (
+                "a http://ann:my secret words@h/passkey1 b",
+                "a http://h/... b",
+            ),
+            ("a http://ann:pw@h/passkey1 b", "a http://h/... b"),
+            ("a http://my secret words/passkey1 b", "a (link) b"),
+            ("a magnet:?x=my secret words&y=passkey1 b", "a (link) b"),
+        ] {
+            assert_eq!(without_links(text, &redactor), expected, "{text}");
+        }
     }
 
     #[test]
@@ -364,7 +417,7 @@ mod tests {
             ("http://[bad/pass123", "(link)"),
             ("1.0 GB is larger: 1x2", "1.0 GB is larger: 1x2"),
         ] {
-            assert_eq!(without_links(text), expected);
+            assert_eq!(without_links(text, &Redactor::new()), expected);
         }
     }
 

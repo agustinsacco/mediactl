@@ -31,6 +31,13 @@ pub fn node_view(node: EncodeNode, staged: &[Staged]) -> Result<NodeView> {
             ),
         )
     })?;
+    // The guard would leave out their jobs, and nobody would know.
+    if let Some(unread) = node.unread() {
+        return Err(Error::new(
+            ErrorKind::BadResponse,
+            format!("The node {} has {unread}", node.name),
+        ));
+    }
     Ok(NodeView {
         jobs: transcodes(&node)
             .filter_map(|(worker, id)| job(worker, id, staged))

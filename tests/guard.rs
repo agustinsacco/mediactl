@@ -14,6 +14,7 @@ use mediactl::commands::encode::warnings_since;
 use mediactl::core::files::FileLock;
 use serde_json::{Value, json};
 use support::apps::{PLEX_TOKEN, TDARR_KEY};
+use support::spaced::{SPACED_SECRET, around_the_cut, assert_no_part};
 use support::tdarr::{FILE, FakePlex, FakeTdarr, Killer, NODE, OTHER_NODE};
 use support::{Clock, Home, Input, Reply, Run};
 
@@ -671,6 +672,39 @@ fn the_guard_needs_to_know_only_its_own_node() {
     assert_eq!(lab.tdarr.changes(), Vec::<String>::new());
 }
 
+/// It would act on fewer workers than there are: the job of the odd one would go on, and nothing would say so.
+#[test]
+fn the_guard_does_nothing_while_it_cannot_read_a_worker_of_its_node() {
+    for version in VERSIONS {
+        for odd in [
+            json!({"file": "/media/a.mkv", "percentage": "half"}),
+            json!(5),
+            json!({"file": "/media/a.mkv", "job": {"jobId": 7, "type": "transcode"}}),
+        ] {
+            let lab = Lab::cancelling(version);
+            let id = lab.tdarr.node_id();
+            lab.tdarr.state().nodes[&id]["workers"]["odd"] = odd.clone();
+            lab.set_transcoding(true);
+            let run = lab.pass();
+            assert_eq!(run.kind(), "bad_response", "{version} {odd}");
+            let message = run.error()["message"].to_string();
+            assert!(
+                message.contains(NODE) && message.contains("1 worker that can't be read"),
+                "{message}"
+            );
+            assert_eq!(lab.tdarr.changes(), Vec::<String>::new());
+
+            // It goes on when the worker can be read again. One of another node does not matter.
+            let mut state = lab.tdarr.state();
+            let workers = state.nodes[&id]["workers"].as_object_mut().unwrap();
+            workers.remove("odd");
+            state.nodes["other-id"]["workers"] = json!({ "odd": odd });
+            drop(state);
+            assert_eq!(actions(&lab.pass()), ["pause", "cancel", "requeue"]);
+        }
+    }
+}
+
 #[test]
 fn several_services_need_a_name_below_guard() {
     let lab = Lab::cancelling("latest");
@@ -884,6 +918,25 @@ fn warnings_are_there_for_the_report_of_all_errors() {
     Home::new().with_runtime(|runtime| {
         assert_eq!(warnings_since(runtime, NOW.parse().unwrap()).unwrap(), []);
     });
+}
+
+/// The warning is in a file, and nothing hides a secret there later.
+#[test]
+fn a_warning_shows_no_part_of_a_secret_with_spaces() {
+    let lab = Lab::cancelling("latest");
+    let token = format!("token = \"{PLEX_TOKEN}\"\n");
+    let with_header = format!("{token}headers = {{ X-Proxy = \"{SPACED_SECRET}\" }}\n");
+    let config = lab.home.config_text().replace(&token, &with_header);
+    lab.home.write_config(&config);
+    for text in around_the_cut(300) {
+        lab.plex.state().broken = Some(Reply::text(500, &text));
+        let run = lab.pass();
+        assert!(run.err.contains("z z z"), "{}", run.err);
+        assert_no_part(&run.err);
+    }
+    let state = lab.state().to_string();
+    assert!(state.contains("z z z"), "{state}");
+    assert_no_part(&state);
 }
 
 #[test]

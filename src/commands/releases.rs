@@ -11,6 +11,7 @@ use crate::core::app::App;
 use crate::core::config::Service;
 use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::output::{Outcome, human_bytes, list, without_links};
+use crate::core::redact::Redactor;
 use crate::core::runtime::Runtime;
 
 pub const DEFAULT_LIMIT: usize = 40;
@@ -84,8 +85,8 @@ pub fn search(
     let mut rows = Vec::new();
     for release in &releases {
         let reference = cache.store(client.name(), release)?;
-        rows.push(row(&reference, release));
-        let mut item = item(&reference, release);
+        rows.push(row(&reference, release, &runtime.redactor));
+        let mut item = item(&reference, release, &runtime.redactor);
         more(release, &mut item);
         items.push(item);
     }
@@ -96,11 +97,11 @@ pub fn search(
     Ok(Outcome::new(data, text))
 }
 
-fn item(reference: &str, release: &Release) -> Value {
+fn item(reference: &str, release: &Release, redactor: &Redactor) -> Value {
     json!({
         "ref": reference,
         // A title is the text of a stranger, and some indexers put a link in it.
-        "title": without_links(&release.title),
+        "title": without_links(&release.title, redactor),
         "indexer": release.indexer,
         "protocol": release.protocol,
         "quality": release.quality(),
@@ -110,14 +111,14 @@ fn item(reference: &str, release: &Release) -> Value {
         "published_at": release.publish_date,
         "custom_format_score": release.custom_format_score,
         "accepted": release.is_accepted(),
-        "rejection": release.rejection(),
+        "rejection": release.rejection(redactor),
     })
 }
 
-fn row(reference: &str, release: &Release) -> Vec<String> {
+fn row(reference: &str, release: &Release, redactor: &Redactor) -> Vec<String> {
     let count =
         |value: Option<u64>| value.map_or_else(|| "-".to_owned(), |value| value.to_string());
-    let title = without_links(&release.title);
+    let title = without_links(&release.title, redactor);
     vec![
         reference.to_owned(),
         if release.is_accepted() {
@@ -130,7 +131,7 @@ fn row(reference: &str, release: &Release) -> Vec<String> {
         release.size.map_or_else(|| "-".to_owned(), human_bytes),
         release.quality().unwrap_or("-").to_owned(),
         release.indexer.clone().unwrap_or_default(),
-        match release.rejection() {
+        match release.rejection(redactor) {
             Some(reason) => format!("{title}  ! {reason}"),
             None => title,
         },
@@ -153,7 +154,7 @@ pub fn grab(args: &Grab, app: App, runtime: &Runtime) -> Result<Outcome> {
     }
     let service = config.select_one(&[app], Some(&record.service))?;
     // The app can repeat it in an error, and it can be a link with a passkey.
-    if without_links(&record.guid) != record.guid {
+    if without_links(&record.guid, &runtime.redactor) != record.guid {
         runtime.redactor.add(&record.guid);
     }
     ArrClient::new(runtime, service)?
@@ -164,7 +165,7 @@ pub fn grab(args: &Grab, app: App, runtime: &Runtime) -> Result<Outcome> {
             }
             _ => error,
         })?;
-    let title = without_links(&record.title);
+    let title = without_links(&record.title, &runtime.redactor);
     let text = format!("grabbed  {}  {title}", record.r#ref);
     let data = json!({
         "service": record.service,
