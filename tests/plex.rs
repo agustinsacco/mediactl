@@ -278,6 +278,40 @@ fn long_history(count: usize) -> FakeApp {
 }
 
 #[test]
+fn a_history_that_gives_the_same_page_again_is_not_read_for_ever() {
+    let all = long_history(1000);
+    let app = FakeApp::start(move |request| match request.path() {
+        "/status/sessions/history/all" => {
+            // This server does not know where a page starts.
+            let plays: Vec<Value> = (0..1000)
+                .map(|at| json!({"title": format!("Film {at}"), "type": "movie", "viewedAt": 1_781_524_800 - at}))
+                .collect();
+            Reply::json(&json!({"MediaContainer": {"Metadata": plays}}))
+        }
+        _ => recorded_reply("latest", request),
+    });
+    let argv = ["plex", "history", "--limit", "1"];
+    let run = Home::with_config(&config(&app.url)).run(&argv);
+    assert_eq!(
+        (run.kind().as_str(), run.out.as_str()),
+        ("bad_response", "")
+    );
+    assert!(run.err.contains("does not end"), "{}", run.err);
+    let pages = |app: &FakeApp| {
+        let lines = app.lines();
+        lines
+            .iter()
+            .filter(|line| line.contains("/history/all"))
+            .count()
+    };
+    assert_eq!(pages(&app), 2);
+    // Exactly one full page is no such server: the next one is empty.
+    let run = Home::with_config(&config(&all.url)).run(&argv);
+    assert_eq!((run.code, &run.json["total"]), (0, &json!(1000)));
+    assert_eq!(pages(&all), 2);
+}
+
+#[test]
 fn a_long_history_is_read_page_by_page() {
     let app = long_history(2500);
     let home = Home::with_config(&config(&app.url));

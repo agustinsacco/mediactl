@@ -31,11 +31,17 @@ impl Play {
         Timestamp::from_second(self.viewed_at?).ok()
     }
 
+    /// Tells a page that came before from a new one.
+    fn marks(&self) -> (Option<i64>, Option<i64>, Option<i64>, Option<String>) {
+        let rating_key = self.item.rating_key.clone();
+        let item = rating_key.or_else(|| self.item.full_title());
+        (self.viewed_at, self.account_id, self.device_id, item)
+    }
+
     /// What makes it one play. `None` when Plex does not tell enough.
     fn identity(&self) -> Option<(i64, i64, Option<i64>, String)> {
-        let rating_key = self.item.rating_key.clone();
-        let item = rating_key.or_else(|| self.item.full_title())?;
-        Some((self.viewed_at?, self.account_id?, self.device_id, item))
+        let (viewed_at, account_id, device_id, item) = self.marks();
+        Some((viewed_at?, account_id?, device_id, item?))
     }
 }
 
@@ -56,6 +62,7 @@ impl PlexClient {
     /// The newest first.
     pub fn plays(&self, since: Option<Timestamp>) -> Result<Vec<Play>> {
         let mut plays = Vec::new();
+        let mut page_before = None;
         for page in 0..MAX_PAGES {
             let mut request = self
                 .read("/status/sessions/history/all")
@@ -68,6 +75,12 @@ impl PlexClient {
             }
             let found = container::<Page>(request)?.plays;
             let count = found.len();
+            let ends = found.first().zip(found.last());
+            let ends = ends.map(|(first, last)| (first.marks(), last.marks()));
+            if ends.is_some() && ends == page_before {
+                break;
+            }
+            page_before = ends;
             plays.extend(
                 found
                     .into_iter()
