@@ -1,7 +1,7 @@
 [
  {
   "name": "Plex Media Server.log",
-  "size": 598421
+  "size": 602197
  },
  {
   "name": "Plex Media Scanner Analysis.log",
@@ -9,6 +9,10 @@
  },
  {
   "name": "Plex Media Scanner Matcher.log",
+  "size": 813
+ },
+ {
+  "name": "Plex Media Scanner Matcher.1.log",
   "size": 968
  },
  {
@@ -17,6 +21,6 @@
  },
  {
   "name": "Plex Transcoder Statistics.log",
-  "size": 2401
+  "size": 2733
  }
 ]

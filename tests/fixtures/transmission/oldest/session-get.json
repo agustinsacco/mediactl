@@ -14,7 +14,7 @@
   "config-dir": "/config",
   "dht-enabled": false,
   "download-dir": "/data/torrents",
-  "download-dir-free-space": 84048891904,
+  "download-dir-free-space": 87495471104,
   "download-queue-enabled": true,
   "download-queue-size": 5,
   "encryption": "preferred",

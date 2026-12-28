@@ -36,5 +36,72 @@
    "username=userName"
   ]
  },
- "indexer_key_after_masked_put_is_kept": true
+ "indexer_key_after_masked_put_is_kept": true,
+ "queue_values": [
+  {
+   "title": "Big.Buck.Bunny.2008.720p.WEB-DL.DD5.1.H264-SLOW.mkv",
+   "status": "downloading",
+   "trackedDownloadStatus": "ok",
+   "trackedDownloadState": "downloading",
+   "errorMessage": null,
+   "statusMessages": []
+  },
+  {
+   "title": "Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT.mkv",
+   "status": "completed",
+   "trackedDownloadStatus": "warning",
+   "trackedDownloadState": "importPending",
+   "errorMessage": null,
+   "statusMessages": [
+    {
+     "title": "One or more movies expected in this release were not imported or missing",
+     "messages": []
+    },
+    {
+     "title": "Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT.mkv",
+     "messages": [
+      "Sample"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Tears.of.Steel.2012.720p.WEB-DL.DD5.1.H264-STALLED.mkv",
+   "status": "downloading",
+   "trackedDownloadStatus": "ok",
+   "trackedDownloadState": "downloading",
+   "errorMessage": null,
+   "statusMessages": []
+  }
+ ],
+ "history_event_numbers": {
+  "0": [],
+  "1": [
+   "grabbed"
+  ],
+  "2": [],
+  "3": [
+   "downloadFolderImported"
+  ],
+  "4": [
+   "downloadFailed"
+  ],
+  "5": [],
+  "6": [
+   "movieFileDeleted"
+  ],
+  "7": [],
+  "8": [
+   "movieFileRenamed"
+  ],
+  "9": [
+   "downloadIgnored"
+  ]
+ },
+ "log_times": {
+  "newest_line_in_file": "2026-12-28 04:35:39.2",
+  "newest_in_api_log": "2026-12-27T23:05:39Z",
+  "utc_now": "2026-12-27T23:05:44Z",
+  "container_zone": "Asia/Kolkata"
+ }
 }

@@ -95,9 +95,9 @@
   ]
  },
  "log_times": {
-  "newest_line_in_file": "2026-12-28 02:49:13.5",
-  "newest_in_api_log": "2026-12-27T21:19:13Z",
-  "utc_now": "2026-12-27T21:19:13Z",
+  "newest_line_in_file": "2026-12-28 04:35:43.3",
+  "newest_in_api_log": "2026-12-27T23:05:43Z",
+  "utc_now": "2026-12-27T23:05:49Z",
   "container_zone": "Asia/Kolkata"
  }
 }

@@ -23,11 +23,7 @@
      },
      {
       "name": "Transcode error",
-      "value": 1
-     },
-     {
-      "name": "Queued",
-      "value": 1
+      "value": 2
      }
     ],
     [
@@ -79,11 +75,7 @@
      },
      {
       "name": "Transcode error",
-      "value": 1
-     },
-     {
-      "name": "Queued",
-      "value": 1
+      "value": 2
      }
     ],
     [
@@ -127,16 +119,16 @@
   "processWarning": "Disabled libraries:,Library 1 [Lab Encodes] disabled because the Health Checks switch is OFF in the library settings,",
   "processWarningQueues": true,
   "table0Count": 0,
-  "table1Count": 1,
+  "table1Count": 0,
   "table2Count": 1,
-  "table3Count": 1,
+  "table3Count": 2,
   "table4Count": 3,
   "table5Count": 0,
   "table6Count": 0,
   "table0ViewableCount": 0,
   "table1ViewableCount": 0,
   "table2ViewableCount": 1,
-  "table3ViewableCount": 1,
+  "table3ViewableCount": 2,
   "table4ViewableCount": 0,
   "table5ViewableCount": 0,
   "table6ViewableCount": 0,

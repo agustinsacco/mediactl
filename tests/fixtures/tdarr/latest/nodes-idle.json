@@ -1,10 +1,10 @@
 {
- "L5G9e9o": {
-  "_id": "L5G9e9o",
+ "A2YIDou": {
+  "_id": "A2YIDou",
   "nodeName": "lab-node",
   "remoteAddress": "172.30.99.10",
   "config": {
-   "nodeID": "L5G9e9o",
+   "nodeID": "A2YIDou",
    "nodeName": "lab-node",
    "serverURL": "http://tdarr:8266",
    "serverIP": "tdarr",
@@ -39,13 +39,13 @@
   "workers": {},
   "resStats": {
    "process": {
-    "uptime": 152,
+    "uptime": 154,
     "heapUsedMB": "81.1",
-    "heapTotalMB": "99.4"
+    "heapTotalMB": "91.2"
    },
    "os": {
-    "cpuPerc": "25.42",
-    "memUsedGB": "2.1",
+    "cpuPerc": "9.64",
+    "memUsedGB": "1.8",
     "memTotalGB": "15.6"
    }
   },
@@ -256,15 +256,15 @@
   },
   "processes": {
    "283": {
-    "ppid": 266,
+    "ppid": 258,
     "pid": 283,
     "execPath": "/app/Tdarr_Node/rust/Tdarr_Node_Rust",
     "filename": "/app/Tdarr_Node/rust/Tdarr_Node_Rust",
-    "lastUpdateTime": 1798406448887,
+    "lastUpdateTime": 1798412842240,
     "memory": {
-     "rss": 85045248,
-     "heapTotal": 104198144,
-     "heapUsed": 85045248,
+     "rss": 85082112,
+     "heapTotal": 95649792,
+     "heapUsed": 85082112,
      "external": 0,
      "arrayBuffers": 0
     }
@@ -273,6 +273,6 @@
   "nodeEngine": "rust",
   "protocolVersion": "rust-bootstrap-1",
   "initPluginDownload": false,
-  "lastSeenTime": 1798406449007
+  "lastSeenTime": 1798412842351
  }
 }

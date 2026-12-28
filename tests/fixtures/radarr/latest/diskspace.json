@@ -2,19 +2,19 @@
  {
   "path": "/",
   "label": "",
-  "freeSpace": 83133284352,
+  "freeSpace": 83133108224,
   "totalSpace": 154894188544
  },
  {
   "path": "/config",
   "label": "",
-  "freeSpace": 83133276160,
+  "freeSpace": 83133108224,
   "totalSpace": 154894188544
  },
  {
   "path": "/data",
   "label": "",
-  "freeSpace": 83133276160,
+  "freeSpace": 83133108224,
   "totalSpace": 154894188544
  }
 ]

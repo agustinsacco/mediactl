@@ -145,7 +145,7 @@
    "cookie": {
     "status": 200,
     "redirect": "",
-    "body_start": "[{\"Level\":\"Info\",\"Message\":\"Torznab search in Mediactl Lab for Pioneer One S01E03 => Found 6 releases [3ms]\",\"When\":\"2026-12-28T02:52:22.5419214+05:30\"},{\"Level"
+    "body_start": "[{\"Level\":\"Info\",\"Message\":\"Torznab search in Mediactl Lab for Pioneer One S01E03 => Found 6 releases (from cache) [0ms]\",\"When\":\"2026-12-28T04:36:11.5071716+05"
    },
    "neither": {
     "status": 302,
@@ -382,16 +382,17 @@
   "watched_ms": 20000
  },
  "outage_after_flaresolverr": {
-  "first_failure_ms": 2,
-  "last_failure_ms": 889,
+  "first_failure_ms": 1,
+  "last_failure_ms": 590,
   "watched_ms": 20000
  },
  "cookie_after_restart": 200,
  "log_time": {
-  "newest": "2026-12-28T02:55:31.7213471+05:30",
-  "utc_now": "2026-12-27T21:25:31Z",
+  "newest": "2026-12-28T04:37:15.2507345+05:30",
+  "utc_now": "2026-12-27T23:07:15Z",
   "container_zone": "Asia/Kolkata"
  },
+ "login_page_alone_gives_a_session_without_a_password": 200,
  "access_without_admin_password": {
   "GET /UI/Dashboard": {
    "key": {

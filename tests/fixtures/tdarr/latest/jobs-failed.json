@@ -1,21 +1,151 @@
 {
  "array": [
   {
-   "_id": "YcZ90Sr",
-   "start": 1798406465964,
-   "end": 1798406467345,
-   "duration": 1381,
+   "_id": "du91emL",
+   "start": 1798413828396,
+   "end": 1798413838480,
+   "duration": 10084,
    "job": {
     "version": "3.14.00",
-    "footprintId": "eGNdaFR",
-    "jobId": "YcZ90Sr",
-    "start": 1798406465964,
+    "footprintId": "J5gOyU1",
+    "jobId": "du91emL",
+    "start": 1798413828396,
     "type": "transcode",
-    "fileId": "eGNdaFR()3.14.00()transcode()YcZ90Sr()1798406465964.txt"
+    "fileId": "J5gOyU1()3.14.00()transcode()du91emL()1798413828396.txt"
+   },
+   "file": "/media/tdarr/long.mkv",
+   "DB": "lab-library",
+   "nodeID": "A2YIDou",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "flow",
+   "fileSizeStartGB": 0.41971202567219734,
+   "fileSizeEndGB": 0,
+   "fileSizeDiffGB": 0,
+   "fileSizeRatio": 0,
+   "status": "Transcode error"
+  },
+  {
+   "_id": "hBScKZD",
+   "start": 1798413765386,
+   "end": 1798413774609,
+   "duration": 9223,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "J5gOyU1",
+    "jobId": "hBScKZD",
+    "start": 1798413765386,
+    "type": "transcode",
+    "fileId": "J5gOyU1()3.14.00()transcode()hBScKZD()1798413765386.txt"
+   },
+   "file": "/media/tdarr/long.mkv",
+   "DB": "lab-library",
+   "nodeID": "A2YIDou",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "flow",
+   "fileSizeStartGB": 0.41971202567219734,
+   "fileSizeEndGB": 0,
+   "fileSizeDiffGB": 0,
+   "fileSizeRatio": 0,
+   "status": "Transcode error"
+  },
+  {
+   "_id": "diC93p2",
+   "start": 1798413720883,
+   "end": 1798413730054,
+   "duration": 9171,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "J5gOyU1",
+    "jobId": "diC93p2",
+    "start": 1798413720883,
+    "type": "transcode",
+    "fileId": "J5gOyU1()3.14.00()transcode()diC93p2()1798413720883.txt"
+   },
+   "file": "/media/tdarr/long.mkv",
+   "DB": "lab-library",
+   "nodeID": "A2YIDou",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "flow",
+   "fileSizeStartGB": 0.41971202567219734,
+   "fileSizeEndGB": 0,
+   "fileSizeDiffGB": 0,
+   "fileSizeRatio": 0,
+   "status": "Transcode error"
+  },
+  {
+   "_id": "PAKZgLY",
+   "start": 1798413630376,
+   "end": 1798413640066,
+   "duration": 9690,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "J5gOyU1",
+    "jobId": "PAKZgLY",
+    "start": 1798413630376,
+    "type": "transcode",
+    "fileId": "J5gOyU1()3.14.00()transcode()PAKZgLY()1798413630376.txt"
+   },
+   "file": "/media/tdarr/long.mkv",
+   "DB": "lab-library",
+   "nodeID": "A2YIDou",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "flow",
+   "fileSizeStartGB": 0.41971202567219734,
+   "fileSizeEndGB": 0,
+   "fileSizeDiffGB": 0,
+   "fileSizeRatio": 0,
+   "status": "Transcode error"
+  },
+  {
+   "_id": "WZGQ5lv",
+   "start": 1798413539871,
+   "end": 1798413550071,
+   "duration": 10200,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "J5gOyU1",
+    "jobId": "WZGQ5lv",
+    "start": 1798413539871,
+    "type": "transcode",
+    "fileId": "J5gOyU1()3.14.00()transcode()WZGQ5lv()1798413539871.txt"
+   },
+   "file": "/media/tdarr/long.mkv",
+   "DB": "lab-library",
+   "nodeID": "A2YIDou",
+   "nodeNames": [
+    "lab-node"
+   ],
+   "workerGenus": "flow",
+   "fileSizeStartGB": 0.41971202567219734,
+   "fileSizeEndGB": 0,
+   "fileSizeDiffGB": 0,
+   "fileSizeRatio": 0,
+   "status": "Transcode error"
+  },
+  {
+   "_id": "gkS8EfF",
+   "start": 1798412859319,
+   "end": 1798412860870,
+   "duration": 1551,
+   "job": {
+    "version": "3.14.00",
+    "footprintId": "AlkFObN",
+    "jobId": "gkS8EfF",
+    "start": 1798412859319,
+    "type": "transcode",
+    "fileId": "AlkFObN()3.14.00()transcode()gkS8EfF()1798412859319.txt"
    },
    "file": "/media/tdarr/broken.mkv",
    "DB": "lab-library",
-   "nodeID": "L5G9e9o",
+   "nodeID": "A2YIDou",
    "nodeNames": [
     "lab-node"
    ],
@@ -27,5 +157,5 @@
    "status": "Transcode error"
   }
  ],
- "totalCount": 1
+ "totalCount": 6
 }

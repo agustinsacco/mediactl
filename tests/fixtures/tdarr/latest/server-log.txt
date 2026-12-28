@@ -1,40 +1,40 @@
-[2026-12-28T02:48:15.995] [INFO] Tdarr_Server - ---------------Scanner tests end----------------
-[2026-12-28T02:48:16.799] [INFO] Tdarr_Server - [Plugin Update] Copying plugins
-[2026-12-28T02:48:16.996] [INFO] Tdarr_Server - Running encoder tests
-[2026-12-28T02:48:17.021] [INFO] Tdarr_Server - FFmpeg version:  8.1.2-jellyfin 
-[2026-12-28T02:48:17.999] [INFO] Tdarr_Server - [Plugin Update] [4052ms] Finished
-[2026-12-28T02:48:18.000] [INFO] Tdarr_Server - [Plugin Update] Failures during update: 0
-[2026-12-28T02:48:18.000] [INFO] Tdarr_Server - [Plugin Update] Success, writing new commit SHA d0d976428480bd3c550981da4fb57d246a137607
-[2026-12-28T02:48:18.002] [INFO] Tdarr_Server - Node L5G9e9o - Set seeded worker limit for healthcheckcpu to 0
-[2026-12-28T02:48:18.005] [INFO] Tdarr_Server - Node L5G9e9o - Set seeded worker limit for healthcheckgpu to 0
-[2026-12-28T02:48:18.005] [INFO] Tdarr_Server - Node L5G9e9o - Set seeded worker limit for transcodecpu to 1
-[2026-12-28T02:48:18.005] [INFO] Tdarr_Server - Node L5G9e9o - Set seeded worker limit for transcodegpu to 0
-[2026-12-28T02:48:18.006] [INFO] Tdarr_Server - Node lab-node [ID=L5G9e9o] [Address=172.30.99.10] [PID=283] registered
-[2026-12-28T02:48:18.004] [INFO] Tdarr_Server - Zipping plugins folder
-[2026-12-28T02:48:18.006] [INFO] Tdarr_Server - [Plugin Update] Found ignore file at "/app/server/Tdarr/Plugins/tdarrIgnore.txt"
-[2026-12-28T02:48:18.093] [INFO] Tdarr_Server - zipPluginsFolder took 89ms
-[2026-12-28T02:48:18.094] [INFO] Tdarr_Server - Emitted plugin sync for 1 node(s)
-[2026-12-28T02:48:18.406] [INFO] Tdarr_Server - encoder-enabled-working,libx264-true-true,libx265-true-true,h264_nvenc-true-false,hevc_nvenc-true-false,av1_nvenc-true-false,h264_qsv-true-false,hevc_qsv-true-false,av1_qsv-true-false,h264_vaapi-true-false,hevc_vaapi-true-false,av1_vaapi-true-false,h264_amf-true-false,hevc_amf-true-false,av1_amf-true-false,h264_rkmpp-false-false,hevc_rkmpp-false-false,av1_rkmpp-false-false,h264_videotoolbox-false-false,hevc_videotoolbox-false-false,av1_videotoolbox-false-false,libaom-av1-false-false,libsvtav1-true-true
-[2026-12-28T02:48:27.877] [INFO] Tdarr_Server - Starting file scan
-[2026-12-28T02:48:27.882] [INFO] Tdarr_Server - Scanner lab-library:Sending 3 files for extraction
-[2026-12-28T02:48:27.951] [INFO] Tdarr_Server - Scanner lab-library:Finished
-[2026-12-28T02:49:48.513] [INFO] Tdarr_Server - Job report history size is within limit. Limit:10240 MiB, Size:0 MiB
-[2026-12-28T02:50:51.076] [ERROR] Tdarr_Server - EXTERNAL [Mv9jn3r] 401 GET /api/v2/get-nodes
-[2026-12-28T02:50:51.089] [ERROR] Tdarr_Server - EXTERNAL [siDdOZv] 401 GET /api/v2/get-server-log
-[2026-12-28T02:50:51.102] [ERROR] Tdarr_Server - EXTERNAL [nfr66pj] 401 GET /api/v2/get-nodes
-[2026-12-28T02:50:51.115] [ERROR] Tdarr_Server - EXTERNAL [u2ynseQ] 401 POST /api/v2/cruddb
-[2026-12-28T02:50:51.219] [ERROR] Tdarr_Server - EXTERNAL [GXUwGN0] 400 POST /api/v2/cruddb
-[2026-12-28T02:57:37.754] [WARN] Tdarr_Server - 0DwKBJh:Ignoring result "transcodeCancelled" as "/media/tdarr/long.mkv" is no longer staged for this job
-[2026-12-28T03:02:12.672] [ERROR] Tdarr_Server - EXTERNAL [PjBcf9x] 403 POST /api/v2/stats/get-space-saved
-[2026-12-28T03:02:12.738] [ERROR] Tdarr_Server - EXTERNAL [XPkSBuR] 400 POST /api/v2/read-job-file
-[2026-12-28T03:02:12.758] [ERROR] Tdarr_Server - EXTERNAL [hth5nAg] 401 GET /api/v2/get-nodes
-[2026-12-28T03:02:12.765] [ERROR] Tdarr_Server - EXTERNAL [QgcxGkW] 401 GET /api/v2/get-server-log
-[2026-12-28T03:02:12.772] [ERROR] Tdarr_Server - EXTERNAL [KD0W7tF] 405 GET /api/v2/auth-status
-[2026-12-28T03:02:12.787] [ERROR] Tdarr_Server - EXTERNAL [uYChB4X] 401 GET /api/v2/download-plugins
-[2026-12-28T03:02:12.794] [ERROR] Tdarr_Server - EXTERNAL [NPl3TVK] 401 POST /api/v2/cruddb
-[2026-12-28T03:02:12.802] [ERROR] Tdarr_Server - EXTERNAL [41QPA05] 401 POST /api/v2/client/jobs
-[2026-12-28T03:02:12.809] [ERROR] Tdarr_Server - EXTERNAL [rUP9KSJ] 401 POST /api/v2/get-time-now
-[2026-12-28T03:02:12.816] [ERROR] Tdarr_Server - EXTERNAL [j5rdUUt] 401 POST /api/v2/get-res-stats
-[2026-12-28T03:02:12.824] [ERROR] Tdarr_Server - EXTERNAL [7JGZA52] 401 POST /api/v2/stats/get-pies
-[2026-12-28T03:02:12.831] [ERROR] Tdarr_Server - EXTERNAL [z96SWBB] 401 POST /api/v2/cancel-worker-item
-[2026-12-28T03:02:12.839] [ERROR] Tdarr_Server - EXTERNAL [laow6yW] 401 POST /api/v2/update-node
+[2026-12-28T04:34:48.091] [INFO] Tdarr_Server - [Plugin Update] Copying plugins
+[2026-12-28T04:34:49.008] [INFO] Tdarr_Server - Running encoder tests
+[2026-12-28T04:34:49.030] [INFO] Tdarr_Server - FFmpeg version:  8.1.2-jellyfin 
+[2026-12-28T04:34:49.411] [INFO] Tdarr_Server - [Plugin Update] [4459ms] Finished
+[2026-12-28T04:34:49.412] [INFO] Tdarr_Server - [Plugin Update] Failures during update: 0
+[2026-12-28T04:34:49.413] [INFO] Tdarr_Server - [Plugin Update] Success, writing new commit SHA d0d976428480bd3c550981da4fb57d246a137607
+[2026-12-28T04:34:49.414] [INFO] Tdarr_Server - Zipping plugins folder
+[2026-12-28T04:34:49.420] [INFO] Tdarr_Server - [Plugin Update] Found ignore file at "/app/server/Tdarr/Plugins/tdarrIgnore.txt"
+[2026-12-28T04:34:49.471] [INFO] Tdarr_Server - Node A2YIDou - Set seeded worker limit for healthcheckcpu to 0
+[2026-12-28T04:34:49.471] [INFO] Tdarr_Server - Node A2YIDou - Set seeded worker limit for healthcheckgpu to 0
+[2026-12-28T04:34:49.471] [INFO] Tdarr_Server - Node A2YIDou - Set seeded worker limit for transcodecpu to 1
+[2026-12-28T04:34:49.471] [INFO] Tdarr_Server - Node A2YIDou - Set seeded worker limit for transcodegpu to 0
+[2026-12-28T04:34:49.474] [INFO] Tdarr_Server - Node lab-node [ID=A2YIDou] [Address=172.30.99.10] [PID=283] registered
+[2026-12-28T04:34:49.626] [INFO] Tdarr_Server - zipPluginsFolder took 212ms
+[2026-12-28T04:34:49.626] [INFO] Tdarr_Server - Emitted plugin sync for 1 node(s)
+[2026-12-28T04:34:50.983] [INFO] Tdarr_Server - encoder-enabled-working,libx264-true-true,libx265-true-true,h264_nvenc-true-false,hevc_nvenc-true-false,av1_nvenc-true-false,h264_qsv-true-false,hevc_qsv-true-false,av1_qsv-true-false,h264_vaapi-true-false,hevc_vaapi-true-false,av1_vaapi-true-false,h264_amf-true-false,hevc_amf-true-false,av1_amf-true-false,h264_rkmpp-false-false,hevc_rkmpp-false-false,av1_rkmpp-false-false,h264_videotoolbox-false-false,hevc_videotoolbox-false-false,av1_videotoolbox-false-false,libaom-av1-false-false,libsvtav1-true-true
+[2026-12-28T04:35:00.665] [INFO] Tdarr_Server - Starting file scan
+[2026-12-28T04:35:00.671] [INFO] Tdarr_Server - Scanner lab-library:Sending 3 files for extraction
+[2026-12-28T04:35:00.751] [INFO] Tdarr_Server - Scanner lab-library:Finished
+[2026-12-28T04:36:21.093] [INFO] Tdarr_Server - Job report history size is within limit. Limit:10240 MiB, Size:0 MiB
+[2026-12-28T04:37:32.211] [ERROR] Tdarr_Server - EXTERNAL [zUL66Zj] 401 GET /api/v2/get-nodes
+[2026-12-28T04:37:32.228] [ERROR] Tdarr_Server - EXTERNAL [DYsgKYW] 401 GET /api/v2/get-server-log
+[2026-12-28T04:37:32.248] [ERROR] Tdarr_Server - EXTERNAL [hP39sNs] 401 GET /api/v2/get-nodes
+[2026-12-28T04:37:32.267] [ERROR] Tdarr_Server - EXTERNAL [E6awSEj] 401 POST /api/v2/cruddb
+[2026-12-28T04:37:32.431] [ERROR] Tdarr_Server - EXTERNAL [uboQyIA] 400 POST /api/v2/cruddb
+[2026-12-28T04:44:14.851] [WARN] Tdarr_Server - 5fpszHc:Ignoring result "transcodeCancelled" as "/media/tdarr/long.mkv" is no longer staged for this job
+[2026-12-28T04:53:14.063] [WARN] Tdarr_Server - lMnyVee:Ignoring result "transcodeError" as "/media/tdarr/long.mkv" is no longer staged for this job
+[2026-12-28T04:54:03.272] [ERROR] Tdarr_Server - EXTERNAL [DuKmmTi] 403 POST /api/v2/stats/get-space-saved
+[2026-12-28T04:54:03.349] [ERROR] Tdarr_Server - EXTERNAL [kpxWgnp] 400 POST /api/v2/read-job-file
+[2026-12-28T04:54:03.373] [ERROR] Tdarr_Server - EXTERNAL [F8SRfIK] 401 GET /api/v2/get-nodes
+[2026-12-28T04:54:03.381] [ERROR] Tdarr_Server - EXTERNAL [V0FCNcD] 401 GET /api/v2/get-server-log
+[2026-12-28T04:54:03.390] [ERROR] Tdarr_Server - EXTERNAL [L0ZOSwe] 405 GET /api/v2/auth-status
+[2026-12-28T04:54:03.407] [ERROR] Tdarr_Server - EXTERNAL [lK3BFEM] 401 GET /api/v2/download-plugins
+[2026-12-28T04:54:03.415] [ERROR] Tdarr_Server - EXTERNAL [IzqE9yo] 401 POST /api/v2/cruddb
+[2026-12-28T04:54:03.424] [ERROR] Tdarr_Server - EXTERNAL [GiYGbVt] 401 POST /api/v2/client/jobs
+[2026-12-28T04:54:03.432] [ERROR] Tdarr_Server - EXTERNAL [4HYawLO] 401 POST /api/v2/get-time-now
+[2026-12-28T04:54:03.441] [ERROR] Tdarr_Server - EXTERNAL [R6lIHCx] 401 POST /api/v2/get-res-stats
+[2026-12-28T04:54:03.449] [ERROR] Tdarr_Server - EXTERNAL [VcUrj7o] 401 POST /api/v2/stats/get-pies
+[2026-12-28T04:54:03.458] [ERROR] Tdarr_Server - EXTERNAL [MblhRF7] 401 POST /api/v2/cancel-worker-item
+[2026-12-28T04:54:03.467] [ERROR] Tdarr_Server - EXTERNAL [DLjUoO4] 401 POST /api/v2/update-node

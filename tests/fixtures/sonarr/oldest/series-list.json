@@ -10,17 +10,17 @@
   "images": [
    {
     "coverType": "banner",
-    "url": "/MediaCover/1/banner.jpg?lastWrite=639340031081525427",
+    "url": "/MediaCover/1/banner.jpg?lastWrite=639340094696538240",
     "remoteUrl": "https://artworks.thetvdb.com/banners/graphical/170551-g3.jpg"
    },
    {
     "coverType": "poster",
-    "url": "/MediaCover/1/poster.jpg?lastWrite=639340031081655426",
+    "url": "/MediaCover/1/poster.jpg?lastWrite=639340094696618241",
     "remoteUrl": "https://artworks.thetvdb.com/banners/posters/170551-1.jpg"
    },
    {
     "coverType": "fanart",
-    "url": "/MediaCover/1/fanart.jpg?lastWrite=639340031081745425",
+    "url": "/MediaCover/1/fanart.jpg?lastWrite=639340094696688242",
     "remoteUrl": "https://artworks.thetvdb.com/banners/fanart/original/170551-2.jpg"
    }
   ],
@@ -66,7 +66,7 @@
    "Science Fiction"
   ],
   "tags": [],
-  "added": "2026-12-27T21:18:27Z",
+  "added": "2026-12-27T23:04:29Z",
   "ratings": {
    "votes": 913,
    "value": 6.6

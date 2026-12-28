@@ -2,26 +2,26 @@
  {
   "Level": "Error",
   "Message": "System.Exception: FlareSolverr API URL is invalid. Example: http://127.0.0.1:8191\n\n[v0.21.1594.0] System.Exception: FlareSolverr API URL is invalid. Example: http://127.0.0.1:8191\n   at Jackett.Server.Controllers.ServerConfigurationController.UpdateConfig(ServerConfig config) in ./Jackett.Server/Controllers/ServerConfigurationController.cs:line 146\n   at lambda_method910(Closure , Object , Object[] )\n   at Microsoft.AspNetCore.Mvc.Infrastructure.ActionMethodExecutor.SyncActionResultExecutor.Execute(IActionResultTypeMapper mapper, ObjectMethodExecutor executor, Object controller, Object[] arguments)\n   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.InvokeActionMethodAsync()\n   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.Next(State& next, Scope& scope, Object& state, Boolean& isCompleted)\n   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.InvokeNextActionFilterAsync()\n--- End of stack trace from previous location ---\n   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.Rethrow(ActionExecutedContextSealed context)\n   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.Next(State& next, Scope& scope, Object& state, Boolean& isCompleted)\n   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.InvokeInnerFilterAsync()\n--- End of stack trace from previous location ---\n   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.<InvokeFilterPipelineAsync>g__Awaited|20_0(ResourceInvoker invoker, Task lastTask, State next, Scope scope, Object state, Boolean isCompleted)\n   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.<InvokeAsync>g__Awaited|17_0(ResourceInvoker invoker, Task task, IDisposable scope)\n   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.<InvokeAsync>g__Awaited|17_0(ResourceInvoker invoker, Task task, IDisposable scope)\n   at Microsoft.AspNetCore.Routing.EndpointMiddleware.<Invoke>g__AwaitRequestTask|6_0(Endpoint endpoint, Task requestTask, ILogger logger)\n   at Microsoft.AspNetCore.Authentication.AuthenticationMiddleware.Invoke(HttpContext context)\n   at Jackett.Server.Middleware.CustomExceptionHandler.Invoke(HttpContext httpContext) in ./Jackett.Server/Middleware/CustomExceptionHandler.cs:line 61\n",
-  "When": "2026-12-28T02:55:31.7213471+05:30"
+  "When": "2026-12-28T04:37:15.2507345+05:30"
  },
  {
   "Level": "Info",
-  "Message": "Jackett startup finished in 422.453 s",
-  "When": "2026-12-28T02:55:12.4991529+05:30"
+  "Message": "Jackett startup finished in 155.094 s",
+  "When": "2026-12-28T04:36:55.8030818+05:30"
  },
  {
   "Level": "Info",
   "Message": "Adding filter indexer ('type:semi-public' indexer) ...",
-  "When": "2026-12-28T02:55:12.4746113+05:30"
+  "When": "2026-12-28T04:36:55.7907276+05:30"
  },
  {
   "Level": "Info",
   "Message": "Adding filter indexer ('type:private' indexer) ...",
-  "When": "2026-12-28T02:55:12.4746113+05:30"
+  "When": "2026-12-28T04:36:55.7907276+05:30"
  },
  {
   "Level": "Info",
   "Message": "Adding filter indexer ('type:public' indexer) ...",
-  "When": "2026-12-28T02:55:12.4746113+05:30"
+  "When": "2026-12-28T04:36:55.7901669+05:30"
  }
 ]

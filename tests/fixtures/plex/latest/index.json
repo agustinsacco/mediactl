@@ -7,7 +7,7 @@
   "seconds": 0,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:20:47 GMT"
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
   }
  },
  {
@@ -18,7 +18,7 @@
   "seconds": 0,
   "content_type": "text/xml;charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:20:47 GMT"
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
   }
  },
  {
@@ -29,7 +29,7 @@
   "seconds": 0,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:20:47 GMT"
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
   }
  },
  {
@@ -40,7 +40,7 @@
   "seconds": 0,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:20:47 GMT"
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
   }
  },
  {
@@ -51,7 +51,7 @@
   "seconds": 0,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:20:47 GMT"
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
   }
  },
  {
@@ -62,7 +62,7 @@
   "seconds": 0,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:20:47 GMT"
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
   }
  },
  {
@@ -73,7 +73,7 @@
   "seconds": 0,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:20:47 GMT"
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
   }
  },
  {
@@ -84,7 +84,7 @@
   "seconds": 0,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:20:47 GMT"
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
   }
  },
  {
@@ -95,18 +95,18 @@
   "seconds": 0,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:20:47 GMT"
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
   }
  },
  {
-  "name": "prefs-server.json",
+  "name": "prefs-server.txt",
   "method": "GET",
   "path": "/:/prefs/get",
   "status": 400,
   "seconds": 0,
   "content_type": "text/html",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:20:47 GMT"
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
   }
  },
  {
@@ -117,7 +117,7 @@
   "seconds": 0,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:20:47 GMT"
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
   }
  },
  {
@@ -128,7 +128,7 @@
   "seconds": 0,
   "content_type": "text/html",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:20:47 GMT"
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
   }
  },
  {
@@ -139,7 +139,7 @@
   "seconds": 0,
   "content_type": "text/html",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:20:47 GMT"
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
   }
  },
  {
@@ -150,7 +150,7 @@
   "seconds": 0,
   "content_type": "text/html",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:20:47 GMT"
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
   }
  },
  {
@@ -161,7 +161,7 @@
   "seconds": 0,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:20:47 GMT"
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
   }
  },
  {
@@ -172,29 +172,29 @@
   "seconds": 0,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:20:47 GMT"
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
   }
  },
  {
   "name": "transcode-decision.json",
   "method": "GET",
-  "path": "/video/:/transcode/universal/decision?path=%2Flibrary%2Fmetadata%2F1&mediaIndex=0&partIndex=0&protocol=hls&fastSeek=1&directPlay=0&directStream=0&directStreamAudio=0&videoQuality=60&videoResolution=640x360&maxVideoBitrate=700&location=lan&session=lab-session-1&X-Plex-Client-Identifier=lab-client&X-Plex-Product=Lab%20Player&X-Plex-Version=1.0&X-Plex-Platform=Chrome&X-Plex-Device=Linux&X-Plex-Device-Name=Lab%20Device",
+  "path": "/video/:/transcode/universal/decision?path=%2Flibrary%2Fmetadata%2F1&mediaIndex=0&partIndex=0&protocol=hls&fastSeek=1&directPlay=0&directStream=0&directStreamAudio=0&hasMDE=1&X-Plex-Session-Identifier=lab-session-1&videoQuality=60&videoResolution=640x360&maxVideoBitrate=700&location=lan&session=lab-session-1&X-Plex-Client-Identifier=lab-client&X-Plex-Product=Lab%20Player&X-Plex-Version=1.0&X-Plex-Platform=Chrome&X-Plex-Device=Linux&X-Plex-Device-Name=Lab%20Device",
   "status": 200,
   "seconds": 0,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:20:50 GMT"
+   "date": "Sun, 27 Dec 2026 23:07:30 GMT"
   }
  },
  {
   "name": "transcode-start.txt",
   "method": "GET",
-  "path": "/video/:/transcode/universal/start.m3u8?path=%2Flibrary%2Fmetadata%2F1&mediaIndex=0&partIndex=0&protocol=hls&fastSeek=1&directPlay=0&directStream=0&directStreamAudio=0&videoQuality=60&videoResolution=640x360&maxVideoBitrate=700&location=lan&session=lab-session-1&X-Plex-Client-Identifier=lab-client&X-Plex-Product=Lab%20Player&X-Plex-Version=1.0&X-Plex-Platform=Chrome&X-Plex-Device=Linux&X-Plex-Device-Name=Lab%20Device",
+  "path": "/video/:/transcode/universal/start.m3u8?path=%2Flibrary%2Fmetadata%2F1&mediaIndex=0&partIndex=0&protocol=hls&fastSeek=1&directPlay=0&directStream=0&directStreamAudio=0&hasMDE=1&X-Plex-Session-Identifier=lab-session-1&videoQuality=60&videoResolution=640x360&maxVideoBitrate=700&location=lan&session=lab-session-1&X-Plex-Client-Identifier=lab-client&X-Plex-Product=Lab%20Player&X-Plex-Version=1.0&X-Plex-Platform=Chrome&X-Plex-Device=Linux&X-Plex-Device-Name=Lab%20Device",
   "status": 200,
   "seconds": 0,
   "content_type": "application/vnd.apple.mpegurl",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:20:50 GMT"
+   "date": "Sun, 27 Dec 2026 23:07:30 GMT"
   }
  },
  {
@@ -205,7 +205,7 @@
   "seconds": 0,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:20:50 GMT"
+   "date": "Sun, 27 Dec 2026 23:07:31 GMT"
   }
  },
  {
@@ -216,7 +216,7 @@
   "seconds": 0,
   "content_type": "text/xml;charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:20:50 GMT"
+   "date": "Sun, 27 Dec 2026 23:07:31 GMT"
   }
  },
  {
@@ -227,18 +227,18 @@
   "seconds": 0,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:20:50 GMT"
+   "date": "Sun, 27 Dec 2026 23:07:31 GMT"
   }
  },
  {
   "name": "transcode-stop.txt",
   "method": "GET",
   "path": "/video/:/transcode/universal/stop?session=lab-session-1&X-Plex-Client-Identifier=lab-client&X-Plex-Product=Lab%20Player&X-Plex-Version=1.0&X-Plex-Platform=Chrome&X-Plex-Device=Linux&X-Plex-Device-Name=Lab%20Device",
-  "status": 200,
+  "status": 404,
   "seconds": 0,
   "content_type": "text/html",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:20:50 GMT"
+   "date": "Sun, 27 Dec 2026 23:07:32 GMT"
   }
  },
  {
@@ -249,7 +249,7 @@
   "seconds": 0,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:20:50 GMT"
+   "date": "Sun, 27 Dec 2026 23:07:32 GMT"
   }
  },
  {
@@ -260,7 +260,7 @@
   "seconds": 0,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:20:50 GMT"
+   "date": "Sun, 27 Dec 2026 23:07:32 GMT"
   }
  },
  {
@@ -271,7 +271,7 @@
   "seconds": 0,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:20:51 GMT"
+   "date": "Sun, 27 Dec 2026 23:07:32 GMT"
   }
  }
 ]

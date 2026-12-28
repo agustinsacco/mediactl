@@ -31,17 +31,17 @@
    "customFormats": [],
    "customFormatScore": 0,
    "qualityCutoffNotMet": false,
-   "date": "2026-12-27T21:18:50Z",
-   "downloadId": "948CC6BB752533FEE3809A049BAB9AA84464C8C5",
+   "date": "2026-12-27T23:05:24Z",
+   "downloadId": "BBDCE3E1D9512E82ED74E267D7C8243758D19FCA",
    "eventType": "grabbed",
    "data": {
     "indexer": "Lab",
     "nzbInfoUrl": "http://indexer/details/Tears.of.Steel.2012.720p.WEB-DL.DD5.1.H264-STALLED",
     "releaseGroup": "STALLED",
     "age": "2",
-    "ageHours": "48.14105467163889",
-    "ageMinutes": "2888.4632804016665",
-    "publishedDate": "2026-12-25T21:10:23Z",
+    "ageHours": "48.13947812319444",
+    "ageMinutes": "2888.368687475",
+    "publishedDate": "2026-12-25T22:57:02Z",
     "downloadClient": "Transmission",
     "downloadClientName": "Transmission",
     "size": "536870912",
@@ -55,7 +55,7 @@
     "releaseSource": "InteractiveSearch",
     "indexerFlags": "0",
     "indexerId": "1",
-    "torrentInfoHash": "948CC6BB752533FEE3809A049BAB9AA84464C8C5"
+    "torrentInfoHash": "BBDCE3E1D9512E82ED74E267D7C8243758D19FCA"
    },
    "id": 5
   },
@@ -85,17 +85,17 @@
    "customFormats": [],
    "customFormatScore": 0,
    "qualityCutoffNotMet": false,
-   "date": "2026-12-27T21:18:48Z",
-   "downloadId": "07ED9BB4AECB88643957F8A080E42DDB78899E59",
+   "date": "2026-12-27T23:05:22Z",
+   "downloadId": "6855DD3007AAEF9671E962C08DBA036CE02B4467",
    "eventType": "grabbed",
    "data": {
     "indexer": "Lab",
     "nzbInfoUrl": "http://indexer/details/Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT",
     "releaseGroup": "SHORT",
     "age": "2",
-    "ageHours": "48.1238370475",
-    "ageMinutes": "2887.430222921667",
-    "publishedDate": "2026-12-25T21:11:23Z",
+    "ageHours": "48.12225579141667",
+    "ageMinutes": "2887.33534758",
+    "publishedDate": "2026-12-25T22:58:02Z",
     "downloadClient": "Transmission",
     "downloadClientName": "Transmission",
     "size": "1073741824",
@@ -109,7 +109,7 @@
     "releaseSource": "InteractiveSearch",
     "indexerFlags": "0",
     "indexerId": "1",
-    "torrentInfoHash": "07ED9BB4AECB88643957F8A080E42DDB78899E59"
+    "torrentInfoHash": "6855DD3007AAEF9671E962C08DBA036CE02B4467"
    },
    "id": 4
   }

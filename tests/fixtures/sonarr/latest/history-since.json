@@ -30,17 +30,17 @@
   ],
   "customFormatScore": 0,
   "qualityCutoffNotMet": false,
-  "date": "2026-12-27T21:19:26Z",
-  "downloadId": "43927F7AF440A4E3D0E2D9ED759BFBD5A24857E9",
+  "date": "2026-12-27T23:06:02Z",
+  "downloadId": "4E4027D1DF1E8BB2A5FCA47A01C3B918FD3EA057",
   "eventType": "grabbed",
   "data": {
    "indexer": "Lab",
    "nzbInfoUrl": "http://indexer/details/Pioneer.One.S01E01.1080p.WEB-DL.DD5.1.H264-LAB",
    "releaseGroup": "LAB",
    "age": "2",
-   "ageHours": "48.16759533097222",
-   "ageMinutes": "2890.0557198933334",
-   "publishedDate": "2026-12-25T21:09:23Z",
+   "ageHours": "48.166733623055556",
+   "ageMinutes": "2890.00401742",
+   "publishedDate": "2026-12-25T22:56:02Z",
    "downloadClient": "Transmission",
    "downloadClientName": "Transmission",
    "size": "1073741824",
@@ -55,7 +55,7 @@
    "releaseSource": "InteractiveSearch",
    "indexerFlags": "0",
    "releaseType": "SingleEpisode",
-   "torrentInfoHash": "43927F7AF440A4E3D0E2D9ED759BFBD5A24857E9"
+   "torrentInfoHash": "4E4027D1DF1E8BB2A5FCA47A01C3B918FD3EA057"
   },
   "id": 1
  },
@@ -85,17 +85,17 @@
   "customFormats": [],
   "customFormatScore": 0,
   "qualityCutoffNotMet": false,
-  "date": "2026-12-27T21:19:28Z",
-  "downloadId": "12488679E172ABA835BC826E75A06BED44404632",
+  "date": "2026-12-27T23:06:04Z",
+  "downloadId": "40C68F8E8BFCA24F48A5AD66B2F01FB8140456DE",
   "eventType": "grabbed",
   "data": {
    "indexer": "Lab",
    "nzbInfoUrl": "http://indexer/details/Pioneer.One.S01E01.720p.WEB-DL.DD5.1.H264-SLOW",
    "releaseGroup": "SLOW",
    "age": "2",
-   "ageHours": "48.18480321311111",
-   "ageMinutes": "2891.0881928183335",
-   "publishedDate": "2026-12-25T21:08:23Z",
+   "ageHours": "48.183936867",
+   "ageMinutes": "2891.0362120566665",
+   "publishedDate": "2026-12-25T22:55:02Z",
    "downloadClient": "Transmission",
    "downloadClientName": "Transmission",
    "size": "536870912",
@@ -110,7 +110,7 @@
    "releaseSource": "InteractiveSearch",
    "indexerFlags": "0",
    "releaseType": "SingleEpisode",
-   "torrentInfoHash": "12488679E172ABA835BC826E75A06BED44404632"
+   "torrentInfoHash": "40C68F8E8BFCA24F48A5AD66B2F01FB8140456DE"
   },
   "id": 2
  }

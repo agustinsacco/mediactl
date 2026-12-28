@@ -7,7 +7,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:24:49 GMT"
+   "date": "Sun, 27 Dec 2026 23:06:33 GMT"
   }
  },
  {
@@ -18,7 +18,7 @@
   "seconds": 0,
   "location": "http://127.0.0.1:9117/UI/Login?ReturnUrl=%2Fapi%2Fv2.0%2Fserver%2Fconfig",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:24:49 GMT"
+   "date": "Sun, 27 Dec 2026 23:06:33 GMT"
   }
  },
  {
@@ -26,10 +26,10 @@
   "method": "GET",
   "path": "/api/v2.0/indexers?configured=true",
   "status": 200,
-  "seconds": 0,
+  "seconds": 0.1,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:24:49 GMT"
+   "date": "Sun, 27 Dec 2026 23:06:33 GMT"
   }
  },
  {
@@ -40,7 +40,7 @@
   "seconds": 0.1,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:24:49 GMT"
+   "date": "Sun, 27 Dec 2026 23:06:33 GMT"
   }
  },
  {
@@ -51,7 +51,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:24:49 GMT"
+   "date": "Sun, 27 Dec 2026 23:06:33 GMT"
   }
  },
  {
@@ -62,17 +62,17 @@
   "seconds": 0,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:24:50 GMT"
+   "date": "Sun, 27 Dec 2026 23:06:33 GMT"
   }
  },
  {
-  "name": "indexer-test.json",
+  "name": "indexer-test.txt",
   "method": "POST",
   "path": "/api/v2.0/indexers/mediactl-lab/test",
   "status": 204,
   "seconds": 0,
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:24:50 GMT"
+   "date": "Sun, 27 Dec 2026 23:06:33 GMT"
   }
  },
  {
@@ -83,7 +83,7 @@
   "seconds": 0,
   "content_type": "application/rss+xml; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:24:50 GMT"
+   "date": "Sun, 27 Dec 2026 23:06:33 GMT"
   }
  },
  {
@@ -94,7 +94,7 @@
   "seconds": 0,
   "content_type": "application/rss+xml; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:24:50 GMT"
+   "date": "Sun, 27 Dec 2026 23:06:33 GMT"
   }
  },
  {
@@ -105,7 +105,7 @@
   "seconds": 0,
   "content_type": "application/xml; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:24:50 GMT"
+   "date": "Sun, 27 Dec 2026 23:06:33 GMT"
   }
  },
  {
@@ -116,7 +116,7 @@
   "seconds": 0,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:24:50 GMT"
+   "date": "Sun, 27 Dec 2026 23:06:33 GMT"
   }
  },
  {
@@ -127,7 +127,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:24:50 GMT"
+   "date": "Sun, 27 Dec 2026 23:06:33 GMT"
   }
  },
  {
@@ -138,7 +138,7 @@
   "seconds": 0,
   "content_type": "application/xml",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:24:50 GMT"
+   "date": "Sun, 27 Dec 2026 23:06:33 GMT"
   }
  },
  {
@@ -149,7 +149,7 @@
   "seconds": 0,
   "content_type": "application/xml",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:24:50 GMT"
+   "date": "Sun, 27 Dec 2026 23:06:33 GMT"
   }
  },
  {
@@ -160,37 +160,37 @@
   "seconds": 0,
   "location": "Dashboard",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:24:50 GMT"
+   "date": "Sun, 27 Dec 2026 23:06:33 GMT"
   }
  },
  {
-  "name": "indexer-config-post.json",
+  "name": "indexer-config-post.txt",
   "method": "POST",
   "path": "/api/v2.0/indexers/mediactl-lab/config",
   "status": 204,
   "seconds": 0,
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:24:50 GMT"
+   "date": "Sun, 27 Dec 2026 23:06:33 GMT"
   }
  },
  {
-  "name": "indexer-config-post-partial.json",
+  "name": "indexer-config-post-partial.txt",
   "method": "POST",
   "path": "/api/v2.0/indexers/mediactl-lab/config",
   "status": 204,
   "seconds": 0,
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:24:50 GMT"
+   "date": "Sun, 27 Dec 2026 23:06:33 GMT"
   }
  },
  {
-  "name": "indexer-config-post-placeholder.json",
+  "name": "indexer-config-post-placeholder.txt",
   "method": "POST",
   "path": "/api/v2.0/indexers/mediactl-lab/config",
   "status": 204,
   "seconds": 0,
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:24:50 GMT"
+   "date": "Sun, 27 Dec 2026 23:06:33 GMT"
   }
  },
  {
@@ -201,7 +201,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:24:50 GMT"
+   "date": "Sun, 27 Dec 2026 23:06:33 GMT"
   }
  },
  {
@@ -212,7 +212,7 @@
   "seconds": 0.5,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:25:10 GMT"
+   "date": "Sun, 27 Dec 2026 23:06:54 GMT"
   }
  },
  {
@@ -223,7 +223,7 @@
   "seconds": 0,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:25:31 GMT"
+   "date": "Sun, 27 Dec 2026 23:07:14 GMT"
   }
  },
  {
@@ -234,7 +234,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:25:31 GMT"
+   "date": "Sun, 27 Dec 2026 23:07:14 GMT"
   }
  }
 ]

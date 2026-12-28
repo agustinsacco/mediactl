@@ -9,14 +9,14 @@
   "identifier": "com.plexapp.plugins.library",
   "librarySectionID": "1",
   "librarySectionTitle": "Lab Films",
-  "librarySectionUUID": "c1d0a356-b543-4a50-a2ac-f969d9c398e9",
-  "resourceSession": "lab-client",
+  "librarySectionUUID": "3807a2d0-8d27-4897-8e67-7e64ed8b5df1",
+  "resourceSession": "lab-session-1",
   "transcodeDecisionCode": 1001,
   "transcodeDecisionText": "Direct play not available; Conversion OK.",
   "Metadata": [
    {
-    "addedAt": 1798406243,
-    "art": "/library/metadata/1/art/1798406307",
+    "addedAt": 1798412642,
+    "art": "/library/metadata/1/art/1798412700",
     "duration": 300023,
     "guid": "local://1",
     "key": "/library/metadata/1",
@@ -24,10 +24,10 @@
     "librarySectionKey": "/library/sections/1",
     "librarySectionTitle": "Lab Films",
     "ratingKey": "1",
-    "thumb": "/library/metadata/1/thumb/1798406307",
+    "thumb": "/library/metadata/1/thumb/1798412700",
     "title": "Lab Test Film",
     "type": "movie",
-    "updatedAt": 1798406307,
+    "updatedAt": 1798412700,
     "year": 2020,
     "Media": [
      {

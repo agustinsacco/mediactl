@@ -31,7 +31,7 @@
    "customFormats": [],
    "customFormatScore": 0,
    "qualityCutoffNotMet": false,
-   "date": "2026-12-27T21:19:13Z",
+   "date": "2026-12-27T23:05:27Z",
    "eventType": "movieFileDeleted",
    "data": {
     "reason": "Manual",
@@ -72,7 +72,7 @@
    ],
    "customFormatScore": 0,
    "qualityCutoffNotMet": false,
-   "date": "2026-12-27T21:19:12Z",
+   "date": "2026-12-27T23:05:26Z",
    "eventType": "movieFileRenamed",
    "data": {
     "sourcePath": "/data/movies/Big Buck Bunny (2008)/Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-LAB.mkv",
@@ -111,8 +111,8 @@
    "customFormats": [],
    "customFormatScore": 0,
    "qualityCutoffNotMet": false,
-   "date": "2026-12-27T21:19:12Z",
-   "downloadId": "D4FC74CE046BAEB29B0E060BBB7784CDCE01EA14",
+   "date": "2026-12-27T23:05:26Z",
+   "downloadId": "F97283B32B37361367071C036BB5D3F01848C68A",
    "eventType": "downloadIgnored",
    "data": {
     "downloadClient": "Transmission",
@@ -150,8 +150,8 @@
    "customFormats": [],
    "customFormatScore": 0,
    "qualityCutoffNotMet": false,
-   "date": "2026-12-27T21:19:12Z",
-   "downloadId": "948CC6BB752533FEE3809A049BAB9AA84464C8C5",
+   "date": "2026-12-27T23:05:26Z",
+   "downloadId": "BBDCE3E1D9512E82ED74E267D7C8243758D19FCA",
    "eventType": "downloadFailed",
    "data": {
     "downloadClient": "Transmission",
@@ -189,17 +189,17 @@
    "customFormats": [],
    "customFormatScore": 0,
    "qualityCutoffNotMet": false,
-   "date": "2026-12-27T21:18:50Z",
-   "downloadId": "948CC6BB752533FEE3809A049BAB9AA84464C8C5",
+   "date": "2026-12-27T23:05:24Z",
+   "downloadId": "BBDCE3E1D9512E82ED74E267D7C8243758D19FCA",
    "eventType": "grabbed",
    "data": {
     "indexer": "Lab",
     "nzbInfoUrl": "http://indexer/details/Tears.of.Steel.2012.720p.WEB-DL.DD5.1.H264-STALLED",
     "releaseGroup": "STALLED",
     "age": "2",
-    "ageHours": "48.14105467163889",
-    "ageMinutes": "2888.4632804016665",
-    "publishedDate": "2026-12-25T21:10:23Z",
+    "ageHours": "48.13947812319444",
+    "ageMinutes": "2888.368687475",
+    "publishedDate": "2026-12-25T22:57:02Z",
     "downloadClient": "Transmission",
     "downloadClientName": "Transmission",
     "size": "536870912",
@@ -213,7 +213,7 @@
     "releaseSource": "InteractiveSearch",
     "indexerFlags": "0",
     "indexerId": "1",
-    "torrentInfoHash": "948CC6BB752533FEE3809A049BAB9AA84464C8C5"
+    "torrentInfoHash": "BBDCE3E1D9512E82ED74E267D7C8243758D19FCA"
    },
    "id": 5
   },
@@ -243,17 +243,17 @@
    "customFormats": [],
    "customFormatScore": 0,
    "qualityCutoffNotMet": false,
-   "date": "2026-12-27T21:18:48Z",
-   "downloadId": "07ED9BB4AECB88643957F8A080E42DDB78899E59",
+   "date": "2026-12-27T23:05:22Z",
+   "downloadId": "6855DD3007AAEF9671E962C08DBA036CE02B4467",
    "eventType": "grabbed",
    "data": {
     "indexer": "Lab",
     "nzbInfoUrl": "http://indexer/details/Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT",
     "releaseGroup": "SHORT",
     "age": "2",
-    "ageHours": "48.1238370475",
-    "ageMinutes": "2887.430222921667",
-    "publishedDate": "2026-12-25T21:11:23Z",
+    "ageHours": "48.12225579141667",
+    "ageMinutes": "2887.33534758",
+    "publishedDate": "2026-12-25T22:58:02Z",
     "downloadClient": "Transmission",
     "downloadClientName": "Transmission",
     "size": "1073741824",
@@ -267,7 +267,7 @@
     "releaseSource": "InteractiveSearch",
     "indexerFlags": "0",
     "indexerId": "1",
-    "torrentInfoHash": "07ED9BB4AECB88643957F8A080E42DDB78899E59"
+    "torrentInfoHash": "6855DD3007AAEF9671E962C08DBA036CE02B4467"
    },
    "id": 4
   },
@@ -302,8 +302,8 @@
    ],
    "customFormatScore": 0,
    "qualityCutoffNotMet": false,
-   "date": "2026-12-27T21:18:45Z",
-   "downloadId": "A884E0D0EE8CB7D4D79D3CBB593FB65B1EAF906B",
+   "date": "2026-12-27T23:05:19Z",
+   "downloadId": "971F720F399CE955FCEBF1B86ABF1517AE6FB8F4",
    "eventType": "downloadFolderImported",
    "data": {
     "fileId": "1",
@@ -344,17 +344,17 @@
    "customFormats": [],
    "customFormatScore": 0,
    "qualityCutoffNotMet": false,
-   "date": "2026-12-27T21:18:42Z",
-   "downloadId": "D4FC74CE046BAEB29B0E060BBB7784CDCE01EA14",
+   "date": "2026-12-27T23:05:15Z",
+   "downloadId": "F97283B32B37361367071C036BB5D3F01848C68A",
    "eventType": "grabbed",
    "data": {
     "indexer": "Lab",
     "nzbInfoUrl": "http://indexer/details/Big.Buck.Bunny.2008.720p.WEB-DL.DD5.1.H264-SLOW",
     "releaseGroup": "SLOW",
     "age": "2",
-    "ageHours": "48.038801996972225",
-    "ageMinutes": "2882.3281198916666",
-    "publishedDate": "2026-12-25T21:16:23Z",
+    "ageHours": "48.03722219213889",
+    "ageMinutes": "2882.2333316233335",
+    "publishedDate": "2026-12-25T23:03:02Z",
     "downloadClient": "Transmission",
     "downloadClientName": "Transmission",
     "size": "536870912",
@@ -368,7 +368,7 @@
     "releaseSource": "InteractiveSearch",
     "indexerFlags": "0",
     "indexerId": "1",
-    "torrentInfoHash": "D4FC74CE046BAEB29B0E060BBB7784CDCE01EA14"
+    "torrentInfoHash": "F97283B32B37361367071C036BB5D3F01848C68A"
    },
    "id": 2
   },
@@ -403,17 +403,17 @@
    ],
    "customFormatScore": 0,
    "qualityCutoffNotMet": false,
-   "date": "2026-12-27T21:18:40Z",
-   "downloadId": "A884E0D0EE8CB7D4D79D3CBB593FB65B1EAF906B",
+   "date": "2026-12-27T23:05:14Z",
+   "downloadId": "971F720F399CE955FCEBF1B86ABF1517AE6FB8F4",
    "eventType": "grabbed",
    "data": {
     "indexer": "Lab",
     "nzbInfoUrl": "http://indexer/details/Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-LAB",
     "releaseGroup": "LAB",
     "age": "2",
-    "ageHours": "48.02158809275",
-    "ageMinutes": "2881.2952856683332",
-    "publishedDate": "2026-12-25T21:17:23Z",
+    "ageHours": "48.02000809675",
+    "ageMinutes": "2881.2004859283334",
+    "publishedDate": "2026-12-25T23:04:02Z",
     "downloadClient": "Transmission",
     "downloadClientName": "Transmission",
     "size": "1073741824",
@@ -427,7 +427,7 @@
     "releaseSource": "InteractiveSearch",
     "indexerFlags": "0",
     "indexerId": "1",
-    "torrentInfoHash": "A884E0D0EE8CB7D4D79D3CBB593FB65B1EAF906B"
+    "torrentInfoHash": "971F720F399CE955FCEBF1B86ABF1517AE6FB8F4"
    },
    "id": 1
   }

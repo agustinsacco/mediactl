@@ -161,12 +161,12 @@
  "log_bundle_headers": [
   "HTTP/1.1 200 OK",
   "Content-Type: application/zip",
-  "Content-Disposition: attachment; filename=\"Plex Media Server Logs_2026-12-28_02-50-50.zip\"",
-  "Content-Length: 49845"
+  "Content-Disposition: attachment; filename=\"Plex Media Server Logs_2026-12-28_04-37-32.zip\"",
+  "Content-Length: 51036"
  ],
  "log_time": {
-  "newest_line": "Dec 28, 2026 02:50:50.959 [139999862565688] DEBUG - [Req#327",
-  "utc_now": "2026-12-27T21:20:51Z",
+  "newest_line": "Dec 28, 2026 04:37:32.060 [139632804133688] DEBUG - [Req#336",
+  "utc_now": "2026-12-27T23:07:32Z",
   "container_zone": "Asia/Kolkata"
  }
 }

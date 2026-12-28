@@ -15,13 +15,11 @@
   "suppressMessages": false
  },
  "priority": "normal",
- "status": "started",
+ "status": "queued",
  "result": "unknown",
- "queued": "2026-12-27T21:19:58Z",
- "started": "2026-12-27T21:19:58Z",
+ "queued": "2026-12-27T23:06:15Z",
  "trigger": "manual",
- "stateChangeTime": "2026-12-27T21:19:58Z",
  "sendUpdatesToClient": true,
  "updateScheduledTask": true,
- "id": 11
+ "id": 13
 }

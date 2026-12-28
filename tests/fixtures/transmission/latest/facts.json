@@ -130,7 +130,7 @@
   },
   "preferred_transports": {
    "answer": "success",
-   "set": false
+   "set": true
   },
   "queue-stalled-enabled": {
    "answer": "success",
@@ -380,7 +380,7 @@
   },
   "preferred_transports": {
    "answer": {},
-   "set": false
+   "set": true
   },
   "queue_stalled_enabled": {
    "answer": {},

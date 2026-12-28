@@ -7,7 +7,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:28 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:01 GMT"
   }
  },
  {
@@ -18,7 +18,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:28 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:01 GMT"
   }
  },
  {
@@ -29,7 +29,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:28 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:01 GMT"
   }
  },
  {
@@ -40,7 +40,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:28 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:01 GMT"
   }
  },
  {
@@ -51,27 +51,27 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:28 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:01 GMT"
   }
  },
  {
-  "name": "no-key.json",
+  "name": "no-key.txt",
   "method": "GET",
   "path": "/api/v3/system/status",
   "status": 401,
   "seconds": 0,
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:28 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:01 GMT"
   }
  },
  {
-  "name": "wrong-key.json",
+  "name": "wrong-key.txt",
   "method": "GET",
   "path": "/api/v3/system/status",
   "status": 401,
   "seconds": 0,
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:28 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:01 GMT"
   }
  },
  {
@@ -82,7 +82,7 @@
   "seconds": 0,
   "location": "http://127.0.0.1:7878/login?returnUrl=%2F",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:28 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:01 GMT"
   }
  },
  {
@@ -93,17 +93,17 @@
   "seconds": 0,
   "content_type": "text/html",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:28 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:01 GMT"
   }
  },
  {
-  "name": "unknown-path.json",
+  "name": "unknown-path.txt",
   "method": "GET",
   "path": "/api/v3/doesnotexist",
   "status": 404,
   "seconds": 0,
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:29 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:01 GMT"
   }
  },
  {
@@ -114,7 +114,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:29 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:01 GMT"
   }
  },
  {
@@ -125,7 +125,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:29 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:01 GMT"
   }
  },
  {
@@ -136,7 +136,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:29 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:01 GMT"
   }
  },
  {
@@ -147,7 +147,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:29 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:01 GMT"
   }
  },
  {
@@ -158,7 +158,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:29 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:01 GMT"
   }
  },
  {
@@ -169,7 +169,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:29 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:01 GMT"
   }
  },
  {
@@ -180,7 +180,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:29 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:01 GMT"
   }
  },
  {
@@ -191,7 +191,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:29 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:01 GMT"
   }
  },
  {
@@ -202,7 +202,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:29 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:01 GMT"
   }
  },
  {
@@ -213,7 +213,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:29 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:01 GMT"
   }
  },
  {
@@ -224,7 +224,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:29 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:02 GMT"
   }
  },
  {
@@ -235,7 +235,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:29 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:02 GMT"
   }
  },
  {
@@ -246,7 +246,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:29 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:02 GMT"
   }
  },
  {
@@ -257,7 +257,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:29 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:02 GMT"
   }
  },
  {
@@ -268,7 +268,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:29 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:02 GMT"
   }
  },
  {
@@ -276,10 +276,10 @@
   "method": "GET",
   "path": "/api/v3/movie/lookup?term=big%20buck%20bunny",
   "status": 200,
-  "seconds": 0.2,
+  "seconds": 0.3,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:29 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:02 GMT"
   }
  },
  {
@@ -287,10 +287,10 @@
   "method": "GET",
   "path": "/api/v3/movie/lookup?term=zzqxjkvbpwmf",
   "status": 200,
-  "seconds": 0,
+  "seconds": 0.1,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:29 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:02 GMT"
   }
  },
  {
@@ -301,7 +301,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:29 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:02 GMT"
   }
  },
  {
@@ -312,7 +312,7 @@
   "seconds": 0,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:29 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:03 GMT"
   }
  },
  {
@@ -323,7 +323,7 @@
   "seconds": 0,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:29 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:03 GMT"
   }
  },
  {
@@ -334,7 +334,7 @@
   "seconds": 0,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:29 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:03 GMT"
   }
  },
  {
@@ -346,7 +346,7 @@
   "content_type": "application/json; charset=utf-8",
   "location": "/api/v3/indexer/1",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:30 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:03 GMT"
   }
  },
  {
@@ -357,7 +357,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:30 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:03 GMT"
   }
  },
  {
@@ -369,7 +369,7 @@
   "content_type": "application/json; charset=utf-8",
   "location": "/api/v3/indexer/1",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:32 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:05 GMT"
   }
  },
  {
@@ -380,7 +380,7 @@
   "seconds": 2,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:34 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:07 GMT"
   }
  },
  {
@@ -391,7 +391,7 @@
   "seconds": 0,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:34 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:07 GMT"
   }
  },
  {
@@ -402,7 +402,7 @@
   "seconds": 0,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:34 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:07 GMT"
   }
  },
  {
@@ -414,7 +414,7 @@
   "content_type": "application/json; charset=utf-8",
   "location": "/api/v3/indexer/3",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:34 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:07 GMT"
   }
  },
  {
@@ -425,7 +425,7 @@
   "seconds": 0,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:34 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:07 GMT"
   }
  },
  {
@@ -437,7 +437,7 @@
   "content_type": "application/json; charset=utf-8",
   "location": "/api/v3/indexer/3",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:34 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:07 GMT"
   }
  },
  {
@@ -445,10 +445,10 @@
   "method": "POST",
   "path": "/api/v3/indexer/testall",
   "status": 400,
-  "seconds": 1.9,
+  "seconds": 1.8,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:36 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:09 GMT"
   }
  },
  {
@@ -459,7 +459,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:36 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:09 GMT"
   }
  },
  {
@@ -470,7 +470,7 @@
   "seconds": 0,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:36 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:09 GMT"
   }
  },
  {
@@ -481,7 +481,7 @@
   "seconds": 0,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:36 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:09 GMT"
   }
  },
  {
@@ -492,7 +492,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:36 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:09 GMT"
   }
  },
  {
@@ -503,7 +503,7 @@
   "seconds": 2.3,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:38 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:11 GMT"
   }
  },
  {
@@ -511,10 +511,10 @@
   "method": "POST",
   "path": "/api/v3/release",
   "status": 200,
-  "seconds": 0.4,
+  "seconds": 0.5,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:40 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:13 GMT"
   }
  },
  {
@@ -525,7 +525,7 @@
   "seconds": 1.9,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:42 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:15 GMT"
   }
  },
  {
@@ -536,7 +536,7 @@
   "seconds": 0,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:42 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:15 GMT"
   }
  },
  {
@@ -547,7 +547,7 @@
   "seconds": 1.9,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:44 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:17 GMT"
   }
  },
  {
@@ -558,7 +558,7 @@
   "seconds": 2,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:46 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:19 GMT"
   }
  },
  {
@@ -569,7 +569,7 @@
   "seconds": 2,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:48 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:21 GMT"
   }
  },
  {
@@ -580,18 +580,7 @@
   "seconds": 2,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:18:50 GMT"
-  }
- },
- {
-  "name": "grab-client-down.json",
-  "method": "POST",
-  "path": "/api/v3/release",
-  "status": 500,
-  "seconds": 5,
-  "content_type": "application/json",
-  "headers": {
-   "date": "Sun, 27 Dec 2026 21:19:05 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:23 GMT"
   }
  },
  {
@@ -602,7 +591,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:19:11 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:26 GMT"
   }
  },
  {
@@ -613,7 +602,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:19:11 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:26 GMT"
   }
  },
  {
@@ -624,27 +613,27 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:19:11 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:26 GMT"
   }
  },
  {
-  "name": "queue-delete-blocklist.json",
+  "name": "queue-delete-blocklist.txt",
   "method": "DELETE",
-  "path": "/api/v3/queue/492462061?removeFromClient=true&blocklist=true&skipRedownload=true",
+  "path": "/api/v3/queue/274930697?removeFromClient=true&blocklist=true&skipRedownload=true",
   "status": 200,
   "seconds": 0,
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:19:11 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:26 GMT"
   }
  },
  {
   "name": "queue-delete-ignore.txt",
   "method": "DELETE",
-  "path": "/api/v3/queue/193770066?removeFromClient=false&blocklist=false",
+  "path": "/api/v3/queue/2037365828?removeFromClient=false&blocklist=false",
   "status": 200,
   "seconds": 0,
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:19:11 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:26 GMT"
   }
  },
  {
@@ -655,7 +644,7 @@
   "seconds": 0,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:19:11 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:26 GMT"
   }
  },
  {
@@ -666,7 +655,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:19:11 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:26 GMT"
   }
  },
  {
@@ -676,19 +665,19 @@
   "status": 201,
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
-  "location": "/api/v3/command/12",
+  "location": "/api/v3/command/14",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:19:12 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:26 GMT"
   }
  },
  {
-  "name": "file-delete.json",
+  "name": "file-delete.txt",
   "method": "DELETE",
   "path": "/api/v3/moviefile/1",
   "status": 200,
   "seconds": 0,
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:19:13 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:27 GMT"
   }
  },
  {
@@ -699,7 +688,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:19:13 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:27 GMT"
   }
  },
  {
@@ -710,7 +699,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:19:13 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:27 GMT"
   }
  },
  {
@@ -721,7 +710,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:19:13 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:27 GMT"
   }
  },
  {
@@ -732,7 +721,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:19:13 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:27 GMT"
   }
  },
  {
@@ -743,7 +732,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:19:13 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:27 GMT"
   }
  },
  {
@@ -754,7 +743,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:19:13 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:27 GMT"
   }
  },
  {
@@ -764,9 +753,9 @@
   "status": 201,
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
-  "location": "/api/v3/command/13",
+  "location": "/api/v3/command/15",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:19:13 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:27 GMT"
   }
  },
  {
@@ -777,7 +766,18 @@
   "seconds": 0,
   "content_type": "application/json",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:19:13 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:27 GMT"
+  }
+ },
+ {
+  "name": "grab-client-down.json",
+  "method": "POST",
+  "path": "/api/v3/release",
+  "status": 500,
+  "seconds": 5,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:43 GMT"
   }
  },
  {
@@ -788,7 +788,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:19:13 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:48 GMT"
   }
  },
  {
@@ -799,7 +799,7 @@
   "seconds": 0,
   "content_type": "application/json; charset=utf-8",
   "headers": {
-   "date": "Sun, 27 Dec 2026 21:19:13 GMT"
+   "date": "Sun, 27 Dec 2026 23:05:48 GMT"
   }
  }
 ]

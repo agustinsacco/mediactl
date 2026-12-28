@@ -4,7 +4,7 @@
    "_id": "/media/tdarr/quick.mkv",
    "file": "/media/tdarr/quick.mkv",
    "DB": "lab-library",
-   "footprintId": "A5jKrV5khR",
+   "footprintId": "0RoBPtjm6w",
    "hasClosedCaptions": false,
    "container": "mkv",
    "scannerReads": {
@@ -28,18 +28,18 @@
    "video_codec_name": "hevc",
    "audio_codec_name": "",
    "lastPluginDetails": "none",
-   "createdAt": 1798406749881,
+   "createdAt": 1798412848855,
    "bit_rate": 26216,
    "duration": 10,
    "statSync": {
-    "mtimeMs": 1798406747846.316,
-    "ctimeMs": 1798406749865.3052
+    "mtimeMs": 1798412846837.634,
+    "ctimeMs": 1798412848844.6545
    },
    "HealthCheck": "Queued",
    "TranscodeDecisionMaker": "Transcode success",
-   "lastHealthCheckDate": 1798406749882,
+   "lastHealthCheckDate": 1798412848855,
    "holdUntil": 0,
-   "lastTranscodeDate": 1798406749882,
+   "lastTranscodeDate": 1798412848855,
    "bumped": false,
    "history": "",
    "oldSize": 0.00012339744716882706,
@@ -50,7 +50,7 @@
     "_id": "/media/tdarr/quick.mkv",
     "file": "/media/tdarr/quick.mkv",
     "DB": "lab-library",
-    "footprintId": "A5jKrV5khR",
+    "footprintId": "0RoBPtjm6w",
     "hasClosedCaptions": false,
     "container": "mkv",
     "scannerReads": {
@@ -74,12 +74,12 @@
     "video_codec_name": "h264",
     "audio_codec_name": "",
     "lastPluginDetails": "none",
-    "createdAt": 1798406351798,
+    "createdAt": 1798412693044,
     "bit_rate": 105997,
     "duration": 10,
     "statSync": {
-     "mtimeMs": 1798406253132.813,
-     "ctimeMs": 1798406253270.836
+     "mtimeMs": 1798412629767.7903,
+     "ctimeMs": 1798412629891.4116
     },
     "HealthCheck": "Queued",
     "TranscodeDecisionMaker": "Queued",

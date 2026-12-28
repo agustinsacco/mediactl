@@ -32,7 +32,7 @@
    "customFormatScore": 0,
    "size": 132497,
    "title": "Pioneer.One.S01E03.1080p.WEB-DL.DD5.1.H264-SHORT",
-   "added": "2026-12-27T21:19:34Z",
+   "added": "2026-12-27T23:06:10Z",
    "status": "completed",
    "trackedDownloadStatus": "warning",
    "trackedDownloadState": "importPending",
@@ -45,7 +45,7 @@
      ]
     }
    ],
-   "downloadId": "8CA752FA0B5CDB8021690BC62A5EC93137AA4D4C",
+   "downloadId": "C5F4AB040BDD904A653337B2B7FDCA7F21C16D05",
    "protocol": "torrent",
    "downloadClient": "Transmission",
    "downloadClientHasPostImportCategory": false,
@@ -53,7 +53,7 @@
    "outputPath": "/data/torrents/sonarr/Pioneer.One.S01E03.1080p.WEB-DL.DD5.1.H264-SHORT.mkv",
    "episodeHasFile": false,
    "sizeleft": 0,
-   "id": 1711814105
+   "id": 2086310359
   },
   {
    "seriesId": 1,
@@ -82,12 +82,12 @@
    "customFormatScore": 0,
    "size": 41943040,
    "title": "Pioneer.One.S01E03.720p.WEB-DL.DD5.1.H264-STALLED",
-   "added": "2026-12-27T21:19:36Z",
+   "added": "2026-12-27T23:06:12Z",
    "status": "downloading",
    "trackedDownloadStatus": "ok",
    "trackedDownloadState": "downloading",
    "statusMessages": [],
-   "downloadId": "A4E5091D96E1DB221065D410E6112FC1615A91FE",
+   "downloadId": "44E862C17630E340EC8ACDC717C380418F8FBE55",
    "protocol": "torrent",
    "downloadClient": "Transmission",
    "downloadClientHasPostImportCategory": false,
@@ -95,7 +95,7 @@
    "outputPath": "/data/torrents/sonarr/Pioneer.One.S01E03.720p.WEB-DL.DD5.1.H264-STALLED.mkv",
    "episodeHasFile": false,
    "sizeleft": 41943040,
-   "id": 398851302
+   "id": 608120012
   },
   {
    "seriesId": 1,
@@ -124,13 +124,13 @@
    "customFormatScore": 0,
    "size": 41943040,
    "title": "Pioneer.One.S01E01.720p.WEB-DL.DD5.1.H264-SLOW",
-   "estimatedCompletionTime": "2026-12-27T21:28:29Z",
-   "added": "2026-12-27T21:19:28Z",
+   "estimatedCompletionTime": "2026-12-27T23:14:46Z",
+   "added": "2026-12-27T23:06:04Z",
    "status": "downloading",
    "trackedDownloadStatus": "ok",
    "trackedDownloadState": "downloading",
    "statusMessages": [],
-   "downloadId": "12488679E172ABA835BC826E75A06BED44404632",
+   "downloadId": "40C68F8E8BFCA24F48A5AD66B2F01FB8140456DE",
    "protocol": "torrent",
    "downloadClient": "Transmission",
    "downloadClientHasPostImportCategory": false,
@@ -139,7 +139,7 @@
    "episodeHasFile": true,
    "sizeleft": 41943040,
    "timeleft": "00:08:32",
-   "id": 1271182768
+   "id": 254581770
   }
  ]
 }

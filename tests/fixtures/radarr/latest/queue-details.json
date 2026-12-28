@@ -9,46 +9,6 @@
   ],
   "quality": {
    "quality": {
-    "id": 5,
-    "name": "WEBDL-720p",
-    "source": "webdl",
-    "resolution": 720,
-    "modifier": "none"
-   },
-   "revision": {
-    "version": 1,
-    "real": 0,
-    "isRepack": false
-   }
-  },
-  "customFormats": [],
-  "customFormatScore": 0,
-  "size": 41943040,
-  "title": "Tears.of.Steel.2012.720p.WEB-DL.DD5.1.H264-STALLED.mkv",
-  "added": "2026-12-27T21:18:50Z",
-  "status": "downloading",
-  "trackedDownloadStatus": "ok",
-  "trackedDownloadState": "downloading",
-  "statusMessages": [],
-  "downloadId": "948CC6BB752533FEE3809A049BAB9AA84464C8C5",
-  "protocol": "torrent",
-  "downloadClient": "Transmission",
-  "downloadClientHasPostImportCategory": false,
-  "indexer": "Lab",
-  "outputPath": "/data/torrents/Tears.of.Steel.2012.720p.WEB-DL.DD5.1.H264-STALLED.mkv",
-  "sizeleft": 41943040,
-  "id": 492462061
- },
- {
-  "movieId": 3,
-  "languages": [
-   {
-    "id": 1,
-    "name": "English"
-   }
-  ],
-  "quality": {
-   "quality": {
     "id": 3,
     "name": "WEBDL-1080p",
     "source": "webdl",
@@ -65,7 +25,7 @@
   "customFormatScore": 0,
   "size": 132497,
   "title": "Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT.mkv",
-  "added": "2026-12-27T21:18:48Z",
+  "added": "2026-12-27T23:05:22Z",
   "status": "completed",
   "trackedDownloadStatus": "warning",
   "trackedDownloadState": "importPending",
@@ -78,14 +38,54 @@
     ]
    }
   ],
-  "downloadId": "07ED9BB4AECB88643957F8A080E42DDB78899E59",
+  "downloadId": "6855DD3007AAEF9671E962C08DBA036CE02B4467",
   "protocol": "torrent",
   "downloadClient": "Transmission",
   "downloadClientHasPostImportCategory": false,
   "indexer": "Lab",
   "outputPath": "/data/torrents/Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT.mkv",
   "sizeleft": 0,
-  "id": 464578740
+  "id": 685533029
+ },
+ {
+  "movieId": 3,
+  "languages": [
+   {
+    "id": 1,
+    "name": "English"
+   }
+  ],
+  "quality": {
+   "quality": {
+    "id": 5,
+    "name": "WEBDL-720p",
+    "source": "webdl",
+    "resolution": 720,
+    "modifier": "none"
+   },
+   "revision": {
+    "version": 1,
+    "real": 0,
+    "isRepack": false
+   }
+  },
+  "customFormats": [],
+  "customFormatScore": 0,
+  "size": 41943040,
+  "title": "Tears.of.Steel.2012.720p.WEB-DL.DD5.1.H264-STALLED.mkv",
+  "added": "2026-12-27T23:05:24Z",
+  "status": "downloading",
+  "trackedDownloadStatus": "ok",
+  "trackedDownloadState": "downloading",
+  "statusMessages": [],
+  "downloadId": "BBDCE3E1D9512E82ED74E267D7C8243758D19FCA",
+  "protocol": "torrent",
+  "downloadClient": "Transmission",
+  "downloadClientHasPostImportCategory": false,
+  "indexer": "Lab",
+  "outputPath": "/data/torrents/Tears.of.Steel.2012.720p.WEB-DL.DD5.1.H264-STALLED.mkv",
+  "sizeleft": 41943040,
+  "id": 274930697
  },
  {
   "movieId": 1,
@@ -113,20 +113,20 @@
   "customFormatScore": 0,
   "size": 41943040,
   "title": "Big.Buck.Bunny.2008.720p.WEB-DL.DD5.1.H264-SLOW.mkv",
-  "estimatedCompletionTime": "2026-12-27T21:27:43Z",
-  "added": "2026-12-27T21:18:42Z",
+  "estimatedCompletionTime": "2026-12-27T23:15:35Z",
+  "added": "2026-12-27T23:05:15Z",
   "status": "downloading",
   "trackedDownloadStatus": "ok",
   "trackedDownloadState": "downloading",
   "statusMessages": [],
-  "downloadId": "D4FC74CE046BAEB29B0E060BBB7784CDCE01EA14",
+  "downloadId": "F97283B32B37361367071C036BB5D3F01848C68A",
   "protocol": "torrent",
   "downloadClient": "Transmission",
   "downloadClientHasPostImportCategory": false,
   "indexer": "Lab",
   "outputPath": "/data/torrents/Big.Buck.Bunny.2008.720p.WEB-DL.DD5.1.H264-SLOW.mkv",
   "sizeleft": 41943040,
-  "timeleft": "00:08:32",
-  "id": 193770066
+  "timeleft": "00:10:09",
+  "id": 2037365828
  }
 ]

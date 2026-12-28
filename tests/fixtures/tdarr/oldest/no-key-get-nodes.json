@@ -1,10 +1,10 @@
 {
- "dChUnva_M": {
-  "_id": "dChUnva_M",
+ "DMk87bWGG": {
+  "_id": "DMk87bWGG",
   "nodeName": "lab-node",
   "remoteAddress": "::ffff:172.30.99.10",
   "config": {
-   "nodeID": "dChUnva_M",
+   "nodeID": "DMk87bWGG",
    "nodeName": "lab-node",
    "serverIP": "tdarr",
    "serverPort": "8266",
@@ -20,7 +20,7 @@
    "logLevel": "INFO",
    "priority": -1,
    "platform_arch_isdocker": "linux_x64_docker_true",
-   "processPid": 200,
+   "processPid": 201,
    "cronPluginUpdate": ""
   },
   "workerLimits": {
@@ -214,14 +214,14 @@
   "workers": {},
   "resStats": {
    "process": {
-    "uptime": 442,
-    "heapUsedMB": "18.5",
-    "heapTotalMB": "19.7"
+    "uptime": 167,
+    "heapUsedMB": "14.6",
+    "heapTotalMB": "16.4"
    },
    "os": {
-    "cpuPerc": "31.04",
-    "memUsedGB": "2.1",
-    "memTotalGB": "15.6"
+    "cpuPerc": "10.08",
+    "memUsedGB": "2.0",
+    "memTotalGB": "15.3"
    }
   },
   "priority": 0,

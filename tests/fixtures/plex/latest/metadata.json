@@ -5,7 +5,7 @@
   "identifier": "com.plexapp.plugins.library",
   "librarySectionID": 1,
   "librarySectionTitle": "Lab Films",
-  "librarySectionUUID": "c1d0a356-b543-4a50-a2ac-f969d9c398e9",
+  "librarySectionUUID": "3807a2d0-8d27-4897-8e67-7e64ed8b5df1",
   "Metadata": [
    {
     "ratingKey": "1",
@@ -18,11 +18,11 @@
     "librarySectionKey": "/library/sections/1",
     "summary": "",
     "year": 2020,
-    "thumb": "/library/metadata/1/thumb/1798406307",
-    "art": "/library/metadata/1/art/1798406307",
+    "thumb": "/library/metadata/1/thumb/1798412700",
+    "art": "/library/metadata/1/art/1798412700",
     "duration": 300023,
-    "addedAt": 1798406243,
-    "updatedAt": 1798406307,
+    "addedAt": 1798412642,
+    "updatedAt": 1798412700,
     "Media": [
      {
       "id": 1,
@@ -42,7 +42,7 @@
       "Part": [
        {
         "id": 1,
-        "key": "/library/parts/1/1798406243/file.mkv",
+        "key": "/library/parts/1/1798412642/file.mkv",
         "duration": 300023,
         "file": "/media/plex/Lab Test Film (2020)/Lab Test Film (2020).mkv",
         "size": 116287126,
@@ -101,12 +101,12 @@
      {
       "alt": "Lab Test Film",
       "type": "coverPoster",
-      "url": "/library/metadata/1/thumb/1798406307"
+      "url": "/library/metadata/1/thumb/1798412700"
      },
      {
       "alt": "Lab Test Film",
       "type": "background",
-      "url": "/library/metadata/1/art/1798406307"
+      "url": "/library/metadata/1/art/1798412700"
      }
     ]
    }

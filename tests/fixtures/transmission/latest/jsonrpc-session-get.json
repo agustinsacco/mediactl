@@ -19,7 +19,7 @@
   "default_trackers": "",
   "dht_enabled": false,
   "download_dir": "/data/torrents",
-  "download_dir_free_space": 83104673792,
+  "download_dir_free_space": 83103780864,
   "download_queue_enabled": true,
   "download_queue_size": 5,
   "encryption": "preferred",

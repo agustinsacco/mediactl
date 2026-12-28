@@ -1,0 +1,76 @@
+[
+ {
+  "_id": "/media/tdarr/long.mkv",
+  "workerType": "transcodecpu",
+  "start": 1798412887821,
+  "job": {
+   "version": "3.14.00",
+   "footprintId": "J5gOyU1",
+   "jobId": "8SaXyx7",
+   "start": 1798412887821,
+   "type": "transcode",
+   "fileId": "J5gOyU1()3.14.00()transcode()8SaXyx7()1798412887821.txt"
+  },
+  "originalLibraryFile": {
+   "_id": "/media/tdarr/long.mkv",
+   "file": "/media/tdarr/long.mkv",
+   "fileNameWithoutExtension": "long",
+   "DB": "lab-library",
+   "footprintId": "J5gOyU1",
+   "hasClosedCaptions": false,
+   "container": "mkv",
+   "scannerReads": {
+    "ffProbeRead": "success"
+   },
+   "ffProbeData": {
+    "format": {},
+    "streams": [
+     {
+      "codec_name": "h264",
+      "codec_type": "video",
+      "width": 1920,
+      "height": 1080,
+      "tags": {}
+     }
+    ]
+   },
+   "file_size": 429.7851142883301,
+   "video_resolution": "1080p",
+   "fileMedium": "video",
+   "video_codec_name": "h264",
+   "audio_codec_name": "",
+   "lastPluginDetails": "none",
+   "createdAt": 1798412700741,
+   "bit_rate": 20029438,
+   "duration": 180,
+   "statSync": {
+    "mtimeMs": 1798412642992.277,
+    "ctimeMs": 1798412642994.2769,
+    "nlink": 1
+   },
+   "HealthCheck": "Queued",
+   "TranscodeDecisionMaker": "Queued",
+   "lastHealthCheckDate": 0,
+   "holdUntil": 0,
+   "lastTranscodeDate": 0,
+   "bumped": false,
+   "history": "",
+   "oldSize": 0.41971202567219734,
+   "newSize": 0,
+   "newVsOldRatio": 0,
+   "videoStreamIndex": 0
+  },
+  "lastCompletedCacheFile": {},
+  "status": "processing",
+  "handling": "",
+  "nodeID": "A2YIDou",
+  "inLimbo": false,
+  "workerGenus": "classic",
+  "flowPluginHandler": {
+   "flowPluginStates": [],
+   "flowEdges": []
+  },
+  "workDir": "/temp/tdarr-workDir2-8SaXyx7",
+  "orphanedProcessingSince": null
+ }
+]

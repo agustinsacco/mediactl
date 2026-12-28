@@ -6,9 +6,9 @@
     "key": "lab-session-1",
     "throttled": false,
     "complete": false,
-    "progress": 3.0,
+    "progress": 0.0,
     "size": -22,
-    "speed": 19.5,
+    "speed": 0.0,
     "error": false,
     "duration": 300023,
     "context": "streaming",
@@ -22,7 +22,7 @@
     "audioCodec": "mp3",
     "audioChannels": 1,
     "transcodeHwRequested": false,
-    "timeStamp": 1798406740.088501,
+    "timeStamp": 1798412840.1041784,
     "maxOffsetAvailable": 8.0,
     "minOffsetAvailable": 0.0
    }

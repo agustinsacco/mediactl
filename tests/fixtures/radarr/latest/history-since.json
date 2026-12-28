@@ -30,17 +30,17 @@
   ],
   "customFormatScore": 0,
   "qualityCutoffNotMet": false,
-  "date": "2026-12-27T21:18:40Z",
-  "downloadId": "A884E0D0EE8CB7D4D79D3CBB593FB65B1EAF906B",
+  "date": "2026-12-27T23:05:14Z",
+  "downloadId": "971F720F399CE955FCEBF1B86ABF1517AE6FB8F4",
   "eventType": "grabbed",
   "data": {
    "indexer": "Lab",
    "nzbInfoUrl": "http://indexer/details/Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-LAB",
    "releaseGroup": "LAB",
    "age": "2",
-   "ageHours": "48.02158809275",
-   "ageMinutes": "2881.2952856683332",
-   "publishedDate": "2026-12-25T21:17:23Z",
+   "ageHours": "48.02000809675",
+   "ageMinutes": "2881.2004859283334",
+   "publishedDate": "2026-12-25T23:04:02Z",
    "downloadClient": "Transmission",
    "downloadClientName": "Transmission",
    "size": "1073741824",
@@ -54,7 +54,7 @@
    "releaseSource": "InteractiveSearch",
    "indexerFlags": "0",
    "indexerId": "1",
-   "torrentInfoHash": "A884E0D0EE8CB7D4D79D3CBB593FB65B1EAF906B"
+   "torrentInfoHash": "971F720F399CE955FCEBF1B86ABF1517AE6FB8F4"
   },
   "id": 1
  },
@@ -84,17 +84,17 @@
   "customFormats": [],
   "customFormatScore": 0,
   "qualityCutoffNotMet": false,
-  "date": "2026-12-27T21:18:42Z",
-  "downloadId": "D4FC74CE046BAEB29B0E060BBB7784CDCE01EA14",
+  "date": "2026-12-27T23:05:15Z",
+  "downloadId": "F97283B32B37361367071C036BB5D3F01848C68A",
   "eventType": "grabbed",
   "data": {
    "indexer": "Lab",
    "nzbInfoUrl": "http://indexer/details/Big.Buck.Bunny.2008.720p.WEB-DL.DD5.1.H264-SLOW",
    "releaseGroup": "SLOW",
    "age": "2",
-   "ageHours": "48.038801996972225",
-   "ageMinutes": "2882.3281198916666",
-   "publishedDate": "2026-12-25T21:16:23Z",
+   "ageHours": "48.03722219213889",
+   "ageMinutes": "2882.2333316233335",
+   "publishedDate": "2026-12-25T23:03:02Z",
    "downloadClient": "Transmission",
    "downloadClientName": "Transmission",
    "size": "536870912",
@@ -108,7 +108,7 @@
    "releaseSource": "InteractiveSearch",
    "indexerFlags": "0",
    "indexerId": "1",
-   "torrentInfoHash": "D4FC74CE046BAEB29B0E060BBB7784CDCE01EA14"
+   "torrentInfoHash": "F97283B32B37361367071C036BB5D3F01848C68A"
   },
   "id": 2
  }

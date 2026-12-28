@@ -30,5 +30,72 @@
    "username=userName"
   ]
  },
- "indexer_key_after_masked_put_is_kept": true
+ "indexer_key_after_masked_put_is_kept": true,
+ "queue_values": [
+  {
+   "title": "Pioneer.One.S01E03.1080p.WEB-DL.DD5.1.H264-SHORT",
+   "status": "completed",
+   "trackedDownloadStatus": "warning",
+   "trackedDownloadState": "importPending",
+   "errorMessage": null,
+   "statusMessages": [
+    {
+     "title": "One or more episodes expected in this release were not imported or missing from the release",
+     "messages": []
+    },
+    {
+     "title": "Pioneer.One.S01E03.1080p.WEB-DL.DD5.1.H264-SHORT.mkv",
+     "messages": [
+      "Sample"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Pioneer.One.S01E03.720p.WEB-DL.DD5.1.H264-STALLED",
+   "status": "downloading",
+   "trackedDownloadStatus": "ok",
+   "trackedDownloadState": "downloading",
+   "errorMessage": null,
+   "statusMessages": []
+  },
+  {
+   "title": "Pioneer.One.S01E01.720p.WEB-DL.DD5.1.H264-SLOW",
+   "status": "downloading",
+   "trackedDownloadStatus": "ok",
+   "trackedDownloadState": "downloading",
+   "errorMessage": null,
+   "statusMessages": []
+  }
+ ],
+ "history_event_numbers": {
+  "0": [],
+  "1": [
+   "grabbed"
+  ],
+  "2": [],
+  "3": [
+   "downloadFolderImported"
+  ],
+  "4": [
+   "downloadFailed"
+  ],
+  "5": [
+   "episodeFileDeleted"
+  ],
+  "6": [
+   "episodeFileRenamed"
+  ],
+  "7": [
+   "downloadIgnored"
+  ],
+  "8": [],
+  "9": []
+ },
+ "log_times": {
+  "newest_line_in_file": "2026-12-28 04:36:26.7",
+  "newest_in_api_log": "2026-12-27T23:06:26Z",
+  "utc_now": "2026-12-27T23:06:32Z",
+  "container_zone": "Asia/Kolkata"
+ }
 }

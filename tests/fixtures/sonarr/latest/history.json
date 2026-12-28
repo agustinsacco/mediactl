@@ -31,7 +31,7 @@
    "customFormats": [],
    "customFormatScore": 0,
    "qualityCutoffNotMet": false,
-   "date": "2026-12-27T21:19:58Z",
+   "date": "2026-12-27T23:06:15Z",
    "eventType": "episodeFileDeleted",
    "data": {
     "reason": "Manual",
@@ -73,7 +73,7 @@
    ],
    "customFormatScore": 0,
    "qualityCutoffNotMet": false,
-   "date": "2026-12-27T21:19:58Z",
+   "date": "2026-12-27T23:06:15Z",
    "eventType": "episodeFileRenamed",
    "data": {
     "sourcePath": "/data/shows/Pioneer One/Season 1/Pioneer.One.S01E01.1080p.WEB-DL.DD5.1.H264-LAB.mkv",
@@ -113,8 +113,8 @@
    "customFormats": [],
    "customFormatScore": 0,
    "qualityCutoffNotMet": false,
-   "date": "2026-12-27T21:19:57Z",
-   "downloadId": "12488679E172ABA835BC826E75A06BED44404632",
+   "date": "2026-12-27T23:06:14Z",
+   "downloadId": "40C68F8E8BFCA24F48A5AD66B2F01FB8140456DE",
    "eventType": "downloadIgnored",
    "data": {
     "downloadClient": "Transmission",
@@ -152,8 +152,8 @@
    "customFormats": [],
    "customFormatScore": 0,
    "qualityCutoffNotMet": false,
-   "date": "2026-12-27T21:19:57Z",
-   "downloadId": "A4E5091D96E1DB221065D410E6112FC1615A91FE",
+   "date": "2026-12-27T23:06:14Z",
+   "downloadId": "44E862C17630E340EC8ACDC717C380418F8FBE55",
    "eventType": "downloadFailed",
    "data": {
     "downloadClient": "Transmission",
@@ -190,17 +190,17 @@
    "customFormats": [],
    "customFormatScore": 0,
    "qualityCutoffNotMet": false,
-   "date": "2026-12-27T21:19:36Z",
-   "downloadId": "A4E5091D96E1DB221065D410E6112FC1615A91FE",
+   "date": "2026-12-27T23:06:12Z",
+   "downloadId": "44E862C17630E340EC8ACDC717C380418F8FBE55",
    "eventType": "grabbed",
    "data": {
     "indexer": "Lab",
     "nzbInfoUrl": "http://indexer/details/Pioneer.One.S01E03.720p.WEB-DL.DD5.1.H264-STALLED",
     "releaseGroup": "STALLED",
     "age": "2",
-    "ageHours": "48.25371816166667",
-    "ageMinutes": "2895.2230897233335",
-    "publishedDate": "2026-12-25T21:04:23Z",
+    "ageHours": "48.252857198583335",
+    "ageMinutes": "2895.171431946667",
+    "publishedDate": "2026-12-25T22:51:02Z",
     "downloadClient": "Transmission",
     "downloadClientName": "Transmission",
     "size": "536870912",
@@ -215,7 +215,7 @@
     "releaseSource": "InteractiveSearch",
     "indexerFlags": "0",
     "releaseType": "SingleEpisode",
-    "torrentInfoHash": "A4E5091D96E1DB221065D410E6112FC1615A91FE"
+    "torrentInfoHash": "44E862C17630E340EC8ACDC717C380418F8FBE55"
    },
    "id": 5
   },
@@ -245,17 +245,17 @@
    "customFormats": [],
    "customFormatScore": 0,
    "qualityCutoffNotMet": false,
-   "date": "2026-12-27T21:19:34Z",
-   "downloadId": "8CA752FA0B5CDB8021690BC62A5EC93137AA4D4C",
+   "date": "2026-12-27T23:06:10Z",
+   "downloadId": "C5F4AB040BDD904A653337B2B7FDCA7F21C16D05",
    "eventType": "grabbed",
    "data": {
     "indexer": "Lab",
     "nzbInfoUrl": "http://indexer/details/Pioneer.One.S01E03.1080p.WEB-DL.DD5.1.H264-SHORT",
     "releaseGroup": "SHORT",
     "age": "2",
-    "ageHours": "48.23649610180556",
-    "ageMinutes": "2894.189766135",
-    "publishedDate": "2026-12-25T21:05:23Z",
+    "ageHours": "48.235634503",
+    "ageMinutes": "2894.1380702083334",
+    "publishedDate": "2026-12-25T22:52:02Z",
     "downloadClient": "Transmission",
     "downloadClientName": "Transmission",
     "size": "1073741824",
@@ -270,7 +270,7 @@
     "releaseSource": "InteractiveSearch",
     "indexerFlags": "0",
     "releaseType": "SingleEpisode",
-    "torrentInfoHash": "8CA752FA0B5CDB8021690BC62A5EC93137AA4D4C"
+    "torrentInfoHash": "C5F4AB040BDD904A653337B2B7FDCA7F21C16D05"
    },
    "id": 4
   },
@@ -305,8 +305,8 @@
    ],
    "customFormatScore": 0,
    "qualityCutoffNotMet": false,
-   "date": "2026-12-27T21:19:31Z",
-   "downloadId": "43927F7AF440A4E3D0E2D9ED759BFBD5A24857E9",
+   "date": "2026-12-27T23:06:07Z",
+   "downloadId": "4E4027D1DF1E8BB2A5FCA47A01C3B918FD3EA057",
    "eventType": "downloadFolderImported",
    "data": {
     "fileId": "1",
@@ -348,17 +348,17 @@
    "customFormats": [],
    "customFormatScore": 0,
    "qualityCutoffNotMet": false,
-   "date": "2026-12-27T21:19:28Z",
-   "downloadId": "12488679E172ABA835BC826E75A06BED44404632",
+   "date": "2026-12-27T23:06:04Z",
+   "downloadId": "40C68F8E8BFCA24F48A5AD66B2F01FB8140456DE",
    "eventType": "grabbed",
    "data": {
     "indexer": "Lab",
     "nzbInfoUrl": "http://indexer/details/Pioneer.One.S01E01.720p.WEB-DL.DD5.1.H264-SLOW",
     "releaseGroup": "SLOW",
     "age": "2",
-    "ageHours": "48.18480321311111",
-    "ageMinutes": "2891.0881928183335",
-    "publishedDate": "2026-12-25T21:08:23Z",
+    "ageHours": "48.183936867",
+    "ageMinutes": "2891.0362120566665",
+    "publishedDate": "2026-12-25T22:55:02Z",
     "downloadClient": "Transmission",
     "downloadClientName": "Transmission",
     "size": "536870912",
@@ -373,7 +373,7 @@
     "releaseSource": "InteractiveSearch",
     "indexerFlags": "0",
     "releaseType": "SingleEpisode",
-    "torrentInfoHash": "12488679E172ABA835BC826E75A06BED44404632"
+    "torrentInfoHash": "40C68F8E8BFCA24F48A5AD66B2F01FB8140456DE"
    },
    "id": 2
   },
@@ -408,17 +408,17 @@
    ],
    "customFormatScore": 0,
    "qualityCutoffNotMet": false,
-   "date": "2026-12-27T21:19:26Z",
-   "downloadId": "43927F7AF440A4E3D0E2D9ED759BFBD5A24857E9",
+   "date": "2026-12-27T23:06:02Z",
+   "downloadId": "4E4027D1DF1E8BB2A5FCA47A01C3B918FD3EA057",
    "eventType": "grabbed",
    "data": {
     "indexer": "Lab",
     "nzbInfoUrl": "http://indexer/details/Pioneer.One.S01E01.1080p.WEB-DL.DD5.1.H264-LAB",
     "releaseGroup": "LAB",
     "age": "2",
-    "ageHours": "48.16759533097222",
-    "ageMinutes": "2890.0557198933334",
-    "publishedDate": "2026-12-25T21:09:23Z",
+    "ageHours": "48.166733623055556",
+    "ageMinutes": "2890.00401742",
+    "publishedDate": "2026-12-25T22:56:02Z",
     "downloadClient": "Transmission",
     "downloadClientName": "Transmission",
     "size": "1073741824",
@@ -433,7 +433,7 @@
     "releaseSource": "InteractiveSearch",
     "indexerFlags": "0",
     "releaseType": "SingleEpisode",
-    "torrentInfoHash": "43927F7AF440A4E3D0E2D9ED759BFBD5A24857E9"
+    "torrentInfoHash": "4E4027D1DF1E8BB2A5FCA47A01C3B918FD3EA057"
    },
    "id": 1
   }

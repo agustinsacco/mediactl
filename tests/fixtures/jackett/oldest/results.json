@@ -11,7 +11,7 @@
    "Guid": "http://indexer/torrents/Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-LAB.torrent",
    "Link": "http://127.0.0.1:9117/dl/mediactl-lab/?jackett_apikey=33333333333333333333333333333333&path=ZmFrZS1wcm90ZWN0ZWQtbGluaw&file=Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-LAB",
    "Details": "http://indexer/details/Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-LAB",
-   "PublishDate": "2026-12-26T03:17:32+05:30",
+   "PublishDate": "2026-12-26T05:03:49+05:30",
    "Category": [
     2040,
     100001
@@ -60,7 +60,7 @@
    "Guid": "http://indexer/torrents/Big.Buck.Bunny.2008.720p.WEB-DL.DD5.1.H264-SLOW.torrent",
    "Link": "http://127.0.0.1:9117/dl/mediactl-lab/?jackett_apikey=33333333333333333333333333333333&path=ZmFrZS1wcm90ZWN0ZWQtbGluaw&file=Big.Buck.Bunny.2008.720p.WEB-DL.DD5.1.H264-SLOW",
    "Details": "http://indexer/details/Big.Buck.Bunny.2008.720p.WEB-DL.DD5.1.H264-SLOW",
-   "PublishDate": "2026-12-26T03:16:32+05:30",
+   "PublishDate": "2026-12-26T05:02:49+05:30",
    "Category": [
     2040,
     100001
@@ -109,7 +109,7 @@
    "Guid": "http://indexer/torrents/Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-DEAD.torrent",
    "Link": "http://127.0.0.1:9117/dl/mediactl-lab/?jackett_apikey=33333333333333333333333333333333&path=ZmFrZS1wcm90ZWN0ZWQtbGluaw&file=Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-DEAD",
    "Details": "http://indexer/details/Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-DEAD",
-   "PublishDate": "2026-12-26T03:15:32+05:30",
+   "PublishDate": "2026-12-26T05:01:49+05:30",
    "Category": [
     2040,
     100001

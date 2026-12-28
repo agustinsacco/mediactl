@@ -54,12 +54,12 @@
   "images": [
    {
     "coverType": "poster",
-    "url": "/MediaCover/1/poster.jpg?lastWrite=639340031071355481",
+    "url": "/MediaCover/1/poster.jpg?lastWrite=639340094691818192",
     "remoteUrl": "https://image.tmdb.org/t/p/original/i9jJzvoXET4D9pOkoEwncSdNNER.jpg"
    },
    {
     "coverType": "fanart",
-    "url": "/MediaCover/1/fanart.jpg?lastWrite=639340031071955477",
+    "url": "/MediaCover/1/fanart.jpg?lastWrite=639340094692238196",
     "remoteUrl": "https://image.tmdb.org/t/p/original/xtdybjRRZ15mCrPOvEld305myys.jpg"
    }
   ],
@@ -88,7 +88,7 @@
    "Family"
   ],
   "tags": [],
-  "added": "2026-12-27T21:18:26Z",
+  "added": "2026-12-27T23:04:28Z",
   "ratings": {
    "imdb": {
     "votes": 2275,

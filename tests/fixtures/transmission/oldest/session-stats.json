@@ -1,23 +1,23 @@
 {
  "arguments": {
-  "activeTorrentCount": 8,
+  "activeTorrentCount": 6,
   "cumulative-stats": {
-   "downloadedBytes": 44319166,
-   "filesAdded": 6,
-   "secondsActive": 125,
+   "downloadedBytes": 23511486,
+   "filesAdded": 4,
+   "secondsActive": 5,
    "sessionCount": 1,
    "uploadedBytes": 0
   },
   "current-stats": {
-   "downloadedBytes": 44319166,
-   "filesAdded": 6,
-   "secondsActive": 125,
+   "downloadedBytes": 23511486,
+   "filesAdded": 4,
+   "secondsActive": 5,
    "sessionCount": 1,
    "uploadedBytes": 0
   },
-  "downloadSpeed": 229376,
+  "downloadSpeed": 2260992,
   "pausedTorrentCount": 0,
-  "torrentCount": 8,
+  "torrentCount": 6,
   "uploadSpeed": 0
  },
  "result": "success",

@@ -1,0 +1,129 @@
+[
+ {
+  "movieId": 3,
+  "languages": [
+   {
+    "id": 1,
+    "name": "English"
+   }
+  ],
+  "quality": {
+   "quality": {
+    "id": 3,
+    "name": "WEBDL-1080p",
+    "source": "webdl",
+    "resolution": 1080,
+    "modifier": "none"
+   },
+   "revision": {
+    "version": 1,
+    "real": 0,
+    "isRepack": false
+   }
+  },
+  "customFormats": [],
+  "customFormatScore": 0,
+  "size": 132497,
+  "title": "Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT.mkv",
+  "sizeleft": 0,
+  "status": "completed",
+  "trackedDownloadStatus": "warning",
+  "trackedDownloadState": "importPending",
+  "statusMessages": [
+   {
+    "title": "One or more movies expected in this release were not imported or missing",
+    "messages": []
+   },
+   {
+    "title": "Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT.mkv",
+    "messages": [
+     "Sample"
+    ]
+   }
+  ],
+  "downloadId": "668CE8B5B9E0D874F228F95E0F3D96F214D0E015",
+  "protocol": "torrent",
+  "downloadClient": "Transmission",
+  "indexer": "Lab",
+  "outputPath": "/data/torrents/radarr/Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT.mkv",
+  "id": 1209783419
+ },
+ {
+  "movieId": 3,
+  "languages": [
+   {
+    "id": 1,
+    "name": "English"
+   }
+  ],
+  "quality": {
+   "quality": {
+    "id": 5,
+    "name": "WEBDL-720p",
+    "source": "webdl",
+    "resolution": 720,
+    "modifier": "none"
+   },
+   "revision": {
+    "version": 1,
+    "real": 0,
+    "isRepack": false
+   }
+  },
+  "customFormats": [],
+  "customFormatScore": 0,
+  "size": 41943040,
+  "title": "Tears.of.Steel.2012.720p.WEB-DL.DD5.1.H264-STALLED.mkv",
+  "sizeleft": 41943040,
+  "status": "downloading",
+  "trackedDownloadStatus": "ok",
+  "trackedDownloadState": "downloading",
+  "statusMessages": [],
+  "downloadId": "F5F4BC8E4BCABF708B0771265960615F57BF84D0",
+  "protocol": "torrent",
+  "downloadClient": "Transmission",
+  "indexer": "Lab",
+  "outputPath": "/data/torrents/radarr/Tears.of.Steel.2012.720p.WEB-DL.DD5.1.H264-STALLED.mkv",
+  "id": 2132817297
+ },
+ {
+  "movieId": 1,
+  "languages": [
+   {
+    "id": 1,
+    "name": "English"
+   }
+  ],
+  "quality": {
+   "quality": {
+    "id": 5,
+    "name": "WEBDL-720p",
+    "source": "webdl",
+    "resolution": 720,
+    "modifier": "none"
+   },
+   "revision": {
+    "version": 1,
+    "real": 0,
+    "isRepack": false
+   }
+  },
+  "customFormats": [],
+  "customFormatScore": 0,
+  "size": 41943040,
+  "title": "Big.Buck.Bunny.2008.720p.WEB-DL.DD5.1.H264-SLOW.mkv",
+  "sizeleft": 41222144,
+  "timeleft": "00:08:23",
+  "estimatedCompletionTime": "2026-12-27T23:13:45Z",
+  "status": "downloading",
+  "trackedDownloadStatus": "ok",
+  "trackedDownloadState": "downloading",
+  "statusMessages": [],
+  "downloadId": "E2E8543988F43AEC584BFD976B3EC4F3B3C84D7B",
+  "protocol": "torrent",
+  "downloadClient": "Transmission",
+  "indexer": "Lab",
+  "outputPath": "/data/torrents/radarr/Big.Buck.Bunny.2008.720p.WEB-DL.DD5.1.H264-SLOW.mkv",
+  "id": 617035887
+ }
+]

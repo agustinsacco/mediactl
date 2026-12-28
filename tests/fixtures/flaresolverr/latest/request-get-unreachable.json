@@ -1,0 +1,7 @@
+{
+ "status": "error",
+ "message": "Error: Error solving the challenge. Message: unknown error: net::ERR_CONNECTION_REFUSED\\n  (Session info: chrome=152.0.7977.82)\\nStacktrace:\\n#0 0x55bb9871418e <unknown>\\n#1 0x55bb97fcb5c4 <unknown>\\n#2 0x55bb97fc856e <unknown>\\n#3 0x55bb97fb4151 <unknown>\\n#4 0x55bb97fb5cae <unknown>\\n#5 0x55bb97fb4547 <unknown>\\n#6 0x55bb97fb3caa <unknown>\\n#7 0x55bb97fb3c02 <unknown>\\n#8 0x55bb97fb20a9 <unknown>\\n#9 0x55bb97fb23fa <unknown>\\n#10 0x55bb97fcf59c <unknown>\\n#11 0x55bb98062214 <unknown>\\n#12 0x55bb98061c97 <unknown>\\n#13 0x55bb9800e4f9 <unknown>\\n#14 0x55bb9800f111 <unknown>\\n#15 0x55bb986d65e6 <unknown>\\n#16 0x55bb986d501d <unknown>\\n#17 0x55bb986d49ca <unknown>\\n#18 0x55bb986c3f2a <unknown>\\n#19 0x55bb986d5833 <unknown>\\n#20 0x55bb986aea56 <unknown>\\n#21 0x55bb986ff1a5 <unknown>\\n#22 0x55bb986ff392 <unknown>\\n#23 0x55bb98712bdf <unknown>\\n#24 0x7f4804a1a1f5 <unknown>\\n",
+ "startTimestamp": 1798412845551,
+ "endTimestamp": 1798412847450,
+ "version": "3.5.2"
+}

@@ -1,31 +1,27 @@
 [
  {
   "name": "Plex Media Server.log",
-  "size": 837510
+  "size": 792819
  },
  {
   "name": "Plex Media Scanner Analysis.log",
-  "size": 15765
- },
- {
-  "name": "Plex Media Scanner Deep Analysis.log",
-  "size": 4610
+  "size": 15740
  },
  {
   "name": "Plex Media Scanner Matcher.log",
-  "size": 1120
+  "size": 1095
  },
  {
   "name": "Plex Media Scanner Matcher.1.log",
-  "size": 1177
+  "size": 1152
  },
  {
   "name": "Plex Tuner Service.log",
-  "size": 1878
+  "size": 1853
  },
  {
   "name": "Plex Transcoder Statistics.log",
-  "size": 2504
+  "size": 2630
  },
  {
   "name": "com.plexapp.agents.fanarttv.log",
@@ -69,7 +65,7 @@
  },
  {
   "name": "com.plexapp.agents.imdb.log",
-  "size": 8961
+  "size": 8501
  },
  {
   "name": "com.plexapp.agents.imdb.log.1",
@@ -85,7 +81,7 @@
  },
  {
   "name": "com.plexapp.agents.thetvdb.log",
-  "size": 9106
+  "size": 8209
  },
  {
   "name": "org.musicbrainz.agents.music.log",
@@ -93,6 +89,6 @@
  },
  {
   "name": "com.plexapp.system.log",
-  "size": 208470
+  "size": 204906
  }
 ]

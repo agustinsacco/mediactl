@@ -1,10 +1,10 @@
 {
- "L5G9e9o": {
-  "_id": "L5G9e9o",
+ "A2YIDou": {
+  "_id": "A2YIDou",
   "nodeName": "lab-node",
   "remoteAddress": "172.30.99.10",
   "config": {
-   "nodeID": "L5G9e9o",
+   "nodeID": "A2YIDou",
    "nodeName": "lab-node",
    "serverURL": "http://tdarr:8266",
    "serverIP": "tdarr",
@@ -37,24 +37,24 @@
    "nodeRegisteredCount": 0
   },
   "workers": {
-   "near-naga": {
-    "_id": "near-naga",
+   "zany-zeren": {
+    "_id": "zany-zeren",
     "workerType": "transcodecpu",
     "created": true,
     "idle": false,
     "isFlowWorker": false,
     "bypassWorkerLimits": false,
-    "workDir": "/temp/tdarr-workDir2-lId5Ea7",
-    "sourcefileSizeInGbytes": 0.4197273449972272,
-    "originalfileSizeInGbytes": 0.42980080127716064,
+    "workDir": "/temp/tdarr-workDir2-8SaXyx7",
+    "sourcefileSizeInGbytes": 0.41971202567219734,
+    "originalfileSizeInGbytes": 0.4297851142883301,
     "preset": ", -map 0:v -c:v libx265 -preset slower -x265-params log-level=error",
     "file": "/media/tdarr/long.mkv",
-    "percentage": 0.02,
+    "percentage": 0.04,
     "fps": 0,
-    "ETA": "Calc...",
+    "ETA": "2:46:36",
     "status": "Processing",
-    "statusTs": 1798406499014,
-    "startTime": 1798406495447,
+    "statusTs": 1798412896321,
+    "startTime": 1798412888996,
     "lastPluginDetails": {
      "source": "Local",
      "id": "Tdarr_Plugin_lab1_Encode",
@@ -62,11 +62,11 @@
     },
     "job": {
      "version": "3.14.00",
-     "footprintId": "A2Wo7Q0",
-     "jobId": "lId5Ea7",
-     "start": 1798406494466,
+     "footprintId": "J5gOyU1",
+     "jobId": "8SaXyx7",
+     "start": 1798412887821,
      "type": "transcode",
-     "fileId": "A2Wo7Q0()3.14.00()transcode()lId5Ea7()1798406494466.txt"
+     "fileId": "J5gOyU1()3.14.00()transcode()8SaXyx7()1798412887821.txt"
     },
     "estSize": 0.0,
     "CLIType": "ffmpeg",
@@ -76,13 +76,13 @@
   },
   "resStats": {
    "process": {
-    "uptime": 202,
-    "heapUsedMB": "86.8",
-    "heapTotalMB": "99.4"
+    "uptime": 208,
+    "heapUsedMB": "85.3",
+    "heapTotalMB": "91.2"
    },
    "os": {
-    "cpuPerc": "97.76",
-    "memUsedGB": "2.5",
+    "cpuPerc": "99.94",
+    "memUsedGB": "2.6",
     "memTotalGB": "15.6"
    }
   },
@@ -292,12 +292,12 @@
    "error": ""
   },
   "processes": {
-   "1234": {
+   "1236": {
     "ppid": 283,
-    "pid": 1234,
+    "pid": 1236,
     "execPath": "/app/Tdarr_Node/rust/Tdarr_Node_Rust",
     "filename": "tdarr-ffmpeg launching...",
-    "lastUpdateTime": 1798406495448,
+    "lastUpdateTime": 1798412888997,
     "memory": {
      "rss": 0,
      "heapTotal": 0,
@@ -307,15 +307,15 @@
     }
    },
    "283": {
-    "ppid": 266,
+    "ppid": 258,
     "pid": 283,
     "execPath": "/app/Tdarr_Node/rust/Tdarr_Node_Rust",
     "filename": "/app/Tdarr_Node/rust/Tdarr_Node_Rust",
-    "lastUpdateTime": 1798406498899,
+    "lastUpdateTime": 1798412896254,
     "memory": {
-     "rss": 91062272,
-     "heapTotal": 104198144,
-     "heapUsed": 91062272,
+     "rss": 89473024,
+     "heapTotal": 95649792,
+     "heapUsed": 89473024,
      "external": 0,
      "arrayBuffers": 0
     }
@@ -324,6 +324,6 @@
   "nodeEngine": "rust",
   "protocolVersion": "rust-bootstrap-1",
   "initPluginDownload": false,
-  "lastSeenTime": 1798406499040
+  "lastSeenTime": 1798412896403
  }
 }
