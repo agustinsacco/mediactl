@@ -20,6 +20,7 @@ use crate::core::output::app_words;
 use crate::core::runtime::Runtime;
 
 const KEY_PATTERN: &str = "<ApiKey>([^<]+)</ApiKey>";
+const PORT_PATTERN: &str = "<Port>([0-9]+)</Port>";
 
 pub static RADARR: Arr = Arr {
     app: App::Radarr,
@@ -31,6 +32,7 @@ pub static RADARR: Arr = Arr {
         relative: &["config.xml"],
         absolute: &["~/.config/Radarr/config.xml", "/var/lib/radarr/config.xml"],
         pattern: KEY_PATTERN,
+        port_pattern: Some(PORT_PATTERN),
     }],
 };
 
@@ -44,6 +46,7 @@ pub static SONARR: Arr = Arr {
         relative: &["config.xml"],
         absolute: &["~/.config/Sonarr/config.xml", "/var/lib/sonarr/config.xml"],
         pattern: KEY_PATTERN,
+        port_pattern: Some(PORT_PATTERN),
     }],
 };
 

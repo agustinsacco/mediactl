@@ -113,7 +113,7 @@ impl Plan {
         for (name, app, url, found) in targets {
             // The common places belong to an app on this machine, not to one with the same type elsewhere.
             let common = if found.is_empty() && discovery::is_loopback(url) {
-                discovery::local_keys(adapter(app), None, Some(&home))
+                discovery::local_keys(adapter(app), Some(url), None, Some(&home))
             } else {
                 found.to_vec()
             };

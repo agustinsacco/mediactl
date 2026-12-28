@@ -113,6 +113,7 @@ impl Adapter for Plex {
                 "/var/lib/plexmediaserver/Library/Application Support/Plex Media Server/Preferences.xml",
             ],
             pattern: "PlexOnlineToken=\"([^\"]+)\"",
+            port_pattern: None,
         }]
     }
 

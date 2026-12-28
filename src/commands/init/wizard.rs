@@ -119,16 +119,21 @@ fn ask_secrets(runtime: &Runtime, current: Option<&Config>, plan: &mut Plan) -> 
     offered.use_local_keys(runtime, current)?;
     std::mem::swap(&mut offered.services, &mut plan.services);
 
-    let new = plan
-        .services
-        .iter()
-        .map(|item| (item.name.clone(), item.app, true, item.needs_login));
+    let new = plan.services.iter().map(|item| {
+        (
+            item.name.clone(),
+            item.app,
+            item.url.clone(),
+            true,
+            item.needs_login,
+        )
+    });
     let old = current
         .into_iter()
         .flat_map(Config::services)
-        .map(|item| (item.name.clone(), item.app, false, false));
-    let targets: Vec<(String, App, bool, bool)> = new.chain(old).collect();
-    for (name, app, is_new, needs_login) in targets {
+        .map(|item| (item.name.clone(), item.app, item.url.clone(), false, false));
+    let targets: Vec<(String, App, String, bool, bool)> = new.chain(old).collect();
+    for (name, app, url, is_new, needs_login) in targets {
         for item in app
             .secret_fields()
             .iter()
@@ -153,7 +158,7 @@ fn ask_secrets(runtime: &Runtime, current: Option<&Config>, plan: &mut Plan) -> 
                 let place = line(&reference.place().unwrap_or_default());
                 if confirm(
                     runtime,
-                    &format!("Read {label} from {place} when it is needed?"),
+                    &format!("Read {label} from {place}, and send it to {url}?"),
                     true,
                 )? {
                     plan.references.push((label, reference.clone()));
