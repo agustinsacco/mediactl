@@ -56,6 +56,8 @@ What the apps really do, checked against real containers. The lab in `e2e/` prod
 
 `POST /indexer/testall` answers **400** when one indexer fails, and the body is still the full list with `isValid` for each (`indexer-testall-one-fails.json`). It skips disabled indexers (source).
 
+**Radarr remembers a failed look at a Torznab indexer until it restarts** (both). When Jackett did not have the indexer yet, the test fails. Later Jackett has it, and Radarr still says "This indexer does not support any of the selected categories!". It keeps the empty list of categories for 7 days in memory. Sonarr does not check the categories, so there the second test passes. What helps: restart Radarr, then run `config apply` again.
+
 ### Adding
 
 - `GET /api/v3/movie/lookup/tmdb` with an ID that TMDB does not have gives **500**, not 404 (Radarr, both). The message has the words `Movie with tmdbId 999999999 was not found`.

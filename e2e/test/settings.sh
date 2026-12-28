@@ -209,6 +209,9 @@ fresh_rest() {
   # The login of the tracker is only in Jackett, so a person has to give it.
   jackett_indexer mediactl-lab 'map(if .id == "username" then .value = "lab-tracker-user" elif .id == "password" then .value = "lab-tracker-password"
     elif .id == "passkey" then .value = "lab-tracker-passkey" else . end)'
+  # Radarr remembers what it saw at the failed test until it restarts. See docs/app-notes.md.
+  compose restart radarr >/dev/null 2>&1
+  wait_for 90 "Radarr is back" arr radarr system/status
   invoke config apply --dir "$FILES" --yes --allow-scripts
   check "the indexers that use Jackett work now" '[.items[] | select(.item == "Lab through Jackett") | [.service, .changed, .problem.message]] == [["radarr", true, null], ["sonarr", true, null]]'
   for name in radarr sonarr; do
