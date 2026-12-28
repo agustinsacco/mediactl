@@ -188,7 +188,7 @@ impl HttpClient {
             accepted: Vec::new(),
             timeout: self.timeout,
             body_limit: DEFAULT_BODY_LIMIT,
-            state_command: "mediactl status".into(),
+            state_command: format!("mediactl status --service {}", self.name).into(),
             problem: None,
         }
     }

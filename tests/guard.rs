@@ -778,6 +778,56 @@ fn plex_is_refreshed_after_new_encodes() {
 }
 
 #[test]
+fn a_library_that_fails_keeps_no_other_from_its_refresh() {
+    for answer in [Reply::text(404, ""), Reply::text(503, "")] {
+        let lab = Lab::new(
+            "latest",
+            &format!("node = \"{NODE}\"\nrefresh_plex_seconds = 600"),
+        );
+        lab.pass();
+        lab.clock.advance(MINUTE * 10);
+        lab.tdarr.state().statistics[0]["totalTranscodeCount"] = json!(2.0);
+        lab.plex.state().first_library = Some(answer);
+        let run = lab.pass();
+        assert_eq!((run.code, run.kind().as_str()), (12, "partial"));
+        assert_eq!(actions(&run), ["refresh_plex"]);
+        let action = &run.json["actions"][0];
+        assert_eq!(
+            (&action["changed"], &run.json["changed"]),
+            (&json!(true), &json!(true))
+        );
+        assert!(action["problem"].is_object());
+        assert!(
+            lab.plex
+                .app
+                .lines()
+                .contains(&"GET /library/sections/1/refresh".to_owned())
+        );
+    }
+}
+
+#[test]
+fn an_action_without_a_clear_answer_is_not_known() {
+    let lab = Lab::cancelling("latest");
+    lab.set_transcoding(true);
+    lab.tdarr.state().broken = vec![("transcode-user-verdict", Reply::text(502, ""))];
+    let run = lab.pass();
+    assert_eq!((run.code, &run.json["changed"]), (12, &json!(true)));
+    let changed: Vec<&Value> = run.json["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|action| &action["changed"])
+        .collect();
+    assert_eq!(changed, [&json!(true), &json!(true), &Value::Null]);
+
+    lab.tdarr.let_cancelled_workers_report();
+    lab.clock.advance(MINUTE);
+    let run = lab.pass();
+    assert_eq!((run.code, run.kind().as_str()), (15, "unknown_outcome"));
+}
+
+#[test]
 fn watch_goes_on_after_a_failed_pass_and_its_log_stays_small() {
     let mut lab = Lab::new("latest", &format!("node = \"{NODE}\""));
     lab.clock = Clock::at(NOW).with_pauses(29);

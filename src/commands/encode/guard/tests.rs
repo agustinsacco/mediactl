@@ -440,10 +440,10 @@ impl World for Sim {
         Ok(self.encoded)
     }
 
-    fn refresh_plex(&mut self) -> Result<()> {
+    fn refresh_plex(&mut self) -> Result<Vec<Result<()>>> {
         self.effect()?;
         self.refreshes += 1;
-        Ok(())
+        Ok(vec![Ok(())])
     }
 }
 

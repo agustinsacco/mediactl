@@ -70,9 +70,12 @@ impl PlexClient {
     pub fn scan(&self, library: &Library) -> Result<()> {
         let path = format!("/library/sections/{}/refresh", segment(&library.key));
         self.write(Method::GET, &path)
-            .state_command("mediactl api plex /library/sections")
-            .send()?;
-        Ok(())
+            .state_command(format!(
+                "mediactl api {} /library/sections",
+                self.http.name()
+            ))
+            .send()?
+            .reject_web_page("an empty answer")
     }
 
     pub fn item(&self, rating_key: &str) -> Result<Option<Item>> {

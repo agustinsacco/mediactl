@@ -107,17 +107,18 @@ impl<const DEFAULT: usize> Limit<DEFAULT> {
 }
 
 /// The result of a list that comes from several services, for a command with the scope `many`. `results` has one entry
-/// for each service. It fails with the first problem when no service answered.
+/// for each service. When no service answered, it fails as `first_unknown_or_first` says.
 pub fn many_list<T>(
     services: &[&Service],
     results: &[Result<T>],
     items: Vec<Value>,
     total: usize,
 ) -> Result<Value> {
-    if let Some(Err(first)) = results.first()
-        && results.iter().all(Result::is_err)
+    if results.iter().all(Result::is_err)
+        && let Some(error) =
+            first_unknown_or_first(results.iter().filter_map(|it| it.as_ref().err()))
     {
-        return Err(first.clone());
+        return Err(error.clone());
     }
     let mut data = list(items, total);
     data["services"] = services
@@ -302,5 +303,11 @@ mod tests {
         let none = [failed(ErrorKind::Auth), failed(ErrorKind::Timeout)];
         let error = many_list(&services, &none, Vec::new(), 0).unwrap_err();
         assert_eq!(error.kind, ErrorKind::Auth);
+        let open = [
+            failed(ErrorKind::Unreachable),
+            failed(ErrorKind::UnknownOutcome),
+        ];
+        let error = many_list(&services, &open, Vec::new(), 0).unwrap_err();
+        assert_eq!(error.kind, ErrorKind::UnknownOutcome);
     }
 }

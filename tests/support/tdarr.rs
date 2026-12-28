@@ -404,6 +404,8 @@ pub struct PlexState {
     /// Instead of the sessions.
     pub broken: Option<Reply>,
     pub killer: Option<Arc<Killer>>,
+    /// A second library with this answer to a scan, before the recorded one.
+    pub first_library: Option<Reply>,
 }
 
 impl FakePlex {
@@ -412,6 +414,7 @@ impl FakePlex {
             transcodes: false,
             broken: None,
             killer: None,
+            first_library: None,
         }));
         let shared = Arc::clone(&state);
         let app = FakeApp::start(move |request| {
@@ -443,7 +446,16 @@ impl PlexState {
             ("/status/sessions", None) => {
                 Reply::json(&fixture("plex", version, "sessions-empty.json"))
             }
-            ("/library/sections", _) => Reply::json(&fixture("plex", version, "sections.json")),
+            ("/library/sections", _) => {
+                let mut sections = fixture("plex", version, "sections.json");
+                let list = sections["MediaContainer"]["Directory"].as_array_mut();
+                if self.first_library.is_some() {
+                    list.unwrap()
+                        .insert(0, json!({"key": "8", "title": "First"}));
+                }
+                Reply::json(&sections)
+            }
+            ("/library/sections/8/refresh", _) => self.first_library.clone().unwrap(),
             ("/library/sections/1/refresh", _) => Reply::text(200, ""),
             _ => Reply::text(404, ""),
         }

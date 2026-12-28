@@ -7,6 +7,7 @@ mod step;
 mod tests;
 mod view;
 
+use std::iter;
 use std::time::Duration;
 
 use jiff::Timestamp;
@@ -19,7 +20,7 @@ use self::view::{has_transcodes, node_view, our_node};
 use crate::adapters::plex::PlexClient;
 use crate::adapters::tdarr::TdarrClient;
 use crate::commands::meta::{CHANGED, Field, field};
-use crate::commands::problem_text;
+use crate::commands::{first_unknown_or_first, problem_text};
 use crate::core::app::App;
 use crate::core::child::{self, ChildSpec};
 use crate::core::config::{Config, Service};
@@ -65,7 +66,7 @@ pub const OUTPUT: &[Field] = &[
     field(
         "actions",
         "array",
-        "What was sent: action (pause, resume, cancel, requeue or refresh_plex), file, changed, problem",
+        "What was sent: action (pause, resume, cancel, requeue or refresh_plex), file, changed (null when there was no clear answer), problem",
     ),
 ];
 
@@ -202,16 +203,20 @@ impl<'r, 'h> Guard<'r, 'h> {
         let mut state = self.store.load()?;
         let mut world = RealWorld { guard: self };
         let (report, result) = pass(&mut world, &self.rules, self.refresh_seconds, &mut state);
-        let Err(error) = result else {
+        let Err(first) = result else {
             return Ok(self.outcome(&report, Some(&state)));
         };
+        let of_actions = report.done.iter().filter_map(|done| done.error.as_ref());
+        let error = first_unknown_or_first(iter::once(&first).chain(of_actions))
+            .unwrap_or(&first)
+            .clone();
         // `errors` shows it, because nobody reads the output of a timer.
         let text = self.runtime.redactor.text(&app_words(&error.message));
         state.log_warning(self.runtime.now(), &text);
         if self.store.save(&state).is_err() {
             self.runtime.note("The guard could not write its state");
         }
-        if !report.has_changed() {
+        if report.has_changed() != Some(true) {
             return Err(error);
         }
         let partial = Error::new(ErrorKind::Partial, error.message);
@@ -357,11 +362,10 @@ impl World for RealWorld<'_, '_, '_> {
         self.guard.tdarr.transcode_count()
     }
 
-    fn refresh_plex(&mut self) -> Result<()> {
+    fn refresh_plex(&mut self) -> Result<Vec<Result<()>>> {
         let plex = &self.guard.plex;
-        plex.libraries()?
-            .iter()
-            .try_for_each(|library| plex.scan(library))
+        let libraries = plex.libraries()?;
+        Ok(libraries.iter().map(|library| plex.scan(library)).collect())
     }
 }
 
@@ -369,7 +373,7 @@ fn action_value(done: &Done) -> Value {
     json!({
         "action": done.name,
         "file": done.file,
-        "changed": done.error.is_none(),
+        "changed": done.changed,
         "problem": done.error.as_ref().map(Error::to_value),
     })
 }

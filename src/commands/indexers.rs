@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 
-use super::meta::{CHANGED, CommandMeta, Field, Output, Scope, field};
-use super::{ManyServices, many_list};
+use super::meta::{CHANGED_IF_KNOWN, CommandMeta, Field, Output, Scope, field};
+use super::{ManyServices, any_changed, has_changed, many_list};
 use crate::adapters::arr::ArrClient;
 use crate::adapters::arr::indexers::TestedIndexer;
 use crate::core::app::App;
@@ -19,7 +19,7 @@ pub const METADATA: &[CommandMeta] = &[CommandMeta {
     scope: Scope::Many(APPS),
     output: Output::List {
         item: ITEM,
-        also: &[super::SERVICES, CHANGED],
+        also: &[super::SERVICES, CHANGED_IF_KNOWN],
     },
     example: &["--service", "radarr"],
 }];
@@ -76,10 +76,11 @@ pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
         .collect();
     let total = items.len();
     let mut data = many_list(&services, &results, items, total)?;
-    data["changed"] = found
-        .iter()
-        .any(|(_, indexer)| indexer.passed.is_some())
-        .into();
+    data["changed"] = any_changed(results.iter().map(|result| match result {
+        Ok(indexers) => Some(indexers.iter().any(|indexer| indexer.passed.is_some())),
+        Err(_) => has_changed(result),
+    }))
+    .into();
     let mut text = if rows.is_empty() {
         "No indexers".to_owned()
     } else {

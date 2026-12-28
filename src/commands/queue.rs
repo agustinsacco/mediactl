@@ -393,11 +393,7 @@ fn retried(
     search: &Result<u32>,
     next: &NextSearch,
 ) -> Outcome {
-    let search_started = match search {
-        Ok(_) => Some(true),
-        Err(error) if error.kind == ErrorKind::UnknownOutcome => None,
-        Err(_) => Some(false),
-    };
+    let search_started = super::has_changed(search);
     let problem = match (search, blocked) {
         (Err(error), _) if error.kind == ErrorKind::UnknownOutcome => Err(error.clone()),
         (Err(error), _) => Err(error

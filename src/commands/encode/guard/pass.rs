@@ -5,6 +5,7 @@ use jiff::Timestamp;
 
 use super::state::{GuardState, PlexRefresh, Time};
 use super::step::{Action, Activity, Rules, Skip, TdarrView, after, blind, step};
+use crate::commands::{any_changed, first_unknown_or_first, has_changed};
 use crate::core::error::{Error, ErrorKind, Result};
 
 /// Pause, then cancel what still runs, then queue the files again. Each needs a new look at Tdarr.
@@ -18,7 +19,8 @@ pub trait World {
     fn save(&mut self, state: &GuardState) -> Result<()>;
     fn send(&mut self, action: &Action) -> Result<()>;
     fn transcode_count(&mut self) -> Result<u64>;
-    fn refresh_plex(&mut self) -> Result<()>;
+    /// One result for each library. An error means that nothing was sent.
+    fn refresh_plex(&mut self) -> Result<Vec<Result<()>>>;
 }
 
 #[derive(Debug, Default)]
@@ -35,12 +37,14 @@ pub struct Report {
 pub struct Done {
     pub name: &'static str,
     pub file: Option<String>,
+    /// `None` when it was sent without a clear answer.
+    pub changed: Option<bool>,
     pub error: Option<Error>,
 }
 
 impl Report {
-    pub fn has_changed(&self) -> bool {
-        self.done.iter().any(|done| done.error.is_none())
+    pub fn has_changed(&self) -> Option<bool> {
+        any_changed(self.done.iter().map(|done| done.changed))
     }
 }
 
@@ -95,7 +99,7 @@ fn guard_node(
         for action in &decision.actions {
             let result = world.send(action);
             let next = after(state.clone(), action, result.is_ok(), world.now(), rules);
-            report.done.push(done(action, result.as_ref().err()));
+            report.done.push(done(action, &result));
             // One file that Tdarr refuses must not keep the others from being queued again.
             first_error = first_error.or(result.err());
             save_if_new(world, state, next)?;
@@ -165,7 +169,7 @@ fn save_if_new(world: &mut impl World, state: &mut GuardState, next: GuardState)
     Ok(())
 }
 
-fn done(action: &Action, error: Option<&Error>) -> Done {
+fn done(action: &Action, result: &Result<()>) -> Done {
     let (name, file) = match action {
         Action::Pause { .. } => ("pause", None),
         Action::Resume { .. } => ("resume", None),
@@ -177,7 +181,8 @@ fn done(action: &Action, error: Option<&Error>) -> Done {
     Done {
         name,
         file: file.cloned(),
-        error: error.cloned(),
+        changed: has_changed(result),
+        error: result.as_ref().err().cloned(),
     }
 }
 
@@ -207,13 +212,20 @@ fn refresh(
     if !is_due {
         return Ok(());
     }
-    let result = world.refresh_plex();
+    let results = world
+        .refresh_plex()
+        .unwrap_or_else(|error| vec![Err(error)]);
+    let errors = results.iter().filter_map(|result| result.as_ref().err());
+    let error = first_unknown_or_first(errors).cloned();
     report.done.push(Done {
         name: "refresh_plex",
         file: None,
-        error: result.as_ref().err().cloned(),
+        changed: any_changed(results.iter().map(has_changed)),
+        error: error.clone(),
     });
-    result?;
+    if let Some(error) = error {
+        return Err(error);
+    }
     let mut next = state.clone();
     next.plex_refresh = Some(PlexRefresh {
         transcodes,
