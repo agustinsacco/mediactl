@@ -210,6 +210,7 @@ fresh_rest() {
   jackett_indexer mediactl-lab 'map(if .id == "username" then .value = "lab-tracker-user" elif .id == "password" then .value = "lab-tracker-password"
     elif .id == "passkey" then .value = "lab-tracker-passkey" else . end)'
   invoke config apply --dir "$FILES" --yes --allow-scripts
+  check "the indexers that use Jackett work now" '[.items[] | select(.item == "Lab through Jackett") | [.service, .changed, .problem.message]] == [["radarr", true, null], ["sonarr", true, null]]'
   for name in radarr sonarr; do
     http $name POST $v3/indexer/testall | app "$name searches through Jackett" 'length == 1 and all(.[]; .isValid)'
     arr $name indexer | app "the indexer of $name is on" 'all(.[]; .enableAutomaticSearch and .enableInteractiveSearch)'

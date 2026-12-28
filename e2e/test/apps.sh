@@ -106,6 +106,7 @@ known_messages+='|No XML encryptor configured|Your version of Jackett .* is very
 known_messages+="|Couldn't read '/config/queue.json'"
 known_messages+='|server is still starting up|Unknown metadata type|couldn.t check file: .*Plug-ins|unable to find cloud match'
 known_messages+='|HTTP error requesting GET http://127.0.0.1:[0-9]+/:/plugins/'
+known_messages+='|Error getting latest commit' # GitHub limits the calls of one address
 known_messages+='|MyPlex: Error 401|FeatureManager: |unable to find agent match|JobManager: Could not find job|401 GET /api/v2/get-nodes'
 
 healthy_errors() {
