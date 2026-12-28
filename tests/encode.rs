@@ -11,12 +11,13 @@ use mediactl::commands::encode::failed_since;
 use mediactl::core::files::FileLock;
 use serde_json::{Value, json};
 use support::apps::TDARR_KEY;
-use support::tdarr::{FILE, FakeTdarr, NODE, OTHER_NODE};
+use support::tdarr::{FILE, FakeTdarr, NODE, OTHER_NODE, fixture};
 use support::{Clock, FakeApp, Home, Input, Reply, Run};
 
 const VERSIONS: [&str; 2] = ["oldest", "latest"];
 /// The recordings are from this day.
-const NOW: &str = "2026-12-27T22:00:00Z";
+const NOW: &str = "2026-12-28T00:00:00Z";
+const BROKEN: &str = "/media/tdarr/broken.mkv";
 
 fn config(url: &str) -> String {
     format!("[services.tdarr]\nurl = \"{url}\"\napi_key = \"{TDARR_KEY}\"\ntimeout_seconds = 1\n")
@@ -40,11 +41,27 @@ fn unused_address() -> String {
     format!("http://{}", listener.local_addr().unwrap())
 }
 
-fn job_id(version: &str) -> &'static str {
+/// The footprint and the job of the recorded failure.
+fn failed_job(version: &str) -> (String, String) {
+    let reports = fixture("tdarr", version, "reports-of-file.json");
+    let parts: Vec<&str> = reports[0].as_str().unwrap().split("()").collect();
+    (parts[0].to_owned(), parts[3].to_owned())
+}
+
+/// The ID that `encode errors` shows for it. An old Tdarr has no list of jobs.
+fn job_id(version: &str) -> String {
+    let (footprint, job) = failed_job(version);
     match version {
-        "oldest" => "qPwU3AeGK/0OYUzWD0njb",
-        _ => "YcZ90Sr",
+        "oldest" => format!("{footprint}/{job}"),
+        _ => job,
     }
+}
+
+/// How many failed jobs the recording has: cancelled jobs of a flow count too.
+fn failed_jobs(version: &str) -> usize {
+    let jobs = fixture("tdarr", version, "jobs-db.json");
+    let is_failed = |job: &&Value| job["status"] == "Transcode error";
+    jobs.as_array().unwrap().iter().filter(is_failed).count()
 }
 
 #[test]
@@ -66,17 +83,19 @@ fn status_shows_nodes_libraries_and_failures() {
             (&json!(FILE), &json!("transcodecpu"))
         );
         assert!(
-            (worker["progress"].as_f64().unwrap() - 0.0002).abs() < 1e-9,
-            "0.02 percent"
+            (worker["progress"].as_f64().unwrap() - 0.0004).abs() < 1e-9,
+            "0.04 percent"
         );
         let library = &data["libraries"][0];
+        // The numbers of an old Tdarr can be behind its files.
+        let errors = if version == "oldest" { 2 } else { 1 };
         assert_eq!(
             (
                 &library["files"],
                 &library["transcoded"],
                 &library["errors"]
             ),
-            (&json!(3), &json!(1), &json!(1))
+            (&json!(3), &json!(1), &json!(errors))
         );
         // 132497 bytes became some 33000. Both versions encoded the same file.
         let saved = library["saved_bytes"].as_i64().unwrap();
@@ -84,13 +103,13 @@ fn status_shows_nodes_libraries_and_failures() {
         assert_eq!(data["saved_bytes"], library["saved_bytes"]);
         assert_eq!(data["guard"]["hold"], Value::Null);
         // An old Tdarr has no list of jobs.
-        let failed = usize::from(version == "latest");
+        let failed = failed_jobs(version);
         assert_eq!(
             (
                 &data["failed_total"],
                 data["failed"].as_array().unwrap().len()
             ),
-            (&json!(failed), failed)
+            (&json!(failed), failed.min(5))
         );
         assert_eq!(tdarr.changes(), Vec::<String>::new());
     }
@@ -237,12 +256,12 @@ fn errors_name_the_cause_from_the_report() {
         let result = run(&home(&tdarr), &["encode", "errors"]);
         assert_eq!(
             (result.code, &result.json["total"]),
-            (0, &json!(1)),
+            (0, &json!(failed_jobs(version).max(1))),
             "{version}"
         );
         let item = &result.json["items"][0];
         assert_eq!(item["id"], job_id(version));
-        assert_eq!(item["file"], "/media/tdarr/broken.mkv");
+        assert_eq!(item["file"], BROKEN);
         assert_eq!(item["file_in_error"], true);
         assert_eq!(item["cause"], "encoder not available on this node");
         assert_eq!(item["problem"], Value::Null);
@@ -254,16 +273,12 @@ fn errors_shows_files_in_error_first_and_keeps_to_the_time_and_the_limit() {
     let tdarr = FakeTdarr::new("latest");
     {
         let mut state = tdarr.state();
-        let failed = state
-            .jobs
-            .iter()
-            .find(|job| job["status"] == "Transcode error")
-            .unwrap()
-            .clone();
+        state.jobs.retain(|job| job["file"] == BROKEN);
+        let failed = state.jobs[0].clone();
         // Newer jobs than the recorded one, whose files are fine by now, and one from long ago.
         for (name, start) in [
-            ("one", 1_798_406_500_000_i64),
-            ("two", 1_798_406_600_000),
+            ("one", 1_798_412_900_000_i64),
+            ("two", 1_798_412_950_000),
             ("old", 1_700_000_000_000),
         ] {
             let mut job = failed.clone();
@@ -293,7 +308,7 @@ fn errors_shows_files_in_error_first_and_keeps_to_the_time_and_the_limit() {
     };
     assert_eq!(
         ids(&["encode", "errors"]),
-        ["YcZ90Sr", "two", "one", "check"]
+        [job_id("latest").as_str(), "two", "one", "check"]
     );
     let all = run(&home, &["encode", "errors", "--since", "2020-01-01"]).json;
     assert_eq!(all["total"], 5);
@@ -308,6 +323,7 @@ fn errors_shows_files_in_error_first_and_keeps_to_the_time_and_the_limit() {
         (&Value::Null, &Value::Null)
     );
 
+    let (footprint, job) = failed_job("latest");
     let some = run(&home, &["encode", "errors", "--limit", "1"]).json;
     assert_eq!(
         (
@@ -319,7 +335,7 @@ fn errors_shows_files_in_error_first_and_keeps_to_the_time_and_the_limit() {
     );
     assert_eq!(
         ids(&["encode", "errors", "--since", "10m"]),
-        ["eGNdaFR/YcZ90Sr"],
+        [format!("{footprint}/{job}")],
         "only the file that is still in error"
     );
     assert_eq!(
@@ -339,7 +355,7 @@ fn a_file_still_in_error_is_listed_whatever_its_age() {
         let item = &result["items"][0];
         assert_eq!(
             (&item["file"], &item["file_in_error"]),
-            (&json!("/media/tdarr/broken.mkv"), &json!(true))
+            (&json!(BROKEN), &json!(true))
         );
         assert_eq!(item["cause"], "encoder not available on this node");
         let id = item["id"].as_str().unwrap();
@@ -354,7 +370,8 @@ fn a_file_still_in_error_is_listed_whatever_its_age() {
                     .unwrap()
                     .1
             };
-            assert_eq!((since("2026-12-27T00:00:00Z"), since(NOW)), (1, 0));
+            let all = failed_jobs(version).max(1);
+            assert_eq!((since("2026-12-27T00:00:00Z"), since(NOW)), (all, 0));
         });
     }
 }
@@ -363,11 +380,9 @@ fn a_file_still_in_error_is_listed_whatever_its_age() {
 fn a_newer_health_check_does_not_hide_the_failed_transcode() {
     let tdarr = FakeTdarr::new("oldest");
     let transcode = tdarr.state().reports[0].clone();
-    let check = transcode
-        .replace("()transcode()", "()healthcheck()")
-        .replace("0OYUzWD0njb", "a-check")
-        .replace("1798406746342", "1798406999999");
-    assert_eq!(check.split("()").count(), 5);
+    let mut parts: Vec<&str> = transcode.split("()").collect();
+    parts[2..].copy_from_slice(&["healthcheck", "a-check", "1798419999999.txt"]);
+    let check = parts.join("()");
     tdarr.state().reports.push(check);
     let item = run(&home(&tdarr), &["encode", "errors"]).json["items"][0].clone();
     assert_eq!(item["id"], job_id("oldest"));
@@ -423,7 +438,7 @@ fn a_file_that_an_old_table_still_lists_is_not_in_error() {
     }
     let result = run(&home(&tdarr), &["encode", "errors"]).json;
     assert_eq!(result["total"], 1);
-    assert_eq!(result["items"][0]["file"], "/media/tdarr/broken.mkv");
+    assert_eq!(result["items"][0]["file"], BROKEN);
 }
 
 #[test]
@@ -474,7 +489,7 @@ fn the_report_of_a_job_is_short_or_full() {
     for version in VERSIONS {
         let tdarr = FakeTdarr::new(version);
         let home = home(&tdarr);
-        let short = run(&home, &["encode", "job", job_id(version)]).json;
+        let short = run(&home, &["encode", "job", &job_id(version)]).json;
         assert_eq!(short["cause"], "encoder not available on this node");
         assert_eq!(short["truncated"], true);
         let report = short["report"].as_str().unwrap();
@@ -486,7 +501,7 @@ fn the_report_of_a_job_is_short_or_full() {
         assert!(report.lines().count() <= 40);
         assert_ne!(short["started_at"], Value::Null);
 
-        let full = run(&home, &["encode", "job", job_id(version), "--full"]).json;
+        let full = run(&home, &["encode", "job", &job_id(version), "--full"]).json;
         assert_eq!(full["truncated"], false);
         assert!(full["report"].as_str().unwrap().contains("librarySettings"));
     }
@@ -496,10 +511,10 @@ fn the_report_of_a_job_is_short_or_full() {
 fn an_id_is_only_data() {
     let tdarr = FakeTdarr::new("latest");
     let home = home(&tdarr);
-    // `YcZ90S` is a part of a real ID, and Tdarr's filter finds it.
+    let part_of_a_real_id = &job_id("latest")[..6];
     for id in [
         "nope",
-        "YcZ90S",
+        part_of_a_real_id,
         "../status",
         "a/../../b?x=1",
         "\",\"x\":\"",
@@ -524,7 +539,7 @@ const COMMANDS: [&[&str]; 5] = [
     &["encode", "pause"],
     &["encode", "resume"],
     &["encode", "errors"],
-    &["encode", "job", "YcZ90Sr"],
+    &["encode", "job", "some-job"],
 ];
 
 #[test]
@@ -680,7 +695,7 @@ fn the_report_of_all_errors_can_use_the_failed_encodes() {
         let since: Timestamp = "2026-12-27T00:00:00Z".parse().unwrap();
         let (failed, total) =
             failed_since(runtime, service, since, &Limit { limit: None }).unwrap();
-        assert_eq!((failed.len(), total), (1, 1));
+        assert_eq!((failed.len(), total), (6, 6));
         let cause = failed[0].cause.clone().unwrap();
         assert_eq!(cause.as_deref(), Some("encoder not available on this node"));
     });

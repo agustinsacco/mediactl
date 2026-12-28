@@ -177,7 +177,9 @@ rec "$app" log.keep5.json GET "$v3/log?page=1&pageSize=20&sortKey=time&sortDirec
 rec "$app" log-file-list.json GET $v3/log/file
 newest_file=$(api GET $v3/log/file | jq -r 'sort_by(.lastWriteTime) | last.filename')
 api GET "$v3/log/file/$newest_file" >"$WORK/arr.log"
-tail -n 40 "$WORK/arr.log" >"$RAW/$app/log-file-tail.txt"
+# The last five entries, whole: a stack trace can be longer than any fixed number of lines.
+awk '/^[0-9]{4}-/ {starts[++count] = NR} {lines[NR] = $0}
+  END {for (line = starts[count > 5 ? count - 4 : 1]; line <= NR; line++) print lines[line]}' "$WORK/arr.log" >"$RAW/$app/log-file-tail.txt"
 fact "$app" log_times "$(jq -n --arg file "$(grep -E '^[0-9]{4}-' "$WORK/arr.log" | tail -1 | cut -d'|' -f1)" \
   --arg table "$(api GET "$v3/log?page=1&pageSize=1&sortKey=time&sortDirection=descending" | jq -r '.records[0].time')" \
   --arg utc "$(date -u +%FT%TZ)" --arg zone "$LAB_TZ" '{newest_line_in_file: $file, newest_in_api_log: $table, utc_now: $utc, container_zone: $zone}')"

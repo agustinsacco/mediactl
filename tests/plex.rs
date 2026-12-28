@@ -12,7 +12,7 @@ use support::plex::{
 use support::{Clock, FakeApp, Home, Input, Reply};
 
 /// A moment after the answers were recorded.
-const RECORDED: &str = "2026-12-27T21:30:00Z";
+const RECORDED: &str = "2026-12-27T23:10:00Z";
 const TITLE: &str = "Lab Test Film (2020)";
 
 /// Every command of the group that changes nothing.
@@ -47,7 +47,10 @@ fn with(path: &'static str, answer: Value) -> FakeApp {
 
 #[test]
 fn sessions_show_the_recorded_stream() {
-    for version in VERSIONS {
+    for (version, bandwidth) in [
+        ("oldest", (87_375, "87.3kB/s")),
+        ("latest", (51_750, "51.7kB/s")),
+    ] {
         let app = recorded(version);
         let home = Home::with_config(&config(&app.url));
         let run = home.run(&["plex", "sessions"]);
@@ -59,7 +62,7 @@ fn sessions_show_the_recorded_stream() {
                     "user": null, "title": TITLE, "type": "movie", "state": "playing",
                     "progress": 0.017, "device": "Lab Device", "product": "Lab Player",
                     "platform": "Chrome", "address": "172.30.99.1", "route": "lan",
-                    "bandwidth_bytes_per_second": null,
+                    "bandwidth_bytes_per_second": bandwidth.0,
                     "video_decision": "transcode", "audio_decision": "transcode"
                 }],
                 "total": 1, "truncated": false
@@ -69,7 +72,10 @@ fn sessions_show_the_recorded_stream() {
         let text = home.run(&["plex", "sessions", "-o", "text"]).out;
         assert_eq!(
             text,
-            "?  Lab Test Film (2020)  2%  state=playing  device=Lab Device  route=lan  video=transcode  audio=transcode\n"
+            format!(
+                "?  Lab Test Film (2020)  2%  state=playing  device=Lab Device  route=lan  bandwidth={}  video=transcode  audio=transcode\n",
+                bandwidth.1
+            )
         );
     }
 }
@@ -235,12 +241,12 @@ fn history_shows_the_recorded_plays() {
             item["viewed_at"]
                 .as_str()
                 .unwrap()
-                .starts_with("2026-12-27T21:2")
+                .starts_with("2026-12-27T23:07:")
         );
         // The server may ignore the filter, so mediactl applies it too.
         let later = run_at(
             &home,
-            "2026-12-28T21:30:00Z",
+            "2026-12-28T23:10:00Z",
             &["plex", "history", "--since", "1h"],
         );
         assert_eq!(later.json["total"], 0);
@@ -360,11 +366,11 @@ fn users_ask_plex_tv_with_nothing_but_the_token() {
         json!({
             "shares": [
                 {"user": "Ann", "user_id": 1, "status": "accepted", "invited_at": "2023-07-22T04:26:40Z",
-                 "accepted_at": "2023-11-14T22:13:20Z", "plays": 1, "last_play_at": "2026-12-27T21:20:50Z"},
+                 "accepted_at": "2023-11-14T22:13:20Z", "plays": 1, "last_play_at": "2026-12-27T23:07:31Z"},
                 {"user": "bob@example.com", "user_id": null, "status": "pending", "invited_at": "2023-07-22T04:26:40Z",
                  "accepted_at": null, "plays": 0, "last_play_at": null}
             ],
-            "accounts": [{"id": 1, "name": "Administrator", "plays": 1, "last_play_at": "2026-12-27T21:20:50Z"}],
+            "accounts": [{"id": 1, "name": "Administrator", "plays": 1, "last_play_at": "2026-12-27T23:07:31Z"}],
             "problem": null
         })
     );
@@ -464,7 +470,7 @@ fn access_reads_the_recorded_log() {
             item["last_at"]
                 .as_str()
                 .unwrap()
-                .starts_with("2026-12-27T21:2"),
+                .starts_with("2026-12-27T23:07:"),
             "{item}"
         );
     }

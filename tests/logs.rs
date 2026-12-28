@@ -17,8 +17,8 @@ use support::logs::{
     tdarr_config,
 };
 use support::plex::{
-    OWN_REQUEST, VERSIONS, bundle, config as plex_config, fixture_text, recorded, with_log,
-    with_mark,
+    OWN_REQUEST, VERSIONS, bundle, config as plex_config, fixture, fixture_text, http_date,
+    recorded, with_log, with_mark,
 };
 use support::{Clock, FakeApp, Home, Input, Reply, Run};
 
@@ -68,24 +68,22 @@ fn coverage(run: &Run) -> [Value; 4] {
 
 #[test]
 fn the_recorded_files_of_radarr_and_sonarr_have_the_zone_of_the_container() {
-    for (app, last) in [
-        (
-            "radarr",
-            "Info|MovieSearchService|Completed search for 1 movies. 0 reports downloaded.",
-        ),
-        (
-            "sonarr",
-            "Info|EpisodeSearchService|Episode search completed. 0 reports downloaded.",
-        ),
+    for (app, version) in [
+        ("radarr", "oldest"),
+        ("radarr", "latest"),
+        ("sonarr", "oldest"),
+        ("sonarr", "latest"),
     ] {
-        let fake = recorded_arr(app);
+        let fake = recorded_arr(app, version);
         let home = Home::with_config(&arr_config(app, &fake.url));
-        let run = run_at(&home, "2026-12-27T21:30:00Z", &["logs", app]);
-        assert_eq!(*texts(&run).last().unwrap(), last);
+        let run = run_at(&home, "2026-12-27T23:10:00Z", &["logs", app]);
+        assert_eq!(texts(&run).len(), 2, "the trace belongs to its line");
         assert!(
-            times(&run)
-                .iter()
-                .all(|time| time.starts_with("2026-12-27T21:19:"))
+            times(&run).iter().all(|time| {
+                time.starts_with("2026-12-27T23:05:") || time.starts_with("2026-12-27T23:06:")
+            }),
+            "{}",
+            run.out
         );
         let [zone, applied, reaches, _] = coverage(&run);
         assert_eq!(
@@ -93,34 +91,27 @@ fn the_recorded_files_of_radarr_and_sonarr_have_the_zone_of_the_container() {
             (json!("derived"), json!(true), json!(false))
         );
 
-        let errors = run_at(&home, "2026-12-27T21:30:00Z", &["logs", app, "--errors"]);
+        let errors = run_at(&home, "2026-12-27T23:10:00Z", &["logs", app, "--errors"]);
         assert_eq!(errors.json["total"], 1);
         assert_eq!(errors.json["items"][0]["level"], "fatal");
         let text = texts(&errors)[0].to_owned();
         assert!(
-            text.contains("Request Failed. POST /api/v3/command\n[v"),
+            text.contains("Request Failed. POST /api/v3/release: Resource temporarily unavailable"),
             "{text}"
         );
-        assert!(
-            text.contains("\n   at System.Linq.Enumerable.Single"),
-            "{text}"
-        );
+        assert!(text.contains("\n   at System.Net.Http"), "{text}");
         let shown = run_at(
             &home,
-            "2026-12-27T21:30:00Z",
+            "2026-12-27T23:10:00Z",
             &["logs", app, "--errors", "-o", "text"],
         );
-        assert!(shown.out.contains("  fatal    Fatal|"), "{}", shown.out);
-        assert!(
-            shown.out.contains("\n       at System.Linq"),
-            "{}",
-            shown.out
-        );
-        assert!(
-            shown.out.contains("! The log does not go back to --since."),
-            "{}",
-            shown.out
-        );
+        for part in [
+            "  fatal    Fatal|",
+            "\n       at System.Net.Http",
+            "! The log does not go back to --since.",
+        ] {
+            assert!(shown.out.contains(part), "{part}: {}", shown.out);
+        }
     }
 }
 
@@ -228,7 +219,7 @@ fn the_recorded_bundle_of_plex_is_read() {
         let home = Home::with_config(&plex_config(&app.url));
         let run = run_at(
             &home,
-            "2026-12-27T21:30:00Z",
+            "2026-12-27T23:10:00Z",
             &["logs", "plex", "--limit", "1000"],
         );
         let [zone, applied, reaches, oldest] = coverage(&run);
@@ -237,7 +228,7 @@ fn the_recorded_bundle_of_plex_is_read() {
             (json!("derived"), json!(true), json!(false))
         );
         assert!(
-            oldest.as_str().unwrap().starts_with("2026-12-27T21:18:1"),
+            oldest.as_str().unwrap().starts_with("2026-12-27T23:04:"),
             "{oldest}"
         );
         let lines = fixture_text("plex", version, "log-lines.txt")
@@ -256,7 +247,7 @@ fn the_recorded_bundle_of_plex_is_read() {
         assert!(!run.out.contains(&mark), "{}", run.out);
 
         // Known noise is dropped, and what is left is real.
-        let errors = run_at(&home, "2026-12-27T21:30:00Z", &["logs", "plex", "--errors"]);
+        let errors = run_at(&home, "2026-12-27T23:10:00Z", &["logs", "plex", "--errors"]);
         let kept = texts(&errors).join("\n");
         assert!(
             !kept.contains("Crash reporting") && !kept.contains("plug-in ["),
@@ -438,15 +429,16 @@ fn the_recorded_log_of_jackett_has_its_zone() {
 
 #[test]
 fn the_recorded_log_of_tdarr_is_read() {
-    for (version, date) in [
-        ("oldest", "Sun, 27 Dec 2026 21:36:49 GMT"),
-        ("latest", "Sun, 27 Dec 2026 21:32:12 GMT"),
-    ] {
-        let app = tdarr(fixture_text("tdarr", version, "server-log.txt"), date);
+    for version in VERSIONS {
+        let date = http_date(&fixture("tdarr", version, "facts.json")["utc_now"]);
+        let app = tdarr(
+            fixture_text("tdarr", version, "server-log.txt"),
+            date.leak(),
+        );
         let home = Home::with_config(&tdarr_config(&app.url));
         let run = run_at(
             &home,
-            "2026-12-27T21:40:00Z",
+            "2026-12-27T23:30:00Z",
             &["logs", "tdarr", "--errors"],
         );
         let [zone, applied, ..] = coverage(&run);
@@ -455,7 +447,7 @@ fn the_recorded_log_of_tdarr_is_read() {
         assert!(
             times(&run)
                 .iter()
-                .all(|time| time.starts_with("2026-12-27T21:"))
+                .all(|time| time.starts_with("2026-12-27T23:"))
         );
         assert!(!run.out.contains("Exit approved"));
         let trace = texts(&run)

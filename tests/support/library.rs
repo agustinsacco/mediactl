@@ -43,6 +43,15 @@ pub fn recorded_json(app: &str, version: &str, name: &str) -> Value {
     serde_json::from_slice(&body).unwrap()
 }
 
+/// The ID in the recorded queue of the download with this word in its name: `SHORT` is stuck, `STALLED` has no source and
+/// `SLOW` is on its way.
+pub fn queue_id(app: &str, version: &str, word: &str) -> String {
+    let queue = recorded_json(app, version, "queue.json");
+    let mut records = queue["records"].as_array().unwrap().iter();
+    let item = records.find(|item| item["title"].as_str().unwrap().contains(word));
+    item.unwrap()["id"].to_string()
+}
+
 pub struct Library {
     app: &'static str,
     version: &'static str,
@@ -62,43 +71,34 @@ pub struct State {
 
 impl Library {
     pub fn new(app: &'static str, version: &'static str) -> Self {
-        let list = |version: &str, name: &str| -> Vec<Value> {
+        let list = |name: &str| -> Vec<Value> {
             let value = recorded_json(app, version, name);
             let items = value.get("records").unwrap_or(&value);
             items.as_array().unwrap().clone()
         };
         let is_radarr = app == "radarr";
         // The recording keeps two profiles. The items use this one.
-        let mut profiles = list(version, "qualityprofile.json");
+        let mut profiles = list("qualityprofile.json");
         profiles.push(json!({"id": 6, "name": "HD - 720p/1080p"}));
         Self {
             app,
             version,
             state: Mutex::new(State {
-                items: list(
-                    version,
-                    if is_radarr {
-                        "movie-list.json"
-                    } else {
-                        "series-list.json"
-                    },
-                ),
-                // The oldest version has no recorded queue, so it has none here: a test must not pass for a version
-                // with the answers of another one.
-                queue: if version == "latest" {
-                    list(version, "queue.json")
+                items: list(if is_radarr {
+                    "movie-list.json"
                 } else {
-                    Vec::new()
-                },
+                    "series-list.json"
+                }),
+                queue: list("queue.json"),
                 blocklist: Vec::new(),
                 episodes: if is_radarr {
                     Vec::new()
                 } else {
-                    list(version, "episodes.json")
+                    list("episodes.json")
                 },
                 profiles,
-                root_folders: list(version, "rootfolder.json"),
-                releases: list(version, "releases.json"),
+                root_folders: list("rootfolder.json"),
+                releases: list("releases.json"),
             }),
         }
     }
@@ -127,7 +127,7 @@ impl Library {
 
     pub fn reply(&self, request: &Seen) -> Reply {
         if request.header("x-api-key") != Some(RADARR_KEY) {
-            return self.recorded("wrong-key.json");
+            return self.recorded("wrong-key.txt");
         }
         let path = request.path().strip_prefix("/api/v3/").unwrap_or("");
         let parts: Vec<&str> = path.split('/').collect();
@@ -201,10 +201,9 @@ impl Library {
                 })
             }
             ("GET", ["queue"]) => page(&state.queue, request),
-            ("DELETE", ["queue", id]) => remove(self.app, &mut state, id, request),
+            ("DELETE", ["queue", id]) => self.remove(&mut state, id, request),
             ("GET", ["blocklist"]) => page(&state.blocklist, request),
-            // The oldest version has no recording of it.
-            ("GET", ["history", "since"]) if self.version == "latest" => {
+            ("GET", ["history", "since"]) => {
                 // This call gives the oldest first.
                 let mut records = recorded_json(self.app, self.version, "history.json")["records"]
                     .as_array()
@@ -218,8 +217,7 @@ impl Library {
                 self.recorded("indexer-testall-after-changed-put.json")
             }
             ("POST", ["command"]) => {
-                // Not recorded for the oldest version.
-                let mut answer = recorded_json(self.app, "latest", "command-search.json");
+                let mut answer = recorded_json(self.app, self.version, "command-search.json");
                 answer["name"] = request.json()["name"].clone();
                 Reply::json(&answer).status(201)
             }
@@ -280,6 +278,42 @@ impl Library {
         state.items.push(body.clone());
         Reply::json(&body).status(201)
     }
+
+    /// Like the app: every item of the same download goes, and only what the app grabbed itself is blocked.
+    fn remove(&self, state: &mut State, id: &str, request: &Seen) -> Reply {
+        let Some(item) = state
+            .queue
+            .iter()
+            .find(|entry| is_number(&entry["id"], id))
+            .cloned()
+        else {
+            return self.recorded("queue-delete-unknown.json");
+        };
+        let is_same = |entry: &Value| entry["downloadId"] == item["downloadId"];
+        let episodes: Vec<Value> = state
+            .queue
+            .iter()
+            .filter(|entry| is_same(entry))
+            .map(|entry| entry["episodeId"].clone())
+            .collect();
+        state.queue.retain(|entry| !is_same(entry));
+        if request.query("blocklist").as_deref() == Some("true") && item["grabbedElsewhere"] != true
+        {
+            let id = state.blocklist.len() + 1;
+            let mut entry =
+                recorded_json(self.app, self.version, "blocklist.json")["records"][0].clone();
+            entry["id"] = id.into();
+            entry["sourceTitle"] = item["title"].clone();
+            if self.app == "radarr" {
+                entry["movieId"] = item["movieId"].clone();
+            } else {
+                entry["seriesId"] = item["seriesId"].clone();
+                entry["episodeIds"] = episodes.into();
+            }
+            state.blocklist.insert(0, entry);
+        }
+        self.recorded("queue-delete-blocklist.txt")
+    }
 }
 
 /// Whether this is the number that a path or a query names.
@@ -309,40 +343,6 @@ fn page(items: &[Value], request: &Seen) -> Reply {
     Reply::json(
         &json!({"page": page, "pageSize": size, "totalRecords": items.len(), "records": records}),
     )
-}
-
-/// Like the app: every item of the same download goes, and only what the app grabbed itself is blocked.
-fn remove(app: &str, state: &mut State, id: &str, request: &Seen) -> Reply {
-    let Some(item) = state
-        .queue
-        .iter()
-        .find(|entry| is_number(&entry["id"], id))
-        .cloned()
-    else {
-        return not_found();
-    };
-    let is_same = |entry: &Value| entry["downloadId"] == item["downloadId"];
-    let episodes: Vec<Value> = state
-        .queue
-        .iter()
-        .filter(|entry| is_same(entry))
-        .map(|entry| entry["episodeId"].clone())
-        .collect();
-    state.queue.retain(|entry| !is_same(entry));
-    if request.query("blocklist").as_deref() == Some("true") && item["grabbedElsewhere"] != true {
-        let id = state.blocklist.len() + 1;
-        let mut entry = recorded_json(app, "latest", "blocklist.json")["records"][0].clone();
-        entry["id"] = id.into();
-        entry["sourceTitle"] = item["title"].clone();
-        if app == "radarr" {
-            entry["movieId"] = item["movieId"].clone();
-        } else {
-            entry["seriesId"] = item["seriesId"].clone();
-            entry["episodeIds"] = episodes.into();
-        }
-        state.blocklist.insert(0, entry);
-    }
-    Reply::text(200, "")
 }
 
 /// A config with these services: name and address. They all have the same key, and one second of patience.

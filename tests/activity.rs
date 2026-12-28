@@ -5,13 +5,11 @@ mod support;
 use std::net::TcpListener;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use jiff::{Timestamp, ToSpan as _};
 use serde_json::{Value, json};
 use support::apps::{self, TRANSMISSION_PASSWORD};
-use support::library::{Library, VERSIONS, home, recorded, recorded_json, writes};
+use support::library::{Library, VERSIONS, home, queue_id, recorded, recorded_json, writes};
 use support::{Clock, FakeApp, Home, Input, Reply};
-
-const STUCK: &str = "464578740";
-const STALLED: &str = "492462061";
 
 fn unused_address() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -81,35 +79,48 @@ fn one_broken_service_does_not_hide_the_other() {
 
 #[test]
 fn queue_shows_the_stuck_download_first_with_its_reason() {
-    let (_radarr, _sonarr, home) = both("latest");
-    let run = home.run(&["queue"]);
-    assert_eq!((run.code, &run.json["total"]), (0, &json!(6)));
-    let list = items(&run.json);
-    for (item, service) in list.iter().zip(["radarr", "sonarr"]) {
-        assert_eq!(item["service"], service);
+    // The oldest version puts an entry without a reason before the real one. Its title is shown.
+    const TITLES: [&str; 2] = [
+        "One or more movies expected in this release were not imported or missing",
+        "One or more episodes expected in this release were not imported or missing from the release",
+    ];
+    for (version, first) in [
+        ("oldest", TITLES),
+        ("latest", ["No audio tracks detected"; 2]),
+    ] {
+        let (_radarr, _sonarr, home) = both(version);
+        let run = home.run(&["queue"]);
+        assert_eq!((run.code, &run.json["total"]), (0, &json!(6)));
+        let list = items(&run.json);
+        for ((item, service), first) in list.iter().zip(["radarr", "sonarr"]).zip(first) {
+            assert_eq!(item["service"], service);
+            assert_eq!(item["messages"], json!([first, "Sample"]), "{version}");
+            assert_eq!(
+                [&item["state"], &item["health"], &item["progress"]],
+                [&json!("importPending"), &json!("warning"), &json!(1.0)]
+            );
+        }
+        let find = |word| {
+            let id: u32 = queue_id("radarr", version, word).parse().unwrap();
+            list.iter().find(|item| item["id"] == id).unwrap()
+        };
+        let slow = find("SLOW");
+        assert!(slow["eta_seconds"].as_u64().unwrap() > 300);
+        assert!(slow["progress"].as_f64().unwrap() < 0.05);
+        assert_eq!(slow["media_id"], 1);
+        assert_eq!(find("STALLED")["eta_seconds"], Value::Null);
+        let text = home
+            .run(&["queue", "--service", "radarr", "--limit", "1", "-o", "text"])
+            .out;
+        let id = queue_id("radarr", version, "SHORT");
         assert_eq!(
-            item["messages"],
-            json!(["No audio tracks detected", "Sample"])
-        );
-        assert_eq!(
-            [&item["state"], &item["health"], &item["progress"]],
-            [&json!("importPending"), &json!("warning"), &json!(1.0)]
+            text,
+            format!(
+                "radarr  id={id}  importPending  100%  eta=-  Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT.mkv\n  ! {}\n  ! Sample\n1 of 3. Add --limit for more\n",
+                first[0]
+            )
         );
     }
-    let slow = list.iter().find(|item| item["id"] == 193_770_066).unwrap();
-    assert_eq!(
-        [&slow["eta_seconds"], &slow["progress"], &slow["media_id"]],
-        [&json!(512), &json!(0.0), &json!(1)]
-    );
-    let stalled = list.iter().find(|item| item["id"] == 492_462_061).unwrap();
-    assert_eq!(stalled["eta_seconds"], Value::Null);
-    let text = home
-        .run(&["queue", "--service", "radarr", "--limit", "1", "-o", "text"])
-        .out;
-    assert_eq!(
-        text,
-        "radarr  id=464578740  importPending  100%  eta=-  Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT.mkv\n  ! No audio tracks detected\n  ! Sample\n1 of 3. Add --limit for more\n"
-    );
 }
 
 #[test]
@@ -227,8 +238,13 @@ fn a_queue_that_ends_before_its_total_is_an_error() {
 fn a_link_in_a_title_is_cut_everywhere() {
     const TITLE: &str = "Movie http://t.example/pass-in-title/x";
     const CUT: &str = "Movie http://t.example/...";
+    let stalled = queue_id("radarr", "latest", "STALLED");
     let fake = Library::new("radarr", "latest")
-        .with(|state| state.queue[1]["title"] = TITLE.into())
+        .with(|state| {
+            for item in &mut state.queue {
+                item["title"] = TITLE.into();
+            }
+        })
         .start_with(|request| {
             request.path().ends_with("history/since").then(|| {
                 Reply::json(&json!([
@@ -245,7 +261,7 @@ fn a_link_in_a_title_is_cut_everywhere() {
     for command in ["queue", "history"] {
         shown.push_str(&home.run(&[command, "-o", "text"]).out);
     }
-    let retried = home.run(&["queue", "retry", STALLED]);
+    let retried = home.run(&["queue", "retry", &stalled]);
     assert_eq!(retried.json["title"], CUT);
     shown.push_str(&retried.out);
 
@@ -275,47 +291,46 @@ fn an_empty_queue_is_a_result() {
 
 #[test]
 fn retry_removes_blocks_and_searches() {
-    // Nothing of this is recorded for the oldest version.
-    let (radarr, sonarr, home) = both("latest");
-    let run = home.run(&["queue", "retry", STALLED, "--service", "radarr"]);
-    assert_eq!(run.code, 0, "{}", run.err);
-    for step in ["changed", "removed", "blocklisted", "search_started"] {
-        assert_eq!(run.json[step], true, "{step}");
+    for version in VERSIONS {
+        let (radarr, sonarr, home) = both(version);
+        for (app, fake, search) in [
+            (
+                "radarr",
+                &radarr,
+                r#"POST command {"movieIds":[3],"name":"MoviesSearch"}"#,
+            ),
+            (
+                "sonarr",
+                &sonarr,
+                r#"POST command {"episodeIds":[3],"name":"EpisodeSearch"}"#,
+            ),
+        ] {
+            let stalled = queue_id(app, version, "STALLED");
+            let argv = ["queue", "retry", &stalled, "--service", app];
+            let run = home.run(&argv);
+            assert_eq!(run.code, 0, "{version}: {}", run.err);
+            for step in ["changed", "removed", "blocklisted", "search_started"] {
+                assert_eq!(run.json[step], true, "{step}");
+            }
+            assert_eq!(run.json["problem"], Value::Null);
+            let removal = format!(
+                "DELETE queue/{stalled}?removeFromClient=true&blocklist=true&skipRedownload=true"
+            );
+            assert_eq!(writes(fake), [removal.as_str(), search]);
+            assert_eq!(home.run(&argv).kind(), "not_found");
+            assert_eq!(writes(fake).len(), 2);
+        }
+        let run = home.run(&["queue", "retry", "1"]);
+        assert_eq!(run.kind(), "usage", "an ID says nothing about its service");
+        assert!(run.hint().contains("radarr, sonarr"));
     }
-    assert_eq!(run.json["problem"], Value::Null);
-    assert_eq!(
-        writes(&radarr),
-        [
-            "DELETE queue/492462061?removeFromClient=true&blocklist=true&skipRedownload=true",
-            r#"POST command {"movieIds":[3],"name":"MoviesSearch"}"#,
-        ]
-    );
-    assert_eq!(
-        home.run(&["queue", "retry", STALLED, "--service", "radarr"])
-            .kind(),
-        "not_found"
-    );
-    assert_eq!(writes(&radarr).len(), 2);
-
-    assert_eq!(
-        home.run(&["queue", "retry", "398851302", "--service", "sonarr"])
-            .json["blocklisted"],
-        true
-    );
-    assert_eq!(
-        writes(&sonarr)[1],
-        r#"POST command {"episodeIds":[3],"name":"EpisodeSearch"}"#
-    );
-    let run = home.run(&["queue", "retry", "398851302"]);
-    assert_eq!(run.kind(), "usage", "an ID says nothing about its service");
-    assert!(run.hint().contains("radarr, sonarr"));
 }
 
 #[test]
 fn retry_never_ignores_an_option_before_it() {
     let (radarr, sonarr, home) = both("latest");
     for option in [["--service", "radarr"], ["--limit", "5"]] {
-        let run = home.run(&["queue", option[0], option[1], "retry", STALLED]);
+        let run = home.run(&["queue", option[0], option[1], "retry", "1"]);
         assert_eq!(run.kind(), "usage");
         assert!(run.err.contains("after retry"), "{}", run.err);
     }
@@ -381,7 +396,8 @@ fn retry_says_which_step_failed() {
                 .then(|| reply.clone())
         })
     };
-    let retry = |fake: &FakeApp| home(&[("radarr", &fake.url)]).run(&["queue", "retry", STALLED]);
+    let stalled = queue_id("radarr", "latest", "STALLED");
+    let retry = |fake: &FakeApp| home(&[("radarr", &fake.url)]).run(&["queue", "retry", &stalled]);
 
     let run = retry(&failing("POST", "command", true, Reply::text(500, "")));
     assert_eq!((run.code, run.kind().as_str()), (12, "partial"));
@@ -445,7 +461,8 @@ fn retry_says_which_step_failed() {
 fn a_removal_without_an_answer_names_the_search_too() {
     let fake = Library::new("radarr", "latest")
         .start_with(|request| (request.method == "DELETE").then(Reply::dropped));
-    let run = home(&[("radarr", &fake.url)]).run(&["queue", "retry", STALLED]);
+    let stalled = queue_id("radarr", "latest", "STALLED");
+    let run = home(&[("radarr", &fake.url)]).run(&["queue", "retry", &stalled]);
     assert_eq!(run.kind(), "unknown_outcome");
     // The app was told not to search, so nothing does it when the item is gone.
     for command in [
@@ -487,23 +504,30 @@ fn the_hint_after_a_failed_search_is_no_wider_than_it_must_be() {
 
 #[test]
 fn retry_is_honest_about_what_the_app_can_not_do() {
+    let [stuck, stalled] = ["SHORT", "STALLED"].map(|word| queue_id("radarr", "latest", word));
     let fake = Library::new("radarr", "latest")
         .with(|state| {
-            state.queue[0]["grabbedElsewhere"] = true.into();
-            state.queue[1]["movieId"] = Value::Null;
+            for item in &mut state.queue {
+                let title = item["title"].as_str().unwrap();
+                if title.contains("SHORT") {
+                    item["grabbedElsewhere"] = true.into();
+                } else if title.contains("STALLED") {
+                    item["movieId"] = Value::Null;
+                }
+            }
             // An older entry for the same movie does not count.
             state.blocklist = vec![json!({"id": 1, "movieId": 3})];
         })
         .start();
     let home = home(&[("radarr", &fake.url)]);
-    let run = home.run(&["queue", "retry", STALLED]);
+    let run = home.run(&["queue", "retry", &stalled]);
     assert_eq!(run.kind(), "not_found");
     assert_eq!(
         writes(&fake),
         Vec::<String>::new(),
         "an unknown item can't be searched for"
     );
-    let run = home.run(&["queue", "retry", STUCK]);
+    let run = home.run(&["queue", "retry", &stuck]);
     assert_eq!(
         (
             run.code,
@@ -516,7 +540,13 @@ fn retry_is_honest_about_what_the_app_can_not_do() {
 
 #[test]
 fn history_has_the_same_types_for_both_apps() {
-    let (radarr, _sonarr, home) = both("latest");
+    for version in VERSIONS {
+        history_has_the_same_types(version);
+    }
+}
+
+fn history_has_the_same_types(version: &'static str) {
+    let (radarr, _sonarr, home) = both(version);
     let all = home.run(&["history", "--since", "2026-12-01", "--limit", "100"]);
     let list = items(&all.json);
     assert_eq!((all.code, list.len()), (0, 18));
@@ -569,14 +599,17 @@ fn history_has_the_same_types_for_both_apps() {
 #[test]
 fn history_ends_at_since() {
     let (_radarr, _sonarr, home) = both("latest");
+    let newest_at = &recorded_json("radarr", "latest", "history.json")["records"][0]["date"];
+    let newest_at: Timestamp = newest_at.as_str().unwrap().parse().unwrap();
+    let after = newest_at + 1.second();
     let newest = |since: &str| {
         home.run(&["history", "--service", "radarr", "--since", since])
             .json["total"]
             .clone()
     };
     // The fake gives everything, so mediactl itself keeps the limit.
-    assert_eq!(newest("2026-12-27T21:19:13Z"), 1);
-    assert_eq!(newest("2026-12-27T21:19:14Z"), 0);
+    assert_eq!(newest(&newest_at.to_string()), 1);
+    assert_eq!(newest(&after.to_string()), 0);
     let cut = home
         .run(&["history", "--since", "2026-12-01", "--limit", "2"])
         .json;
@@ -599,7 +632,9 @@ fn history_ends_at_since() {
 
 #[test]
 fn history_asks_for_whole_seconds() {
-    let fake = Library::new("radarr", "latest").start();
+    let fake = FakeApp::start(|_| {
+        Reply::json(&json!([{"id": 1, "date": "2026-12-27T21:19:13Z", "eventType": "grabbed"}]))
+    });
     let clock = Clock::at("2026-12-28T21:19:13.123456789Z");
     let input = Input {
         clock: Some(&clock),

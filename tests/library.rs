@@ -6,11 +6,12 @@ use std::net::TcpListener;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::{Value, json};
-use support::library::{Library, VERSIONS, home, recorded, writes};
+use support::library::{Library, VERSIONS, home, recorded, recorded_json, writes};
 use support::{FakeApp, Home, Reply};
 
 const NEW_MOVIE: &str = "1627969";
-const NEW_SHOW: &str = "70919";
+const NEW_SHOW: &str = "71547";
+const SEASONS_OF_NEW_SHOW: [u32; 4] = [0, 1, 2, 3];
 
 fn unused_address() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -161,7 +162,7 @@ fn find_shows_the_external_id_and_the_library_state() {
             [&json!(170_551), &json!(1)],
             "{version}"
         );
-        assert_eq!(items[1]["seasons"], json!([0, 1, 2, 3, 4, 5]));
+        assert_eq!(items[1]["seasons"], json!(SEASONS_OF_NEW_SHOW));
         assert_eq!(
             [&items[1]["id"], &items[1]["monitored"]],
             [&Value::Null, &Value::Null]
@@ -262,8 +263,7 @@ fn add_sends_the_lookup_with_the_choices() {
             .collect();
         assert_eq!(sent.len(), 1, "the app searches by itself after an add");
         let body = sent[0].json();
-        let mut expected =
-            support::library::recorded_json("radarr", version, "movie-lookup.json")[1].clone();
+        let mut expected = recorded_json("radarr", version, "movie-lookup.json")[1].clone();
         for (name, value) in [
             ("qualityProfileId", json!(2)),
             ("rootFolderPath", json!("/data/movies")),
@@ -318,7 +318,7 @@ fn add_sends_the_lookup_with_the_choices() {
                 &body["monitored"]
             ],
             [
-                &json!(70919),
+                &json!(71_547),
                 &json!("anime"),
                 &json!(2),
                 &json!("/data/shows"),
@@ -326,7 +326,10 @@ fn add_sends_the_lookup_with_the_choices() {
                 &json!(true)
             ]
         );
-        assert_eq!(body["seasons"].as_array().unwrap().len(), 6);
+        assert_eq!(
+            body["seasons"].as_array().unwrap().len(),
+            SEASONS_OF_NEW_SHOW.len()
+        );
     });
 }
 
@@ -579,11 +582,14 @@ fn a_change_without_an_answer_is_not_sent_again() {
 
 #[test]
 fn search_sends_the_right_command() {
-    each_version("radarr", |_, fake, home| {
+    each_version("radarr", |version, fake, home| {
         let run = home.run(&["movie", "search", "2"]);
         assert_eq!(
             [&run.json["title"], &run.json["command_id"]],
-            [&json!("Sintel"), &json!(13)]
+            [
+                &json!("Sintel"),
+                &recorded_json("radarr", version, "command-search.json")["id"]
+            ]
         );
         assert_eq!(
             writes(fake),
@@ -662,8 +668,7 @@ fn monitor_changes_one_season_once() {
         .collect();
     assert_eq!(puts.len(), 2);
     assert_eq!(puts[0].path(), "/api/v3/series/1");
-    let mut expected =
-        support::library::recorded_json("sonarr", "latest", "series-list.json")[0].clone();
+    let mut expected = recorded_json("sonarr", "latest", "series-list.json")[0].clone();
     expected["seasons"]
         .as_array_mut()
         .unwrap()

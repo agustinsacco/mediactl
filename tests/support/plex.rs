@@ -2,6 +2,7 @@
 
 use std::io::{Cursor, Write as _};
 
+use jiff::Timestamp;
 use serde_json::Value;
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
@@ -22,6 +23,12 @@ pub fn fixture_text(app: &str, version: &str, name: &str) -> String {
 
 pub fn fixture(app: &str, version: &str, name: &str) -> Value {
     serde_json::from_str(&fixture_text(app, version, name)).unwrap()
+}
+
+/// A recorded time as a `Date` header has it.
+pub fn http_date(time: &Value) -> String {
+    let time: Timestamp = time.as_str().unwrap().parse().unwrap();
+    time.strftime("%a, %d %b %Y %H:%M:%S GMT").to_string()
 }
 
 /// The services of a config with one Plex.
@@ -71,11 +78,8 @@ pub fn recorded_reply(version: &str, request: &Seen) -> Reply {
                     ),
                 })
                 .collect();
-            let date = match version {
-                "oldest" => "Sun, 27 Dec 2026 21:25:40 GMT",
-                _ => "Sun, 27 Dec 2026 21:20:51 GMT",
-            };
-            bundle(&files, date)
+            let now = &fixture("plex", version, "facts.json")["log_time"]["utc_now"];
+            bundle(&files, &http_date(now))
         }
         _ => Reply::text(404, &fixture_text("plex", version, "unknown-path.txt"))
             .header("Content-Type", "text/html"),

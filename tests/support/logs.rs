@@ -45,17 +45,26 @@ pub fn arr_with_files(files: Files) -> FakeApp {
     })
 }
 
-/// The recorded log file of a real app.
-pub fn recorded_arr(app: &'static str) -> FakeApp {
-    let (name, written) = match app {
-        "radarr" => ("radarr.txt", "2026-12-27T21:19:13Z"),
-        _ => ("sonarr.txt", "2026-12-27T21:19:58Z"),
+/// The recorded log file of a real app. The recording has the last lines only, which are a part of one stack trace. The
+/// first line of that entry comes from the recorded table and the recorded local time.
+pub fn recorded_arr(app: &'static str, version: &str) -> FakeApp {
+    let name = match app {
+        "radarr" => "radarr.txt",
+        _ => "sonarr.txt",
     };
-    arr_with_files(vec![(
-        name,
-        written,
-        fixture_text(app, "latest", "log-file-tail.txt"),
-    )])
+    let files = fixture(app, version, "log-file-list.json");
+    let written = files[0]["lastWriteTime"].as_str().unwrap().to_owned();
+    let facts = fixture(app, version, "facts.json");
+    let time = facts["log_times"]["newest_line_in_file"].as_str().unwrap();
+    let table = fixture(app, version, "log.json");
+    let entry = |index: usize, level: &str| {
+        let record = &table["records"][index];
+        let [logger, message] = ["logger", "message"].map(|name| record[name].as_str().unwrap());
+        format!("{time}|{level}|{logger}|{message}\n")
+    };
+    let trace = fixture_text(app, version, "log-file-tail.txt");
+    let log = format!("{}{}\n{trace}", entry(3, "Info"), entry(0, "Fatal"));
+    arr_with_files(vec![(name, written.leak(), log)])
 }
 
 /// The table that `errors` reads. It pages, sorts and filters as the app does.
