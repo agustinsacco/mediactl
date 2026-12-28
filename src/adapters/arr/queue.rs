@@ -69,6 +69,8 @@ pub struct Download {
     /// The first item of the app. Any of `ids` works for a removal.
     pub id: u32,
     pub ids: Vec<u32>,
+    /// The ID in the download client: for a torrent its info hash.
+    pub download_id: Option<String>,
     /// `None` when the app does not know what the download is for.
     pub movie_id: Option<u32>,
     pub show_id: Option<u32>,
@@ -261,6 +263,7 @@ fn download(record: QueueRecord) -> Download {
     Download {
         id: record.id,
         ids: vec![record.id],
+        download_id: record.download_id.clone().filter(|id| !id.is_empty()),
         movie_id: record.movie_id.filter(|id| *id > 0),
         show_id: record.series_id.filter(|id| *id > 0),
         season: record.season_number,

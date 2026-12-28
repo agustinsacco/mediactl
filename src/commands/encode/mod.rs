@@ -6,7 +6,7 @@ mod guard;
 mod status;
 
 pub use errors::{FailedEncode, failed_since};
-pub use guard::{GuardWarning, warnings_since};
+pub use guard::{GuardWarning, guarded_tdarr, warnings_since};
 
 use super::meta::{CHANGED, CommandMeta, Field, Output, PROBLEM, Scope, field};
 use super::{Limit, OneService};

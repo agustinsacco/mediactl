@@ -69,6 +69,17 @@ impl ArrClient {
         Ok(Self { http })
     }
 
+    /// What the app itself says is wrong, in its words.
+    pub fn health_problems(&self) -> Result<Vec<String>> {
+        let health: Vec<Health> = self.read("health").json()?;
+        let is_problem = |item: &Health| !matches!(item.r#type.as_str(), "ok" | "notice");
+        Ok(health
+            .into_iter()
+            .filter(is_problem)
+            .map(|item| item.message)
+            .collect())
+    }
+
     /// The name of the service, for messages.
     pub fn name(&self) -> &str {
         self.http.name()

@@ -127,6 +127,11 @@ fn tdarr_of_guard(config: &Config) -> Result<&Service> {
     service(config, App::Tdarr, config.guard.tdarr.as_deref())
 }
 
+/// The Tdarr that the guard works on. `None` when there is none, or the config does not say which.
+pub fn guarded_tdarr(config: &Config) -> Option<&Service> {
+    tdarr_of_guard(config).ok()
+}
+
 fn tdarr_names(config: &Config) -> Vec<String> {
     let tdarrs = config
         .services()

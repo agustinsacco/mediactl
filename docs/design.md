@@ -100,7 +100,7 @@ Each command declares a scope in its metadata. `--service` is an option of the c
 - **`one(type)`**: movie, show, plex, encode (except guard, whose services are in `[guard]`), torrents, queue retry, logs, api, secret set. `--service NAME`, else the only service of that type, else the one with `default = true`, else `usage` with the names. A name of another type is `usage`.
 - **`many(types)`**: status, errors, doctor, queue, history, indexers, config. Every configured service of those types, or only the named ones; `--service` may repeat.
 
-In `status` and `doctor`, each item is a service, with `problem: null | {kind,message,hint}`. The other `many` commands add `"services": [{"service","type","problem"}]` to the list, and every item has `service`. They exit 0 when at least one selected service answered. When all failed, they fail with the first one's kind. `status`, `doctor` and `errors` are reports: they never fail because a service is down.
+In `status` and `doctor`, each item is a service, with `problem: null | {kind,message,hint}`. `errors` has `sections` instead, see below. The other `many` commands add `"services": [{"service","type","problem"}]` to the list, and every item has `service`. They exit 0 when at least one selected service answered. When all failed, they fail with the first one's kind. `status`, `doctor` and `errors` are reports: they never fail because a service is down.
 
 ### Time values
 
@@ -236,7 +236,7 @@ Service names match `^[a-z][a-z0-9-]{0,40}$`. The environment name is `MEDIACTL_
 | Command | Behavior |
 |---|---|
 | `status` | One line per service: up, version, facts, warnings. `queued` counts downloads, as `queue` does |
-| `errors [--since 24h]` | Everything that went wrong, grouped and counted: app health, stuck queue items, failed downloads, torrent errors, log errors of every service that has a log source, failed encodes, failed checks. It runs the checks. Each section is independent; one that could not be read is a `problem`, not silence. Items: `{service, kind, message, count, last_at}` |
+| `errors [--since 24h] [--service S] [--limit N]` | Everything that went wrong, grouped and counted, see below |
 | `queue [--service S] [--limit N]` | Radarr and Sonarr queues with progress, ETA and messages, stuck items first. It reads every page and includes items that the app can't match. A season pack is one item. When the queue changes between two pages it is read again, at most three times in all; after that the service has a `problem`, because items could be missing |
 | `queue retry <id> --service S` M | Remove from the client with its data, blocklist, search again. The result has `removed`, `blocklisted` and `search_started`; `null` means that it is not known. When a step after the removal fails, the exit is `partial`. An item that the app can't match is `not_found`, and nothing is changed. When the removal gets no answer, the hint names the queue and the search to start if the item is gone |
 | `torrents` | Progress, state, rates, peers, ratio, error |
@@ -244,6 +244,25 @@ Service names match `^[a-z][a-z0-9-]{0,40}$`. The environment name is `MEDIACTL_
 | `history [--service S] [--since 7d] [--type T] [--limit N]` | `grabbed`, `imported`, `failed`, `deleted`, `renamed`, `ignored` |
 | `logs <service\|source> [--since 1h] [--grep RE] [--errors] [--limit 200]` | From the configured or built-in source. Says so when the source can't reach back to `--since` |
 | `check [name]...` | Runs the commands in `[checks]`. Exit code 0 is a pass, a time-out is a failure. Returns `{name, passed, exit_code, duration_seconds, output, output_truncated, problem}`; `output` is the last 64 KiB, without colours and control characters. `exit_code` is `null` and `problem` says why when the check did not start, did not end in time or was stopped by a signal |
+
+**`errors`** reads these sections side by side. Its items are `{service, kind, message, count, last_at}`, and `kind` is the section:
+
+| Kind | What |
+|---|---|
+| `health` | What Radarr and Sonarr say about themselves, without notices, and the warnings that `status` shows for the others |
+| `queue` | Stuck downloads |
+| `torrent` | Torrents with an error, grouped by the error |
+| `check` | Failed checks. `errors` runs them |
+| `download` | Failed downloads since `--since`. A season pack counts once |
+| `encode` | Files in error and failed jobs since `--since`, grouped by cause. A job that was only cancelled, and whose file is not in error, is no failure. The reports of the first 40 are read, and the rest is one item with their number |
+| `guard` | Warnings of the guard since `--since` |
+| `log` | Warnings and errors since `--since` in every log source, without known harmless lines |
+
+- `health`, `queue` and `torrent` are wrong now, whatever `--since` is, and their `last_at` is `null`.
+- `sections` lists everything that was read: `{section, service, problem}` and the four fields of a log. A section that can't be read is a `problem` there and never silence.
+- `ok` is true, and the exit is 0, only when nothing was found and every section was read. A log that does not reach back to `--since` is not a problem: `reaches_since` and the text say it.
+- The same cause in two sections is one item only when that is certain: a torrent with the info hash of a queue item that repeats its error, and a health warning that the log of the same service has word for word. Otherwise there are two.
+- `--service` leaves out the checks and the sources in `[logs.sources]`, because they belong to no service. The guard belongs to its Tdarr.
 
 ### Download
 

@@ -38,6 +38,7 @@ struct HistoryRecord {
     series_id: Option<u32>,
     episode_id: Option<u32>,
     source_title: Option<String>,
+    download_id: Option<String>,
     quality: Option<QualityOf>,
     date: String,
     event_type: String,
@@ -55,6 +56,8 @@ pub struct Event {
     pub app_kind: String,
     /// The name of the release, or the path of the file.
     pub title: Option<String>,
+    /// The same for each episode of a season pack.
+    pub download_id: Option<String>,
     pub quality: Option<String>,
     pub movie_id: Option<u32>,
     pub show_id: Option<u32>,
@@ -110,6 +113,7 @@ fn event(record: HistoryRecord) -> Option<Event> {
         message: detail(&["message", "reason"]),
         app_kind: record.event_type,
         title: record.source_title.as_deref().map(without_links),
+        download_id: record.download_id.filter(|id| !id.is_empty()),
         quality: record
             .quality
             .and_then(|quality| quality.name().map(str::to_owned)),

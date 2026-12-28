@@ -76,7 +76,7 @@ pub fn arr_with_table(records: Vec<Value>) -> FakeApp {
     })
 }
 
-fn table_page(records: &[Value], request: &Seen) -> Reply {
+pub fn table_page(records: &[Value], request: &Seen) -> Reply {
     let number = |name: &str| -> usize { request.query(name).unwrap().parse().unwrap() };
     let (page, size) = (number("page"), number("pageSize"));
     let warnings_only = request.query("level").as_deref() == Some("warn");

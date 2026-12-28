@@ -107,6 +107,12 @@ fn the_metadata_is_complete() {
         "show search",
         "show grab",
         "show monitor",
+        "plex scan",
+        "encode pause",
+        "encode resume",
+        "encode guard",
+        "config export",
+        "config apply",
     ] {
         assert!(mutating.contains(&name), "{name} changes something");
     }
@@ -114,6 +120,15 @@ fn the_metadata_is_complete() {
         "discover",
         "doctor",
         "status",
+        "errors",
+        "check",
+        "logs",
+        "encode status",
+        "encode errors",
+        "encode job",
+        "plex sessions",
+        "plex access",
+        "config diff",
         "secret list",
         "schema",
         "skill show",

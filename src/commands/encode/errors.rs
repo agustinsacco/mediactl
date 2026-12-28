@@ -100,6 +100,15 @@ pub struct FailedEncode {
     pub cause: Result<Option<String>>,
 }
 
+const CANCELLED: &str = "cancelled by a person or the guard";
+
+impl FailedEncode {
+    /// The guard cancels encodes while Plex needs the machine, and queues them again. That is no failure.
+    pub fn was_only_cancelled(&self) -> bool {
+        self.is_file_in_error == Some(false) && self.cause == Ok(Some(CANCELLED.to_owned()))
+    }
+}
+
 /// The failed encodes since a time, at most `limit` of them, and how many there are. Files that still are in error
 /// come first, then the newest.
 pub fn failed_since(
@@ -374,7 +383,7 @@ fn important_lines(report: &str) -> (String, bool) {
 fn cause(report: &str, file: &str, causes: &[EncodeCause]) -> Option<String> {
     static RULES: LazyLock<Vec<(Regex, &str)>> = LazyLock::new(|| {
         [
-            (r"(?i)cancelled worker|cancelled by user|worker (was )?cancelled|verdict: transcodeCancelled", "cancelled by a person or the guard"),
+            (r"(?i)cancelled worker|cancelled by user|worker (was )?cancelled|verdict: transcodeCancelled", CANCELLED),
             (r"(?i)\bEACCES\b|permission denied", "permission denied"),
             (r"(?i)\bENOSPC\b|no space left on device", "no space left"),
             (

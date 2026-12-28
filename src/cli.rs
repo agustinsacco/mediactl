@@ -9,8 +9,8 @@ use clap::{
 
 use crate::commands::meta::{CommandMeta, Output as CommandOutput};
 use crate::commands::{
-    api, check, completions, config, discover, doctor, encode, history, indexers, init, logs,
-    movie, plex, queue, schema, secret, show, skill, status, torrents,
+    api, check, completions, config, discover, doctor, encode, errors, history, indexers, init,
+    logs, movie, plex, queue, schema, secret, show, skill, status, torrents,
 };
 use crate::core::error::{Error, Result};
 use crate::core::files::Env;
@@ -54,6 +54,7 @@ command_groups! {
 
     // Look
     Status => status,
+    Errors => errors,
     Queue => queue,
     History => history,
     Indexers => indexers,

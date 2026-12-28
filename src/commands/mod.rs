@@ -12,6 +12,7 @@ pub mod secret;
 
 // Look
 pub mod check;
+pub mod errors;
 pub mod history;
 pub mod indexers;
 pub mod logs;

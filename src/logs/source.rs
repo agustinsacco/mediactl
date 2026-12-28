@@ -94,16 +94,33 @@ impl Coverage {
 
     #[must_use]
     pub fn fields(&self) -> CoverageFields {
+        Self::fields_of(Some(self))
+    }
+
+    /// Without a coverage each value is `null`.
+    #[must_use]
+    pub fn fields_of(coverage: Option<&Self>) -> CoverageFields {
         [
             (
                 "time_zone_source",
-                json!(self.zone_source.map(ZoneSource::as_str)),
+                json!(
+                    coverage
+                        .and_then(|it| it.zone_source)
+                        .map(ZoneSource::as_str)
+                ),
             ),
-            ("since_applied", json!(self.since_applied)),
-            ("reaches_since", json!(self.reaches_since)),
+            ("since_applied", json!(coverage.map(|it| it.since_applied))),
+            (
+                "reaches_since",
+                json!(coverage.and_then(|it| it.reaches_since)),
+            ),
             (
                 "oldest_at",
-                json!(self.oldest_at.map(|time| time.to_string())),
+                json!(
+                    coverage
+                        .and_then(|it| it.oldest_at)
+                        .map(|time| time.to_string())
+                ),
             ),
         ]
     }
