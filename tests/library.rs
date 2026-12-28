@@ -943,7 +943,9 @@ fn show_files_has_the_episodes_of_each_file() {
 
 const REPLACE_MOVIE: &[&str] = &["movie", "replace", "1"];
 const REPLACE_EPISODE: &[&str] = &["show", "replace", "1", "1", "2"];
-const REPLACE: [(&str, &[&str], fn(&mut State)); 2] = [
+/// The app, the command, and what gives the app its files.
+type ReplaceCase = (&'static str, &'static [&'static str], fn(&mut State));
+const REPLACE: [ReplaceCase; 2] = [
     ("radarr", REPLACE_MOVIE, with_movie_files),
     ("sonarr", REPLACE_EPISODE, with_episode_files),
 ];
