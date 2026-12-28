@@ -583,7 +583,7 @@ fn access_shows_who_played_what_from_where() {
     played Lab Test Film (2020)  1.5 min
 relay_connections=1
 denied=1: 198.51.100.9 401 (1)
-! The time zone is derived. Times from before a change of daylight saving time are one hour off. Set timezone on the service
+! The time zone is derived. Times from before a change of daylight saving time are one hour off. Set timezone on the service or the log source
 "
     );
 }

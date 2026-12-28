@@ -58,7 +58,7 @@ The config and its directory must not be writable by other users. A config that 
 |---|---|
 | `defaults = { profile = "HD-1080p", root_folder = "/movies" }` | Radarr and Sonarr: what `movie add` and `show add` use without a question |
 | `timezone = "Europe/Madrid"` | The zone of the app, when `logs` can't tell it |
-| `logs = { docker = "transmission" }` | Where the log is. Also `{ kubernetes = { namespace = "media", target = "deploy/plex" } }`, `{ journald = "plexmediaserver" }`, `{ file = "/var/log/app.log" }` or `{ command = ["program", "argument"] }` |
+| `logs = { docker = "transmission" }` | Where the log is. Also `{ kubernetes = { namespace = "media", target = "deploy/plex" } }` (add `kubeconfig = "/path"` when `kubectl` does not find the cluster by itself), `{ journald = "plexmediaserver" }`, `{ file = "/var/log/app.log" }` or `{ command = ["program", "argument"] }`. The last two can also have `timezone` |
 | `also_known_as = ["http://jackett:9117"]` | The address that other apps use for this service. `config apply` needs it to fill in a secret |
 | `plex_tv = false` | Plex: never ask plex.tv |
 | `timeout_seconds = 60` | For a slow app. The default is 30 |
@@ -74,7 +74,7 @@ cancel_running = true                       # also cancel transcodes that run, a
 command = ["/usr/local/bin/check-disk"]     # exit code 0 is a pass
 
 [logs.sources.backup]                       # for `mediactl logs backup` and `mediactl errors`
-journald = "backup.service"
+journald = "backup.service"                 # or file = "/path" with timezone = "Europe/Madrid"
 
 [logs]
 ignore = ["Known and harmless: .*"]         # regular expressions, for --errors

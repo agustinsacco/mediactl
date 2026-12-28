@@ -225,7 +225,7 @@ Service names match `^[a-z][a-z0-9-]{0,40}$`. The environment name is `MEDIACTL_
 
 | Command | Behavior |
 |---|---|
-| `discover [--host H]...` | Default ports on 127.0.0.1 and each `--host`, containers from `docker inspect`, services from `kubectl get services -A`. Each candidate must pass an unauthenticated fingerprint. A container or service that does not answer is still reported, with `reachable: false`. Kubernetes candidates try the load balancer address, then a node port, then the cluster address. Reports address, version (`null` when the app gives it only with a credential), needed secrets (an optional login is `required` when the app refused a call without one), the place of local key files (never their content; of a file in a common place only the port is read), and the container or workload for logs. No network scan, no credentials sent |
+| `discover [--host H]...` | Default ports on 127.0.0.1 and each `--host`, containers from `docker inspect`, services from `kubectl get services -A`. When that fails, `KUBECONFIG` is not set and `~/.kube/config` is there, kubectl is asked once more with that file, because the one of k3s does not look at it. `logs` then names the file as `kubeconfig`. There is no option for another file: a kubeconfig can name a program to run, and an allowed read-only command line must not choose one. Each candidate must pass an unauthenticated fingerprint. A container or service that does not answer is still reported, with `reachable: false`. Kubernetes candidates try the load balancer address, then a node port, then the cluster address. Reports address, version (`null` when the app gives it only with a credential), needed secrets (an optional login is `required` when the app refused a call without one), the place of local key files (never their content; of a file in a common place only the port is read), and the container or workload for logs. No network scan, no credentials sent |
 | `init` M | Wizard on a terminal. Otherwise `--yes`, `--add NAME=URL`, `--secret-ref NAME.FIELD=REF` (`env:VAR`, `file:/path` or a JSON object in the forms of Secrets, never a value), `--secrets-stdin` (one JSON object `{"NAME.FIELD": "value"}`), `--local-keys`, `--no-discover`, `--replace`, `--dry-run`. Idempotent. Never overwrites without `--replace`. Keeps comments. Returns `missing` and `next_steps` |
 | `doctor` | Tests address, credential, version, file permissions, secret strength |
 | `secret set <service>.<field>` M | Hidden prompt, or stdin minus one trailing newline. Never argv. An empty value is `input_required` |
@@ -236,7 +236,7 @@ Service names match `^[a-z][a-z0-9-]{0,40}$`. The environment name is `MEDIACTL_
 
 | Command | Behavior |
 |---|---|
-| `status` | One line per service: up, version, facts, warnings. `queued` counts downloads, as `queue` does |
+| `status` | One line per service: up, version, facts, warnings. `version_note` says why a version is not known: Jackett tells it only behind the login, and `status` runs too often to send a password that could be wrong. Without an admin password in Jackett no login is needed. `doctor` tests the password and has the version. `queued` counts downloads, as `queue` does |
 | `errors [--since 24h] [--service S] [--limit 20]` | Everything that went wrong, grouped and counted, see below |
 | `queue [--service S] [--limit N]` | Radarr and Sonarr queues with progress, ETA and messages, stuck items first. It reads every page and includes items that the app can't match. A season pack is one item. When the queue changes between two pages it is read again, at most three times in all; after that the service has a `problem`, because items could be missing |
 | `queue retry <id> --service S` M | Remove from the client with its data, blocklist, search again. The result has `removed`, `blocklisted` and `search_started`; `null` means that it is not known. When a step after the removal fails, the exit is `partial`. An item that the app can't match is `not_found`, and nothing is changed. When the removal gets no answer, the hint names the queue and the search to start if the item is gone |
@@ -386,14 +386,14 @@ An adapter knows one app: type, default port and path, container image names, se
 
 ## 7. Logs
 
-`LogSource` yields `LogLine { time: Option<Timestamp>, level: Option<Level>, text }`. Sources: `api`, `docker = "name"`, `kubernetes = { namespace, target, context? }`, `journald = "unit"`, `file = "path"`, `command = [...]`. Names that start with `-` are rejected. `[logs.sources.<name>]` defines a source that belongs to no app, for example a backup unit; `logs <name>` and `errors` read it.
+`LogSource` yields `LogLine { time: Option<Timestamp>, level: Option<Level>, text }`. Sources: `api`, `docker = "name"`, `kubernetes = { namespace, target, context?, kubeconfig? }`, `journald = "unit"`, `file = "path"`, `command = [...]`. A path is relative to the config. Names that start with `-` are rejected. `[logs.sources.<name>]` defines a source that belongs to no app, for example a backup unit; `logs <name>` and `errors` read it.
 
-**Time.** Docker and Kubernetes give UTC timestamps. journald uses `-o short-iso-precise`. `errors` reads Radarr and Sonarr from `/api/v3/log`, in UTC. Everything else is the local time of the app: the zone is `timezone` when set. Otherwise it is derived: a local time of the app is compared with the moment that it stands for, and the difference must be within 2 minutes of a multiple of 15 minutes. Otherwise `--since` is not applied, and the result says so. For Tdarr, the local time comes from its clock. For the others it is the time of the newest line, and when that was written is known from:
+**Time.** Docker and Kubernetes give UTC timestamps. journald uses `-o short-iso-precise`. `errors` reads Radarr and Sonarr from `/api/v3/log`, in UTC. Everything else is the local time of the app: the zone is `timezone` when set, first the one of a `file` or `command` source, then the one of the service. Otherwise it is derived: a local time of the app is compared with the moment that it stands for, and the difference must be within 2 minutes of a multiple of 15 minutes. Otherwise `--since` is not applied, and the result says so. For Tdarr, the local time comes from its clock. For the others it is the time of the newest line, and when that was written is known from:
 
 | Source | Time of the newest line |
 |---|---|
 | Radarr, Sonarr | `lastWriteTime` of the log file |
-| `file` | The modification time of the file. It is wrong for a file that was copied or touched later, so set `timezone` when it matters |
+| `file` | The modification time of the file. A copy or a `touch` changes it, and then the difference looks like any zone. So the zone is derived only when it is UTC or the one of this machine |
 | Plex | The HTTP `Date` header, but only when the end of the newest file holds a request of this run, see below. Without debug logging it does not, and the zone is not derived |
 | Tdarr | Not needed, see below |
 | `command` | Not known |

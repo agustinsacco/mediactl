@@ -2,6 +2,7 @@
 
 mod support;
 
+use std::fmt::Write as _;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Barrier, Mutex};
 
@@ -802,7 +803,7 @@ fn the_default_is_short_and_says_what_it_leaves_out() {
     let mut log = String::new();
     for (index, letter) in ('g'..='z').chain('G'..='Z').enumerate() {
         for _ in 0..=index {
-            log += &format!("2026-12-27T23:00:00Z ERROR: {letter} failed\n");
+            writeln!(log, "2026-12-27T23:00:00Z ERROR: {letter} failed").unwrap();
         }
     }
     std::fs::write(home.config_dir().join("nas.log"), log).unwrap();

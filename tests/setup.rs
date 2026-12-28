@@ -351,6 +351,28 @@ fn a_cluster_is_searched_with_kubectl() {
         (&json!(app.url), &json!("1.41.0.8992"))
     );
     assert_eq!(item["source"], "kubernetes media/plex");
+    assert_eq!(
+        item["logs"],
+        json!({"kubernetes": {"namespace": "media", "target": "service/plex"}})
+    );
+
+    // The one of k3s fails for a user who did not name a file.
+    home.add_program(
+        "kubectl",
+        &format!("[ \"$1\" = --kubeconfig ] && [ -r \"$2\" ] && echo '{services}'"),
+    );
+    let run = home.run(&["discover"]);
+    assert_eq!(run.json["items"], json!([]));
+    assert!(run.err.contains("Skipped kubectl"), "{}", run.err);
+    let own = home.directory.path().join("home/.kube/config");
+    fs::create_dir_all(own.parent().unwrap()).unwrap();
+    write(&own, "", 0o600);
+    let run = home.run(&["discover"]);
+    assert_eq!(run.err, "");
+    assert_eq!(
+        run.json["items"][0]["logs"]["kubernetes"]["kubeconfig"],
+        json!(own)
+    );
 }
 
 #[test]
