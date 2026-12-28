@@ -148,6 +148,27 @@ movies() {
   check "three movies" '.total == 3'
 }
 
+# The indexers have nothing for these two, so the searches download nothing. Then they go again, through `api`.
+added_with_a_search() {
+  local id
+  run 0 movie add 9761 --profile "$profile" --root /data/movies
+  check "movie add starts a search" '.changed and .search_started'
+  id=$(movie_id 9761)
+  searched_for() { arr "$1" command | jq -e --arg name "$2" --argjson id "$id" 'any(.[]; .name == $name and ((.body.movieIds? // []) + [.body.seriesId?] | index($id) != null))'; }
+  until_true 60 "Radarr searches for the new movie" searched_for radarr MoviesSearch
+  run 0 api radarr "movie/$id" -X DELETE
+  arr radarr movie | app "api -X DELETE removed the movie" 'all(.[]; .tmdbId != 9761)'
+
+  run 0 show add 78874 --profile "$profile" --root /data/shows --anime
+  check "show add starts a search" '.changed and .search_started'
+  arr sonarr series | app "Sonarr has the show as anime, monitored" '.[] | select(.tvdbId == 78874) | .monitored and .seriesType == "anime"'
+  id=$(arr sonarr series | jq '.[] | select(.tvdbId == 78874) | .id')
+  searches_missing() { arr sonarr command | jq -e --argjson id "$id" 'any(.[]; (.name | test("Search$")) and .body.seriesId? == $id)'; }
+  until_true 60 "Sonarr searches for the new show" searches_missing
+  run 0 api sonarr "series/$id" -X DELETE
+  arr sonarr series | app "api -X DELETE removed the show" 'length == 1'
+}
+
 shows() {
   local id
   look 0 show find 'pioneer one'
@@ -490,6 +511,7 @@ part "secrets" secrets
 part "errors of a healthy stack" healthy_errors
 part "movies" movies
 part "shows" shows
+part "add with a search" added_with_a_search
 part "download a movie" movie_download
 part "download an episode" show_download
 part "stuck downloads" stuck_downloads
