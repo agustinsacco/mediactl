@@ -1,0 +1,23 @@
+[
+ {
+  "id": 1,
+  "isValid": true,
+  "validationFailures": []
+ },
+ {
+  "id": 2,
+  "isValid": true,
+  "validationFailures": []
+ },
+ {
+  "id": 3,
+  "isValid": false,
+  "validationFailures": [
+   {
+    "propertyName": "ApiKey",
+    "errorMessage": "Invalid API Key",
+    "severity": "error"
+   }
+  ]
+ }
+]

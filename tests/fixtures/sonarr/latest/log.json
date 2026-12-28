@@ -1,0 +1,46 @@
+{
+ "page": 1,
+ "pageSize": 20,
+ "sortKey": "time",
+ "sortDirection": "descending",
+ "totalRecords": 56,
+ "records": [
+  {
+   "time": "2026-12-27T21:19:58Z",
+   "level": "info",
+   "logger": "RecycleBinProvider",
+   "message": "Recycling Bin has not been configured, deleting permanently. /data/shows/Pioneer One/Season 1/Pioneer One S01E01 renamed.mkv",
+   "id": 56
+  },
+  {
+   "time": "2026-12-27T21:19:58Z",
+   "level": "info",
+   "logger": "MediaFileDeletionService",
+   "message": "Deleting episode file: /data/shows/Pioneer One/Season 1/Pioneer One S01E01 renamed.mkv",
+   "id": 55
+  },
+  {
+   "time": "2026-12-27T21:19:58Z",
+   "level": "info",
+   "logger": "RenameEpisodeFileService",
+   "message": "1 selected episode files renamed for Pioneer One",
+   "id": 54
+  },
+  {
+   "time": "2026-12-27T21:19:58Z",
+   "level": "info",
+   "logger": "RenameEpisodeFileService",
+   "message": "Renaming 1 files for Pioneer One",
+   "id": 53
+  },
+  {
+   "time": "2026-12-27T21:19:57Z",
+   "exception": "Sonarr.Http.REST.NotFoundException: NotFound\n   at Sonarr.Api.V3.Queue.QueueController.GetTrackedDownload(Int32 queueId) in ./Sonarr.Api.V3/Queue/QueueController.cs:line 378\n   at Sonarr.Api.V3.Queue.QueueController.RemoveAction(Int32 id, Boolean removeFromClient, Boolean blocklist, Boolean skipRedownload, Boolean changeCategory) in ./Sonarr.Api.V3/Queue/QueueController.cs:line 85\n   at Microsoft.Extensions.Internal.ObjectMethodExecutor.<>c__DisplayClass33_0.<WrapVoidMethod>b__0(Object target, Object[] parameters)\n   at Microsoft.AspNetCore.Mvc.Infrastructure.ActionMethodExecutor.VoidResultExecutor.Execute(IActionResultTypeMapper mapper, ObjectMethodExecutor executor, Object controller, Object[] arguments)\n   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.InvokeActionMethodAsync()\n   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.Next(State& next, Scope& scope, Object& state, Boolean& isCompleted)\n   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.InvokeNextActionFilterAsync()\n--- End of stack trace from previous location ---\n   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.Rethrow(ActionExecutedContextSealed context)\n   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.Next(State& next, Scope& scope, Object& state, Boolean& isCompleted)\n   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.InvokeInnerFilterAsync()\n--- End of stack trace from previous location ---\n   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.<InvokeFilterPipelineAsync>g__Awaited|20_0(ResourceInvoker invoker, Task lastTask, State next, Scope scope, Object state, Boolean isCompleted)\n   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.<InvokeAsync>g__Awaited|17_0(ResourceInvoker invoker, Task task, IDisposable scope)\n   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.<InvokeAsync>g__Awaited|17_0(ResourceInvoker invoker, Task task, IDisposable scope)\n   at Microsoft.AspNetCore.Routing.EndpointMiddleware.<Invoke>g__AwaitRequestTask|6_0(Endpoint endpoint, Task requestTask, ILogger logger)\n   at Sonarr.Http.Middleware.BufferingMiddleware.InvokeAsync(HttpContext context) in ./Sonarr.Http/Middleware/BufferingMiddleware.cs:line 28\n   at Sonarr.Http.Middleware.IfModifiedMiddleware.InvokeAsync(HttpContext context) in ./Sonarr.Http/Middleware/IfModifiedMiddleware.cs:line 41\n   at Sonarr.Http.Middleware.CacheHeaderMiddleware.InvokeAsync(HttpContext context) in ./Sonarr.Http/Middleware/CacheHeaderMiddleware.cs:line 33\n   at Sonarr.Http.Middleware.StartingUpMiddleware.InvokeAsync(HttpContext context) in ./Sonarr.Http/Middleware/StartingUpMiddleware.cs:line 38\n   at Sonarr.Http.Middleware.UrlBaseMiddleware.InvokeAsync(HttpContext context) in ./Sonarr.Http/Middleware/UrlBaseMiddleware.cs:line 29\n   at Sonarr.Http.Middleware.VersionMiddleware.InvokeAsync(HttpContext context) in ./Sonarr.Http/Middleware/VersionMiddleware.cs:line 29\n   at Microsoft.AspNetCore.Authorization.Policy.AuthorizationMiddlewareResultHandler.HandleAsync(RequestDelegate next, HttpContext context, AuthorizationPolicy policy, PolicyAuthorizationResult authorizeResult)\n   at Microsoft.AspNetCore.Authorization.AuthorizationMiddleware.Invoke(HttpContext context)\n   at Microsoft.AspNetCore.Authentication.AuthenticationMiddleware.Invoke(HttpContext context)\n   at Microsoft.AspNetCore.Diagnostics.ExceptionHandlerMiddleware.<Invoke>g__Awaited|6_0(ExceptionHandlerMiddleware middleware, HttpContext context, Task task)",
+   "exceptionType": "Sonarr.Http.REST.NotFoundException",
+   "level": "warn",
+   "logger": "SonarrErrorPipeline",
+   "message": "API Error:\nNotFound: NotFound",
+   "id": 52
+  }
+ ]
+}

@@ -1,5 +1,12 @@
 //! Radarr and Sonarr. They share one codebase and the same v3 API.
 
+pub mod history;
+pub mod indexers;
+pub mod library;
+pub mod queue;
+pub mod release_cache;
+pub mod releases;
+
 use serde::Deserialize;
 use serde_json::json;
 
@@ -7,7 +14,7 @@ use super::{Adapter, Fingerprint, KeyFile, RawAnswer, RawCall, Report, facts};
 use crate::core::app::{App, Field};
 use crate::core::config::Service;
 use crate::core::error::{Error, ErrorKind, Result};
-use crate::core::http::{HttpClient, Method, Request};
+use crate::core::http::{HttpClient, Method, Request, Response};
 use crate::core::output::app_words;
 use crate::core::runtime::Runtime;
 
@@ -61,6 +68,11 @@ impl ArrClient {
         Ok(Self { http })
     }
 
+    /// The name of the service, for messages.
+    pub fn name(&self) -> &str {
+        self.http.name()
+    }
+
     pub fn read(&self, path: &str) -> Request<'_> {
         self.http.read(v3(path))
     }
@@ -68,6 +80,15 @@ impl ArrClient {
     pub fn write(&self, method: Method, path: &str) -> Request<'_> {
         self.http.write(method, v3(path))
     }
+}
+
+/// For a change whose answer says nothing: it is empty or JSON. The page of a login proxy is not, and then nothing
+/// happened.
+fn confirm(answer: &Response) -> Result<()> {
+    if answer.body.is_empty() {
+        return Ok(());
+    }
+    answer.json::<serde_json::Value>().map(|_| ())
 }
 
 fn v3(path: &str) -> String {

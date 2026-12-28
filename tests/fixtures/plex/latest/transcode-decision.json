@@ -1,0 +1,104 @@
+{
+ "MediaContainer": {
+  "size": 1,
+  "allowSync": "1",
+  "directPlayDecisionCode": 3000,
+  "directPlayDecisionText": "App cannot direct play this item. Direct play is disabled.",
+  "generalDecisionCode": 1001,
+  "generalDecisionText": "Direct play not available; Conversion OK.",
+  "identifier": "com.plexapp.plugins.library",
+  "librarySectionID": "1",
+  "librarySectionTitle": "Lab Films",
+  "librarySectionUUID": "c1d0a356-b543-4a50-a2ac-f969d9c398e9",
+  "resourceSession": "lab-client",
+  "transcodeDecisionCode": 1001,
+  "transcodeDecisionText": "Direct play not available; Conversion OK.",
+  "Metadata": [
+   {
+    "addedAt": 1798406243,
+    "art": "/library/metadata/1/art/1798406307",
+    "duration": 300023,
+    "guid": "local://1",
+    "key": "/library/metadata/1",
+    "librarySectionID": "1",
+    "librarySectionKey": "/library/sections/1",
+    "librarySectionTitle": "Lab Films",
+    "ratingKey": "1",
+    "thumb": "/library/metadata/1/thumb/1798406307",
+    "title": "Lab Test Film",
+    "type": "movie",
+    "updatedAt": 1798406307,
+    "year": 2020,
+    "Media": [
+     {
+      "audioProfile": "lc",
+      "id": "1",
+      "videoProfile": "constrained baseline",
+      "audioChannels": 1,
+      "audioCodec": "mp3",
+      "bitrate": 394,
+      "container": "mpegts",
+      "duration": 300023,
+      "height": 270,
+      "protocol": "hls",
+      "videoCodec": "h264",
+      "videoFrameRate": "24p",
+      "videoResolution": "SD",
+      "width": 480,
+      "selected": true,
+      "Part": [
+       {
+        "audioProfile": "lc",
+        "id": "1",
+        "videoProfile": "constrained baseline",
+        "bitrate": 394,
+        "container": "mpegts",
+        "duration": 300023,
+        "height": 270,
+        "protocol": "hls",
+        "width": 480,
+        "decision": "transcode",
+        "selected": true,
+        "Stream": [
+         {
+          "bitDepth": 8,
+          "bitrate": 328,
+          "codec": "h264",
+          "displayTitle": "720p",
+          "extendedDisplayTitle": "720p (H.264 Constrained Baseline)",
+          "frameRate": 24.0,
+          "height": 270,
+          "id": "1",
+          "language": "English",
+          "languageCode": "eng",
+          "languageTag": "en",
+          "streamType": 1,
+          "width": 480,
+          "decision": "transcode",
+          "location": "segments-av"
+         },
+         {
+          "bitrate": 66,
+          "bitrateMode": "vbr",
+          "channels": 1,
+          "codec": "mp3",
+          "displayTitle": "English (AAC Mono)",
+          "extendedDisplayTitle": "English (AAC Mono)",
+          "id": "2",
+          "language": "English",
+          "languageCode": "eng",
+          "languageTag": "en",
+          "selected": true,
+          "streamType": 2,
+          "decision": "transcode",
+          "location": "segments-av"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

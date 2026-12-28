@@ -1,6 +1,8 @@
 //! Transmission speaks two protocols. Version 4.1 (RPC 6) uses JSON-RPC 2.0 with `snake_case`. Older ones use a protocol
 //! of their own with `kebab-case` methods and mostly `camelCase` fields.
 
+pub mod torrents;
+
 use std::cell::RefCell;
 
 use base64::Engine as _;
@@ -199,21 +201,23 @@ fn explain_path(error: Error) -> Error {
     }
 }
 
+/// `rate_download` is `rateDownload`.
+fn camel_case(name: &str) -> String {
+    let mut words = name.split('_');
+    let first = words.next().unwrap_or_default().to_owned();
+    words.fold(first, |mut out, word| {
+        let mut characters = word.chars();
+        out.extend(characters.next().map(|first| first.to_ascii_uppercase()));
+        out.push_str(characters.as_str());
+        out
+    })
+}
+
 /// Reads a field by its new name, `active_torrent_count`, in an answer of either protocol.
 pub fn field<'v>(fields: &'v Map<String, Value>, name: &str) -> Option<&'v Value> {
-    let camel = || {
-        let mut words = name.split('_');
-        let first = words.next().unwrap_or_default().to_owned();
-        words.fold(first, |mut out, word| {
-            let mut characters = word.chars();
-            out.extend(characters.next().map(|first| first.to_ascii_uppercase()));
-            out.push_str(characters.as_str());
-            out
-        })
-    };
     fields
         .get(name)
-        .or_else(|| fields.get(&camel()))
+        .or_else(|| fields.get(&camel_case(name)))
         .or_else(|| fields.get(&name.replace('_', "-")))
 }
 

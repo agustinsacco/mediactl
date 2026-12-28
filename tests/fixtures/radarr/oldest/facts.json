@@ -1,0 +1,40 @@
+{
+ "schema_privacy": {
+  "fields": 361,
+  "with_privacy": 361,
+  "values": {
+   "apiKey": 26,
+   "normal": 289,
+   "password": 22,
+   "userName": 24
+  },
+  "not_normal": [
+   "aPIKey=apiKey",
+   "aPIKey=password",
+   "aPIUser=userName",
+   "accessToken=apiKey",
+   "accessTokenSecret=apiKey",
+   "apiKey=apiKey",
+   "appToken=apiKey",
+   "appToken=password",
+   "authPassword=password",
+   "authToken=apiKey",
+   "authUsername=userName",
+   "botToken=apiKey",
+   "consumerKey=apiKey",
+   "consumerSecret=apiKey",
+   "key=apiKey",
+   "passkey=apiKey",
+   "passkey=password",
+   "password=password",
+   "secretToken=password",
+   "senderNumber=apiKey",
+   "token=apiKey",
+   "user=userName",
+   "userKey=userName",
+   "userName=userName",
+   "username=userName"
+  ]
+ },
+ "indexer_key_after_masked_put_is_kept": true
+}

@@ -1,0 +1,72 @@
+{
+ "title": "Elephants Dream",
+ "originalTitle": "Elephants Dream",
+ "originalLanguage": {
+  "id": 1,
+  "name": "English"
+ },
+ "alternateTitles": [],
+ "secondaryYearSourceId": 0,
+ "sortTitle": "elephants dream",
+ "sizeOnDisk": 0,
+ "status": "released",
+ "overview": "Elephants Dream is the story of two strange characters exploring a capricious and seemingly infinite machine. The elder, Proog, acts as a tour-guide and protector, happily showing off the sights and dangers of the machine to his initially curious but increasingly skeptical protege Emo. As their journey unfolds we discover signs that the machine is not all Proog thinks it is, and his guiding takes on a more desperate aspect.  Elephants Dream is a story about communication and fiction, made purposefully open-ended as the world’s first 3D animated “Open movie”. The film itself is released under the Creative Commons license, along with the entirety of the production files used to make it (roughly 7 Gigabytes of data). The software used to make the movie is the free/open source animation suite Blender along with other open source software, thus allowing the movie to be remade, remixed and re-purposed with only a computer and the data on the DVD or download.",
+ "digitalRelease": "2006-03-24T00:00:00Z",
+ "images": [
+  {
+   "coverType": "poster",
+   "url": "/MediaCover/4/poster.jpg",
+   "remoteUrl": "https://image.tmdb.org/t/p/original/9zROtU9TkpZQrOuEaMAp68FOWLK.jpg"
+  },
+  {
+   "coverType": "fanart",
+   "url": "/MediaCover/4/fanart.jpg",
+   "remoteUrl": "https://image.tmdb.org/t/p/original/9bJDwuhza19HQcYA99FeslLYmUm.jpg"
+  }
+ ],
+ "website": "http://www.elephantsdream.org/",
+ "year": 2006,
+ "hasFile": false,
+ "youTubeTrailerId": "_0wxP7EWsOc",
+ "studio": "Blender Foundation",
+ "path": "/data/not-a-root/Elephants Dream (2006)",
+ "qualityProfileId": 1,
+ "monitored": false,
+ "minimumAvailability": "tba",
+ "isAvailable": true,
+ "folderName": "/data/not-a-root/Elephants Dream (2006)",
+ "runtime": 11,
+ "cleanTitle": "elephantsdream",
+ "imdbId": "tt0807840",
+ "tmdbId": 9761,
+ "titleSlug": "9761",
+ "rootFolderPath": "/data/not-a-root",
+ "certification": "NR",
+ "genres": [
+  "Animation",
+  "Science Fiction"
+ ],
+ "tags": [],
+ "added": "2026-12-27T21:19:19Z",
+ "addOptions": {
+  "searchForMovie": false,
+  "addMethod": "manual",
+  "ignoreEpisodesWithFiles": false,
+  "ignoreEpisodesWithoutFiles": false,
+  "monitor": "movieOnly"
+ },
+ "ratings": {
+  "imdb": {
+   "votes": 1399,
+   "value": 5.6,
+   "type": "user"
+  },
+  "tmdb": {
+   "votes": 73,
+   "value": 5.781,
+   "type": "user"
+  }
+ },
+ "popularity": 3.2317,
+ "id": 4
+}

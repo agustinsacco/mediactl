@@ -1,0 +1,47 @@
+[
+ {
+  "quality": {
+   "id": 0,
+   "name": "Unknown",
+   "source": "unknown",
+   "resolution": 0,
+   "modifier": "none"
+  },
+  "title": "Unknown",
+  "weight": 1,
+  "minSize": 0,
+  "maxSize": 100,
+  "preferredSize": 95,
+  "id": 1
+ },
+ {
+  "quality": {
+   "id": 24,
+   "name": "WORKPRINT",
+   "source": "workprint",
+   "resolution": 0,
+   "modifier": "none"
+  },
+  "title": "WORKPRINT",
+  "weight": 2,
+  "minSize": 0,
+  "maxSize": 100,
+  "preferredSize": 95,
+  "id": 2
+ },
+ {
+  "quality": {
+   "id": 25,
+   "name": "CAM",
+   "source": "cam",
+   "resolution": 0,
+   "modifier": "none"
+  },
+  "title": "CAM",
+  "weight": 3,
+  "minSize": 0,
+  "maxSize": 100,
+  "preferredSize": 95,
+  "id": 3
+ }
+]

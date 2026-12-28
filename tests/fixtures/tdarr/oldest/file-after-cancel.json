@@ -1,0 +1,47 @@
+{
+ "_id": "/media/tdarr/long.mkv",
+ "file": "/media/tdarr/long.mkv",
+ "DB": "lab-library",
+ "footprintId": "qn4hVkLcdD",
+ "hasClosedCaptions": false,
+ "container": "mkv",
+ "scannerReads": {
+  "ffProbeRead": "success"
+ },
+ "ffProbeData": {
+  "format": {},
+  "streams": [
+   {
+    "codec_name": "h264",
+    "codec_type": "video",
+    "tags": {},
+    "width": 1920,
+    "height": 1080
+   }
+  ]
+ },
+ "file_size": 429.82366847991943,
+ "video_resolution": "1080p",
+ "fileMedium": "video",
+ "video_codec_name": "h264",
+ "audio_codec_name": "",
+ "lastPluginDetails": "none",
+ "createdAt": 1798406351788,
+ "bit_rate": 20031234,
+ "duration": 180,
+ "statSync": {
+  "mtimeMs": 1798406253268.836,
+  "ctimeMs": 1798406253270.836
+ },
+ "HealthCheck": "Queued",
+ "TranscodeDecisionMaker": "Queued",
+ "lastHealthCheckDate": 0,
+ "holdUntil": 0,
+ "lastTranscodeDate": 0,
+ "bumped": false,
+ "history": "",
+ "oldSize": 0,
+ "newSize": 0,
+ "newVsOldRatio": 0,
+ "videoStreamIndex": 0
+}

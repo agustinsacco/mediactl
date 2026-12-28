@@ -1,0 +1,25 @@
+{
+ "arguments": {
+  "activeTorrentCount": 8,
+  "cumulative-stats": {
+   "downloadedBytes": 44319166,
+   "filesAdded": 6,
+   "secondsActive": 125,
+   "sessionCount": 1,
+   "uploadedBytes": 0
+  },
+  "current-stats": {
+   "downloadedBytes": 44319166,
+   "filesAdded": 6,
+   "secondsActive": 125,
+   "sessionCount": 1,
+   "uploadedBytes": 0
+  },
+  "downloadSpeed": 229376,
+  "pausedTorrentCount": 0,
+  "torrentCount": 8,
+  "uploadSpeed": 0
+ },
+ "result": "success",
+ "tag": 7
+}

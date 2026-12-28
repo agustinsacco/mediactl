@@ -1,0 +1,140 @@
+{
+ "MediaContainer": {
+  "size": 143,
+  "Setting": [
+   {
+    "id": "FriendlyName",
+    "label": "Friendly name",
+    "summary": "This name will be used to identify this media server to other computers on your network. If you leave it blank, your computer's name will be used instead.",
+    "type": "text",
+    "default": "",
+    "value": "lab",
+    "hidden": false,
+    "advanced": false,
+    "group": "general"
+   },
+   {
+    "id": "sendCrashReports",
+    "label": "Send crash reports to Plex",
+    "summary": "This helps us improve your experience.",
+    "type": "bool",
+    "default": true,
+    "value": false,
+    "hidden": false,
+    "advanced": false,
+    "group": "general"
+   },
+   {
+    "id": "FSEventLibraryUpdatesEnabled",
+    "label": "Scan my library automatically",
+    "summary": "Your library will be updated automatically when changes to library folders are detected.",
+    "type": "bool",
+    "default": false,
+    "value": false,
+    "hidden": false,
+    "advanced": false,
+    "group": "library"
+   },
+   {
+    "id": "FSEventLibraryPartialScanEnabled",
+    "label": "Run a partial scan when changes are detected",
+    "summary": "When changes to library folders are detected, only scan the folder that changed.",
+    "type": "bool",
+    "default": false,
+    "value": false,
+    "hidden": false,
+    "advanced": true,
+    "group": "library"
+   },
+   {
+    "id": "watchMusicSections",
+    "label": "Include music libraries in automatic updates",
+    "summary": "Linux systems limit the maximum number of watched directories; this may cause problems with large music libraries.",
+    "type": "bool",
+    "default": false,
+    "value": false,
+    "hidden": false,
+    "advanced": true,
+    "group": "library"
+   },
+   {
+    "id": "ScheduledLibraryUpdatesEnabled",
+    "label": "Scan my library periodically",
+    "summary": "",
+    "type": "bool",
+    "default": false,
+    "value": false,
+    "hidden": false,
+    "advanced": false,
+    "group": "library"
+   },
+   {
+    "id": "ScheduledLibraryUpdateInterval",
+    "label": "Library scan interval",
+    "summary": "",
+    "type": "int",
+    "default": 3600,
+    "value": 3600,
+    "hidden": false,
+    "advanced": false,
+    "group": "library",
+    "enumValues": "900:every 15 minutes|1800:every 30 minutes|3600:hourly|7200:every 2 hours|21600:every 6 hours|43200:every 12 hours|86400:daily"
+   },
+   {
+    "id": "autoEmptyTrash",
+    "label": "Empty trash automatically after every scan",
+    "summary": "",
+    "type": "bool",
+    "default": true,
+    "value": true,
+    "hidden": false,
+    "advanced": false,
+    "group": "library"
+   },
+   {
+    "id": "allowMediaDeletion",
+    "label": "Allow media deletion",
+    "summary": "The owner of the server will be allowed to delete media files from disk.",
+    "type": "bool",
+    "default": true,
+    "value": true,
+    "hidden": false,
+    "advanced": true,
+    "group": "library"
+   },
+   {
+    "id": "allowMediaDeletionLanOnly",
+    "label": "",
+    "summary": "",
+    "type": "bool",
+    "default": false,
+    "value": false,
+    "hidden": true,
+    "advanced": false,
+    "group": "library"
+   },
+   {
+    "id": "OnDeckWindow",
+    "label": "Weeks to consider for Continue Watching",
+    "summary": "Media that has not been watched in this many weeks will not appear in Continue Watching.",
+    "type": "int",
+    "default": 16,
+    "value": 16,
+    "hidden": false,
+    "advanced": true,
+    "group": "library"
+   },
+   {
+    "id": "OnDeckLimit",
+    "label": "Maximum number of Continue Watching items which will appear.",
+    "summary": "Limits the number of shows which will appear Continue Watching. Setting it too high can affect performance.",
+    "type": "int",
+    "default": 40,
+    "value": 40,
+    "hidden": false,
+    "advanced": true,
+    "group": "library"
+   }
+  ]
+ }
+}

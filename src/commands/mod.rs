@@ -11,9 +11,16 @@ pub mod init;
 pub mod secret;
 
 // Look
+pub mod history;
+pub mod indexers;
+pub mod queue;
 pub mod status;
+pub mod torrents;
 
 // Download
+pub mod movie;
+mod releases;
+pub mod show;
 
 // Plex
 
@@ -29,9 +36,10 @@ pub mod skill;
 
 use serde_json::{Value, json};
 
+use crate::adapters::arr::library::QualityProfile;
 use crate::core::config::Service;
 use crate::core::error::{Error, Result};
-use crate::core::output::{line, list};
+use crate::core::output::{columns, line, list};
 
 /// `--service` of a command with the scope `one`.
 #[derive(Debug, Clone, clap::Args)]
@@ -105,6 +113,32 @@ pub fn service_entry<T>(service: &Service, result: &Result<T>) -> Value {
     json!({ "service": service.name, "type": service.app.as_str(), "problem": problem(result) })
 }
 
+/// The field that `many_list` adds.
+const SERVICES: meta::Field = meta::field(
+    "services",
+    "array",
+    "Each service that was asked: service, type, and problem when it did not answer",
+);
+
+/// What a text list adds for the services that did not answer. Each line starts with a line end.
+fn failed_services_text<T>(services: &[&Service], results: &[Result<T>]) -> String {
+    services
+        .iter()
+        .zip(results)
+        .filter_map(|(service, result)| Some((service, result.as_ref().err()?)))
+        .fold(String::new(), |out, (service, error)| {
+            format!("{out}\n{}  DOWN\n{}", service.name, problem_text(error))
+        })
+}
+
+/// `0.05` is `5%`.
+fn percent(share: Option<f64>) -> String {
+    share.map_or("-".to_owned(), |share| {
+        // Rounded down: 99.9% is not done.
+        format!("{}%", (share * 100.0).floor())
+    })
+}
+
 /// The lines of a problem in a text result.
 pub fn problem_text(error: &Error) -> String {
     // The message can hold the words of an app. They must not make a line of their own.
@@ -113,6 +147,46 @@ pub fn problem_text(error: &Error) -> String {
         Some(hint) => format!("  ! {message}\n    {}", line(hint)),
         None => format!("  ! {message}"),
     }
+}
+
+/// The rows of a list as text, with a word about what was left out.
+fn rows_text(rows: &[Vec<String>], total: usize, nothing: &str) -> String {
+    let shown = rows.len();
+    match total {
+        0 => nothing.to_owned(),
+        total if shown < total => {
+            format!(
+                "{}\n{shown} of {total}. Add --limit for more",
+                columns(rows)
+            )
+        }
+        _ => columns(rows),
+    }
+}
+
+/// `Title (2008)`
+fn titled(title: &str, year: Option<u32>) -> String {
+    match known_year(year) {
+        Some(year) => format!("{} ({year})", line(title)),
+        None => line(title),
+    }
+}
+
+/// Radarr and Sonarr write 0 for a year that they do not know.
+fn known_year(year: Option<u32>) -> Option<u32> {
+    year.filter(|year| *year > 0)
+}
+
+/// Whether a title has this text, in upper or lower case. No text fits all.
+fn has_text(title: &str, wanted: Option<&str>) -> bool {
+    wanted.is_none_or(|wanted| title.to_lowercase().contains(&wanted.trim().to_lowercase()))
+}
+
+fn profile_name(profiles: &[QualityProfile], id: u32) -> Option<&str> {
+    profiles
+        .iter()
+        .find(|profile| profile.id == id)
+        .map(|profile| profile.name.as_str())
 }
 
 #[cfg(test)]

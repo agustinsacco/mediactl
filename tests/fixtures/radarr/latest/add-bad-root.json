@@ -1,0 +1,15 @@
+[
+ {
+  "propertyName": "RootFolderPath",
+  "errorMessage": "Root folder '/data/not-a-root' does not exist",
+  "attemptedValue": "/data/not-a-root",
+  "severity": "error",
+  "errorCode": "RootFolderExistsValidator",
+  "formattedMessageArguments": [],
+  "formattedMessagePlaceholderValues": {
+   "path": "/data/not-a-root",
+   "propertyName": "Root Folder Path",
+   "propertyValue": "/data/not-a-root"
+  }
+ }
+]

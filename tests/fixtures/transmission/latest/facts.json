@@ -1,0 +1,502 @@
+{
+ "settable_old_protocol": {
+  "alt-speed-down": {
+   "answer": "success",
+   "set": true
+  },
+  "alt-speed-enabled": {
+   "answer": "success",
+   "set": true
+  },
+  "alt-speed-time-begin": {
+   "answer": "success",
+   "set": true
+  },
+  "alt-speed-time-day": {
+   "answer": "success",
+   "set": true
+  },
+  "alt-speed-time-enabled": {
+   "answer": "success",
+   "set": true
+  },
+  "alt-speed-time-end": {
+   "answer": "success",
+   "set": true
+  },
+  "alt-speed-up": {
+   "answer": "success",
+   "set": true
+  },
+  "anti-brute-force-enabled": {
+   "answer": "success",
+   "set": true
+  },
+  "anti-brute-force-threshold": {
+   "answer": "success",
+   "set": true
+  },
+  "blocklist-enabled": {
+   "answer": "success",
+   "set": true
+  },
+  "blocklist-size": {
+   "answer": "success",
+   "set": false
+  },
+  "blocklist-url": {
+   "answer": "success",
+   "set": true
+  },
+  "cache-size-mb": {
+   "answer": "success",
+   "set": true
+  },
+  "config-dir": {
+   "answer": "success",
+   "set": false
+  },
+  "default-trackers": {
+   "answer": "success",
+   "set": true
+  },
+  "dht-enabled": {
+   "answer": "success",
+   "set": true
+  },
+  "download-dir": {
+   "answer": "success",
+   "set": true
+  },
+  "download-dir-free-space": {
+   "answer": "success",
+   "set": false
+  },
+  "download-queue-enabled": {
+   "answer": "success",
+   "set": true
+  },
+  "download-queue-size": {
+   "answer": "success",
+   "set": true
+  },
+  "encryption": {
+   "answer": "success",
+   "set": true
+  },
+  "idle-seeding-limit": {
+   "answer": "success",
+   "set": true
+  },
+  "idle-seeding-limit-enabled": {
+   "answer": "success",
+   "set": true
+  },
+  "incomplete-dir": {
+   "answer": "success",
+   "set": true
+  },
+  "incomplete-dir-enabled": {
+   "answer": "success",
+   "set": true
+  },
+  "lpd-enabled": {
+   "answer": "success",
+   "set": true
+  },
+  "peer-limit-global": {
+   "answer": "success",
+   "set": true
+  },
+  "peer-limit-per-torrent": {
+   "answer": "success",
+   "set": true
+  },
+  "peer-port": {
+   "answer": "success",
+   "set": true
+  },
+  "peer-port-random-on-start": {
+   "answer": "success",
+   "set": true
+  },
+  "pex-enabled": {
+   "answer": "success",
+   "set": true
+  },
+  "port-forwarding-enabled": {
+   "answer": "success",
+   "set": true
+  },
+  "preferred_transports": {
+   "answer": "success",
+   "set": false
+  },
+  "queue-stalled-enabled": {
+   "answer": "success",
+   "set": true
+  },
+  "queue-stalled-minutes": {
+   "answer": "success",
+   "set": true
+  },
+  "rename-partial-files": {
+   "answer": "success",
+   "set": true
+  },
+  "reqq": {
+   "answer": "success",
+   "set": true
+  },
+  "rpc-version": {
+   "answer": "success",
+   "set": false
+  },
+  "rpc-version-minimum": {
+   "answer": "success",
+   "set": false
+  },
+  "rpc-version-semver": {
+   "answer": "success",
+   "set": false
+  },
+  "script-torrent-added-enabled": {
+   "answer": "success",
+   "set": true
+  },
+  "script-torrent-added-filename": {
+   "answer": "success",
+   "set": true
+  },
+  "script-torrent-done-enabled": {
+   "answer": "success",
+   "set": true
+  },
+  "script-torrent-done-filename": {
+   "answer": "success",
+   "set": true
+  },
+  "script-torrent-done-seeding-enabled": {
+   "answer": "success",
+   "set": true
+  },
+  "script-torrent-done-seeding-filename": {
+   "answer": "success",
+   "set": true
+  },
+  "seed-queue-enabled": {
+   "answer": "success",
+   "set": true
+  },
+  "seed-queue-size": {
+   "answer": "success",
+   "set": true
+  },
+  "seedRatioLimit": {
+   "answer": "success",
+   "set": true
+  },
+  "seedRatioLimited": {
+   "answer": "success",
+   "set": true
+  },
+  "sequential_download": {
+   "answer": "success",
+   "set": true
+  },
+  "session-id": {
+   "answer": "success",
+   "set": false
+  },
+  "speed-limit-down": {
+   "answer": "success",
+   "set": true
+  },
+  "speed-limit-down-enabled": {
+   "answer": "success",
+   "set": true
+  },
+  "speed-limit-up": {
+   "answer": "success",
+   "set": true
+  },
+  "speed-limit-up-enabled": {
+   "answer": "success",
+   "set": true
+  },
+  "start-added-torrents": {
+   "answer": "success",
+   "set": true
+  },
+  "tcp-enabled": {
+   "answer": "success",
+   "set": false
+  },
+  "trash-original-torrent-files": {
+   "answer": "success",
+   "set": true
+  },
+  "units": {
+   "answer": "success",
+   "set": false
+  },
+  "utp-enabled": {
+   "answer": "success",
+   "set": true
+  },
+  "version": {
+   "answer": "success",
+   "set": false
+  }
+ },
+ "settable_jsonrpc": {
+  "alt_speed_down": {
+   "answer": {},
+   "set": true
+  },
+  "alt_speed_enabled": {
+   "answer": {},
+   "set": true
+  },
+  "alt_speed_time_begin": {
+   "answer": {},
+   "set": true
+  },
+  "alt_speed_time_day": {
+   "answer": {},
+   "set": true
+  },
+  "alt_speed_time_enabled": {
+   "answer": {},
+   "set": true
+  },
+  "alt_speed_time_end": {
+   "answer": {},
+   "set": true
+  },
+  "alt_speed_up": {
+   "answer": {},
+   "set": true
+  },
+  "anti_brute_force_enabled": {
+   "answer": {},
+   "set": true
+  },
+  "anti_brute_force_threshold": {
+   "answer": {},
+   "set": true
+  },
+  "blocklist_enabled": {
+   "answer": {},
+   "set": true
+  },
+  "blocklist_size": {
+   "answer": {},
+   "set": false
+  },
+  "blocklist_url": {
+   "answer": {},
+   "set": true
+  },
+  "cache_size_mib": {
+   "answer": {},
+   "set": true
+  },
+  "config_dir": {
+   "answer": {},
+   "set": false
+  },
+  "default_trackers": {
+   "answer": {},
+   "set": true
+  },
+  "dht_enabled": {
+   "answer": {},
+   "set": true
+  },
+  "download_dir": {
+   "answer": {},
+   "set": true
+  },
+  "download_dir_free_space": {
+   "answer": {},
+   "set": false
+  },
+  "download_queue_enabled": {
+   "answer": {},
+   "set": true
+  },
+  "download_queue_size": {
+   "answer": {},
+   "set": true
+  },
+  "encryption": {
+   "answer": {},
+   "set": true
+  },
+  "idle_seeding_limit": {
+   "answer": {},
+   "set": true
+  },
+  "idle_seeding_limit_enabled": {
+   "answer": {},
+   "set": true
+  },
+  "incomplete_dir": {
+   "answer": {},
+   "set": true
+  },
+  "incomplete_dir_enabled": {
+   "answer": {},
+   "set": true
+  },
+  "lpd_enabled": {
+   "answer": {},
+   "set": true
+  },
+  "peer_limit_global": {
+   "answer": {},
+   "set": true
+  },
+  "peer_limit_per_torrent": {
+   "answer": {},
+   "set": true
+  },
+  "peer_port": {
+   "answer": {},
+   "set": true
+  },
+  "peer_port_random_on_start": {
+   "answer": {},
+   "set": true
+  },
+  "pex_enabled": {
+   "answer": {},
+   "set": true
+  },
+  "port_forwarding_enabled": {
+   "answer": {},
+   "set": true
+  },
+  "preferred_transports": {
+   "answer": {},
+   "set": false
+  },
+  "queue_stalled_enabled": {
+   "answer": {},
+   "set": true
+  },
+  "queue_stalled_minutes": {
+   "answer": {},
+   "set": true
+  },
+  "rename_partial_files": {
+   "answer": {},
+   "set": true
+  },
+  "reqq": {
+   "answer": {},
+   "set": true
+  },
+  "rpc_version": {
+   "answer": {},
+   "set": false
+  },
+  "rpc_version_minimum": {
+   "answer": {},
+   "set": false
+  },
+  "rpc_version_semver": {
+   "answer": {},
+   "set": false
+  },
+  "script_torrent_added_enabled": {
+   "answer": {},
+   "set": true
+  },
+  "script_torrent_added_filename": {
+   "answer": {},
+   "set": true
+  },
+  "script_torrent_done_enabled": {
+   "answer": {},
+   "set": true
+  },
+  "script_torrent_done_filename": {
+   "answer": {},
+   "set": true
+  },
+  "script_torrent_done_seeding_enabled": {
+   "answer": {},
+   "set": true
+  },
+  "script_torrent_done_seeding_filename": {
+   "answer": {},
+   "set": true
+  },
+  "seed_queue_enabled": {
+   "answer": {},
+   "set": true
+  },
+  "seed_queue_size": {
+   "answer": {},
+   "set": true
+  },
+  "seed_ratio_limit": {
+   "answer": {},
+   "set": true
+  },
+  "seed_ratio_limited": {
+   "answer": {},
+   "set": true
+  },
+  "sequential_download": {
+   "answer": {},
+   "set": true
+  },
+  "session_id": {
+   "answer": {},
+   "set": false
+  },
+  "speed_limit_down": {
+   "answer": {},
+   "set": true
+  },
+  "speed_limit_down_enabled": {
+   "answer": {},
+   "set": true
+  },
+  "speed_limit_up": {
+   "answer": {},
+   "set": true
+  },
+  "speed_limit_up_enabled": {
+   "answer": {},
+   "set": true
+  },
+  "start_added_torrents": {
+   "answer": {},
+   "set": true
+  },
+  "tcp_enabled": {
+   "answer": {},
+   "set": false
+  },
+  "trash_original_torrent_files": {
+   "answer": {},
+   "set": true
+  },
+  "units": {
+   "answer": {},
+   "set": false
+  },
+  "utp_enabled": {
+   "answer": {},
+   "set": true
+  },
+  "version": {
+   "answer": {},
+   "set": false
+  }
+ }
+}

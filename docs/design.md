@@ -235,10 +235,10 @@ Service names match `^[a-z][a-z0-9-]{0,40}$`. The environment name is `MEDIACTL_
 |---|---|
 | `status` | One line per service: up, version, facts, warnings |
 | `errors [--since 24h]` | Everything that went wrong, grouped and counted: app health, stuck queue items, failed downloads, torrent errors, log errors of every service that has a log source, failed encodes, failed checks. It runs the checks. Each section is independent; one that could not be read is a `problem`, not silence. Items: `{service, kind, message, count, last_at}` |
-| `queue [--service S]` | Radarr and Sonarr queues with progress, ETA and messages |
-| `queue retry <id> --service S` M | Remove from the client, blocklist, search again |
+| `queue [--service S] [--limit N]` | Radarr and Sonarr queues with progress, ETA and messages, stuck items first. It reads every page and includes items that the app can't match. A season pack is one item. When the queue changes between two pages it is read again, at most three times in all; after that the service has a `problem`, because items could be missing |
+| `queue retry <id> --service S` M | Remove from the client with its data, blocklist, search again. The result has `removed`, `blocklisted` and `search_started`; `null` means that it is not known. When a step after the removal fails, the exit is `partial`. An item that the app can't match is `not_found`, and nothing is changed. When the removal gets no answer, the hint names the queue and the search to start if the item is gone |
 | `torrents` | Progress, state, rates, peers, ratio, error |
-| `indexers [--service S]` M | Runs the app's own test of every indexer. It is `mutating` because the app records the result |
+| `indexers [--service S]` M | Runs the app's own test of every indexer. It is `mutating` because the app records the result. A disabled indexer is not tested: `passed` is `null` |
 | `history [--service S] [--since 7d] [--type T] [--limit N]` | `grabbed`, `imported`, `failed`, `deleted`, `renamed`, `ignored` |
 | `logs <service\|source> [--since 1h] [--grep RE] [--errors] [--limit 200]` | From the configured or built-in source. Says so when the source can't reach back to `--since` |
 | `check [name]...` | Runs the commands in `[checks]`. Exit code 0 is a pass, a time-out is a failure. Returns `{name, passed, exit_code, duration_seconds, output}`; `output` is capped at 64 KiB |
@@ -248,7 +248,7 @@ Service names match `^[a-z][a-z0-9-]{0,40}$`. The environment name is `MEDIACTL_
 | Command | Behavior |
 |---|---|
 | `movie find <title>`, `show find <title>` | Lookup with external ID and library state |
-| `movie add <tmdb-id>`, `show add <tvdb-id>` M | `--profile NAME\|ID`, `--root PATH`, `--no-search`; shows also `--monitor all\|future\|missing\|first-season\|last-season\|pilot\|none` and `--anime`. Already present: `changed: false`. A movie without a file is searched again |
+| `movie add <tmdb-id>`, `show add <tvdb-id>` M | `--profile NAME\|ID`, `--root PATH`, `--no-search`; shows also `--monitor all\|future\|missing\|first-season\|last-season\|pilot\|none` and `--anime`. Already present: `changed: false`. A movie without a file is searched again, unless `--no-search`. A show that is present is not searched |
 | `movie search <id>`, `show search <id> [season] [episode]` M | Starts a search |
 | `movie list [title]`, `show list [title]` | Library entries |
 | `movie releases <id>`, `show releases <id> <season> [episode]` | Interactive search: accepted first, then by seeders, with the first rejection reason and a stable `ref` |
@@ -256,8 +256,9 @@ Service names match `^[a-z][a-z0-9-]{0,40}$`. The environment name is `MEDIACTL_
 | `show monitor <id> <season>` M | Monitors one season and its episodes |
 
 - **Profile and root folder:** the flag, then `defaults`, then the only one that exists. Otherwise `input_required` with the choices. Never a guess.
+- **Queue retry** tells the app not to search by itself (`skipRedownload`), because that depends on its settings, and then starts the search. It compares the blocklist before and after, because the app blocks only what it grabbed itself and does not say so. It searches for the season when the download had all episodes of it, else for its episodes.
 - **Release refs** replace list positions. `ref` is the first 12 hex digits of SHA-256 over service, indexer ID and GUID. `releases` stores only `{ref, service, indexer_id, guid, title, expires_at}` in `releases/<ref>.json` in the cache directory. The app forgets a release after 30 minutes, so the record expires then, and each `releases` run deletes expired files. Two parallel searches can't mix, so an agent can't grab the wrong item.
-- **The cache is treated as secret**, because a GUID can hold a passkey. `releases` never prints download or magnet URLs. `grab` accepts only `^[0-9a-f]{12}$`. A record that is missing, expired, or whose hash does not match its name is `not_found`, with the hint to run `releases` again.
+- **The cache is treated as secret**, because a GUID can hold a passkey. `releases` never prints download or magnet URLs. A link in a release title is cut to its host, also in `queue`, `history` and `torrents`. `grab` accepts only `^[0-9a-f]{12}$`. A record that is missing, expired, or whose hash does not match its name is `not_found`, with the hint to run `releases` again. The record names the service, so `grab` needs no `--service`; one that differs from the record is `usage`.
 
 ### Plex
 

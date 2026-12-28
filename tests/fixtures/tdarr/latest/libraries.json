@@ -1,0 +1,101 @@
+[
+ {
+  "_id": "lab-library",
+  "name": "Lab Encodes",
+  "priority": 0,
+  "folder": "/media/tdarr",
+  "foldersToIgnore": "",
+  "folderWatchScanInterval": 30,
+  "scannerThreadCount": 2,
+  "cache": "/temp",
+  "output": "",
+  "folderToFolderConversion": false,
+  "folderToFolderConversionDeleteSource": false,
+  "folderToFolderRecordHistory": true,
+  "copyIfConditionsMet": false,
+  "container": ".mkv",
+  "containerFilter": "mkv",
+  "createdAt": 1700000000000,
+  "folderWatching": false,
+  "useFsEvents": false,
+  "scheduledScanFindNew": false,
+  "processLibrary": true,
+  "processTranscodes": true,
+  "processHealthChecks": false,
+  "scanOnStart": false,
+  "exifToolScan": false,
+  "mediaInfoScan": true,
+  "closedCaptionScan": false,
+  "scanButtons": true,
+  "scanFound": "",
+  "navItemSelected": "navSourceFolder",
+  "pluginIDs": [
+   {
+    "_id": "plugin1",
+    "id": "Tdarr_Plugin_lab1_Encode",
+    "checked": true,
+    "source": "Local",
+    "priority": 0,
+    "InputsDB": {}
+   }
+  ],
+  "pluginCommunity": false,
+  "handbrake": true,
+  "ffmpeg": false,
+  "handbrakescan": true,
+  "ffmpegscan": false,
+  "preset": "",
+  "decisionMaker": {
+   "settingsPlugin": true,
+   "settingsFlows": false,
+   "settingsVideo": false,
+   "videoExcludeSwitch": true,
+   "video_codec_names_exclude": [
+    {
+     "codec": "hevc",
+     "checked": false
+    }
+   ],
+   "video_size_range_include": {
+    "min": 0,
+    "max": 100000
+   },
+   "video_height_range_include": {
+    "min": 0,
+    "max": 3000
+   },
+   "video_width_range_include": {
+    "min": 0,
+    "max": 4000
+   },
+   "settingsAudio": false,
+   "audioExcludeSwitch": true,
+   "audio_codec_names_exclude": [],
+   "audio_size_range_include": {
+    "min": 0,
+    "max": 10
+   }
+  },
+  "schedule": [
+   {
+    "_id": "Sun:00-01",
+    "checked": true
+   },
+   {
+    "_id": "Sun:01-02",
+    "checked": true
+   },
+   {
+    "_id": "Sun:02-03",
+    "checked": true
+   }
+  ],
+  "totalHealthCheckCount": 0,
+  "totalTranscodeCount": 0,
+  "sizeDiff": 0,
+  "holdNewFiles": false,
+  "holdFor": 3600,
+  "pluginStackOverview": true,
+  "processPluginsSequentially": true
+ }
+]

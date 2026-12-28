@@ -1,0 +1,50 @@
+[
+ {
+  "seriesId": 1,
+  "tvdbId": 2375761,
+  "episodeFileId": 0,
+  "seasonNumber": 1,
+  "episodeNumber": 1,
+  "title": "Earthfall",
+  "airDate": "2010-06-16",
+  "airDateUtc": "2010-06-16T04:00:00Z",
+  "runtime": 30,
+  "overview": "An object from space spreads radiation over North America. Fearing terrorism, U.S. Homeland Security agents are dispatched to investigate and contain the damage. What they discover is a forgotten relic of the old Soviet space program, whose return to Earth will have implications for the entire world.",
+  "hasFile": false,
+  "monitored": true,
+  "unverifiedSceneNumbering": false,
+  "id": 1
+ },
+ {
+  "seriesId": 1,
+  "tvdbId": 3294321,
+  "episodeFileId": 0,
+  "seasonNumber": 1,
+  "episodeNumber": 2,
+  "title": "The Man From Mars",
+  "airDate": "2010-06-25",
+  "airDateUtc": "2010-06-25T04:00:00Z",
+  "runtime": 30,
+  "overview": "Hired Mars expert Dr. Zachary Walzer (Jack Haley) fights to prove the validity of the Mars story. Can he convince the government to mount a manned mission to Mars? Agent in charge Tom Taylor (James Rich) faces pressure from both the Canadians and his own superiors, and has to make a call.",
+  "hasFile": false,
+  "monitored": true,
+  "unverifiedSceneNumbering": false,
+  "id": 2
+ },
+ {
+  "seriesId": 1,
+  "tvdbId": 3990361,
+  "episodeFileId": 0,
+  "seasonNumber": 1,
+  "episodeNumber": 3,
+  "title": "Alone in the Night",
+  "airDate": "2011-03-28",
+  "airDateUtc": "2011-03-28T04:00:00Z",
+  "runtime": 30,
+  "overview": "Now quarantined to the Calgary base for two weeks, Taylor and his team have bought time to get answers from the supposed Martian cosmonaut. But who can get him to talk?",
+  "hasFile": false,
+  "monitored": true,
+  "unverifiedSceneNumbering": false,
+  "id": 3
+ }
+]

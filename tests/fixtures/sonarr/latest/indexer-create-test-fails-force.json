@@ -1,0 +1,8 @@
+[
+ {
+  "isWarning": false,
+  "propertyName": "ApiKey",
+  "errorMessage": "Invalid API Key",
+  "severity": "error"
+ }
+]

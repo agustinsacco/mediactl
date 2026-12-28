@@ -1,0 +1,31 @@
+{
+ "MediaContainer": {
+  "size": 1,
+  "TranscodeSession": [
+   {
+    "key": "lab-session-1",
+    "throttled": false,
+    "complete": false,
+    "progress": 3.0,
+    "size": -22,
+    "speed": 19.5,
+    "error": false,
+    "duration": 300023,
+    "context": "streaming",
+    "sourceVideoCodec": "h264",
+    "sourceAudioCodec": "aac",
+    "videoDecision": "transcode",
+    "audioDecision": "transcode",
+    "protocol": "hls",
+    "container": "mpegts",
+    "videoCodec": "h264",
+    "audioCodec": "mp3",
+    "audioChannels": 1,
+    "transcodeHwRequested": false,
+    "timeStamp": 1798406740.088501,
+    "maxOffsetAvailable": 8.0,
+    "minOffsetAvailable": 0.0
+   }
+  ]
+ }
+}

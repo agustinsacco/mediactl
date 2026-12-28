@@ -1,0 +1,441 @@
+{
+ "page": 1,
+ "pageSize": 50,
+ "sortKey": "date",
+ "sortDirection": "descending",
+ "totalRecords": 9,
+ "records": [
+  {
+   "episodeId": 1,
+   "seriesId": 1,
+   "sourceTitle": "/data/shows/Pioneer One/Season 1/Pioneer One S01E01 renamed.mkv",
+   "languages": [
+    {
+     "id": 1,
+     "name": "English"
+    }
+   ],
+   "quality": {
+    "quality": {
+     "id": 3,
+     "name": "WEBDL-1080p",
+     "source": "web",
+     "resolution": 1080
+    },
+    "revision": {
+     "version": 1,
+     "real": 0,
+     "isRepack": false
+    }
+   },
+   "customFormats": [],
+   "customFormatScore": 0,
+   "qualityCutoffNotMet": false,
+   "date": "2026-12-27T21:19:58Z",
+   "eventType": "episodeFileDeleted",
+   "data": {
+    "reason": "Manual",
+    "releaseGroup": "LAB",
+    "size": "11377486",
+    "indexerFlags": "0",
+    "releaseType": "SingleEpisode"
+   },
+   "id": 9
+  },
+  {
+   "episodeId": 1,
+   "seriesId": 1,
+   "sourceTitle": "/data/shows/Pioneer One/Season 1/Pioneer.One.S01E01.1080p.WEB-DL.DD5.1.H264-LAB.mkv",
+   "languages": [
+    {
+     "id": 1,
+     "name": "English"
+    }
+   ],
+   "quality": {
+    "quality": {
+     "id": 3,
+     "name": "WEBDL-1080p",
+     "source": "web",
+     "resolution": 1080
+    },
+    "revision": {
+     "version": 1,
+     "real": 0,
+     "isRepack": false
+    }
+   },
+   "customFormats": [
+    {
+     "id": 1,
+     "name": "Lab"
+    }
+   ],
+   "customFormatScore": 0,
+   "qualityCutoffNotMet": false,
+   "date": "2026-12-27T21:19:58Z",
+   "eventType": "episodeFileRenamed",
+   "data": {
+    "sourcePath": "/data/shows/Pioneer One/Season 1/Pioneer.One.S01E01.1080p.WEB-DL.DD5.1.H264-LAB.mkv",
+    "sourceRelativePath": "Season 1/Pioneer.One.S01E01.1080p.WEB-DL.DD5.1.H264-LAB.mkv",
+    "path": "/data/shows/Pioneer One/Season 1/Pioneer One S01E01 renamed.mkv",
+    "relativePath": "Season 1/Pioneer One S01E01 renamed.mkv",
+    "releaseGroup": "LAB",
+    "size": "11377486",
+    "indexerFlags": "0",
+    "releaseType": "SingleEpisode"
+   },
+   "id": 8
+  },
+  {
+   "episodeId": 1,
+   "seriesId": 1,
+   "sourceTitle": "Pioneer.One.S01E01.720p.WEB-DL.DD5.1.H264-SLOW.mkv",
+   "languages": [
+    {
+     "id": 1,
+     "name": "English"
+    }
+   ],
+   "quality": {
+    "quality": {
+     "id": 5,
+     "name": "WEBDL-720p",
+     "source": "web",
+     "resolution": 720
+    },
+    "revision": {
+     "version": 1,
+     "real": 0,
+     "isRepack": false
+    }
+   },
+   "customFormats": [],
+   "customFormatScore": 0,
+   "qualityCutoffNotMet": false,
+   "date": "2026-12-27T21:19:57Z",
+   "downloadId": "12488679E172ABA835BC826E75A06BED44404632",
+   "eventType": "downloadIgnored",
+   "data": {
+    "downloadClient": "Transmission",
+    "downloadClientName": "Transmission",
+    "message": "Manually ignored",
+    "releaseGroup": "SLOW",
+    "size": "41943040",
+    "releaseType": "SingleEpisode"
+   },
+   "id": 7
+  },
+  {
+   "episodeId": 3,
+   "seriesId": 1,
+   "sourceTitle": "Pioneer.One.S01E03.720p.WEB-DL.DD5.1.H264-STALLED",
+   "languages": [
+    {
+     "id": 1,
+     "name": "English"
+    }
+   ],
+   "quality": {
+    "quality": {
+     "id": 5,
+     "name": "WEBDL-720p",
+     "source": "web",
+     "resolution": 720
+    },
+    "revision": {
+     "version": 1,
+     "real": 0,
+     "isRepack": false
+    }
+   },
+   "customFormats": [],
+   "customFormatScore": 0,
+   "qualityCutoffNotMet": false,
+   "date": "2026-12-27T21:19:57Z",
+   "downloadId": "A4E5091D96E1DB221065D410E6112FC1615A91FE",
+   "eventType": "downloadFailed",
+   "data": {
+    "downloadClient": "Transmission",
+    "downloadClientName": "Transmission",
+    "message": "Manually marked as failed",
+    "releaseGroup": "STALLED",
+    "size": "41943040"
+   },
+   "id": 6
+  },
+  {
+   "episodeId": 3,
+   "seriesId": 1,
+   "sourceTitle": "Pioneer.One.S01E03.720p.WEB-DL.DD5.1.H264-STALLED",
+   "languages": [
+    {
+     "id": 1,
+     "name": "English"
+    }
+   ],
+   "quality": {
+    "quality": {
+     "id": 5,
+     "name": "WEBDL-720p",
+     "source": "web",
+     "resolution": 720
+    },
+    "revision": {
+     "version": 1,
+     "real": 0,
+     "isRepack": false
+    }
+   },
+   "customFormats": [],
+   "customFormatScore": 0,
+   "qualityCutoffNotMet": false,
+   "date": "2026-12-27T21:19:36Z",
+   "downloadId": "A4E5091D96E1DB221065D410E6112FC1615A91FE",
+   "eventType": "grabbed",
+   "data": {
+    "indexer": "Lab",
+    "nzbInfoUrl": "http://indexer/details/Pioneer.One.S01E03.720p.WEB-DL.DD5.1.H264-STALLED",
+    "releaseGroup": "STALLED",
+    "age": "2",
+    "ageHours": "48.25371816166667",
+    "ageMinutes": "2895.2230897233335",
+    "publishedDate": "2026-12-25T21:04:23Z",
+    "downloadClient": "Transmission",
+    "downloadClientName": "Transmission",
+    "size": "536870912",
+    "downloadUrl": "http://indexer/torrents/Pioneer.One.S01E03.720p.WEB-DL.DD5.1.H264-STALLED.torrent",
+    "guid": "http://indexer/details/Pioneer.One.S01E03.720p.WEB-DL.DD5.1.H264-STALLED",
+    "tvdbId": "0",
+    "tvRageId": "0",
+    "imdbId": null,
+    "protocol": "2",
+    "customFormatScore": "0",
+    "seriesMatchType": "Title",
+    "releaseSource": "InteractiveSearch",
+    "indexerFlags": "0",
+    "releaseType": "SingleEpisode",
+    "torrentInfoHash": "A4E5091D96E1DB221065D410E6112FC1615A91FE"
+   },
+   "id": 5
+  },
+  {
+   "episodeId": 3,
+   "seriesId": 1,
+   "sourceTitle": "Pioneer.One.S01E03.1080p.WEB-DL.DD5.1.H264-SHORT",
+   "languages": [
+    {
+     "id": 1,
+     "name": "English"
+    }
+   ],
+   "quality": {
+    "quality": {
+     "id": 3,
+     "name": "WEBDL-1080p",
+     "source": "web",
+     "resolution": 1080
+    },
+    "revision": {
+     "version": 1,
+     "real": 0,
+     "isRepack": false
+    }
+   },
+   "customFormats": [],
+   "customFormatScore": 0,
+   "qualityCutoffNotMet": false,
+   "date": "2026-12-27T21:19:34Z",
+   "downloadId": "8CA752FA0B5CDB8021690BC62A5EC93137AA4D4C",
+   "eventType": "grabbed",
+   "data": {
+    "indexer": "Lab",
+    "nzbInfoUrl": "http://indexer/details/Pioneer.One.S01E03.1080p.WEB-DL.DD5.1.H264-SHORT",
+    "releaseGroup": "SHORT",
+    "age": "2",
+    "ageHours": "48.23649610180556",
+    "ageMinutes": "2894.189766135",
+    "publishedDate": "2026-12-25T21:05:23Z",
+    "downloadClient": "Transmission",
+    "downloadClientName": "Transmission",
+    "size": "1073741824",
+    "downloadUrl": "http://indexer/torrents/Pioneer.One.S01E03.1080p.WEB-DL.DD5.1.H264-SHORT.torrent",
+    "guid": "http://indexer/details/Pioneer.One.S01E03.1080p.WEB-DL.DD5.1.H264-SHORT",
+    "tvdbId": "0",
+    "tvRageId": "0",
+    "imdbId": null,
+    "protocol": "2",
+    "customFormatScore": "0",
+    "seriesMatchType": "Title",
+    "releaseSource": "InteractiveSearch",
+    "indexerFlags": "0",
+    "releaseType": "SingleEpisode",
+    "torrentInfoHash": "8CA752FA0B5CDB8021690BC62A5EC93137AA4D4C"
+   },
+   "id": 4
+  },
+  {
+   "episodeId": 1,
+   "seriesId": 1,
+   "sourceTitle": "Pioneer.One.S01E01.1080p.WEB-DL.DD5.1.H264-LAB",
+   "languages": [
+    {
+     "id": 1,
+     "name": "English"
+    }
+   ],
+   "quality": {
+    "quality": {
+     "id": 3,
+     "name": "WEBDL-1080p",
+     "source": "web",
+     "resolution": 1080
+    },
+    "revision": {
+     "version": 1,
+     "real": 0,
+     "isRepack": false
+    }
+   },
+   "customFormats": [
+    {
+     "id": 1,
+     "name": "Lab"
+    }
+   ],
+   "customFormatScore": 0,
+   "qualityCutoffNotMet": false,
+   "date": "2026-12-27T21:19:31Z",
+   "downloadId": "43927F7AF440A4E3D0E2D9ED759BFBD5A24857E9",
+   "eventType": "downloadFolderImported",
+   "data": {
+    "fileId": "1",
+    "droppedPath": "/data/torrents/sonarr/Pioneer.One.S01E01.1080p.WEB-DL.DD5.1.H264-LAB.mkv",
+    "importedPath": "/data/shows/Pioneer One/Season 1/Pioneer.One.S01E01.1080p.WEB-DL.DD5.1.H264-LAB.mkv",
+    "downloadClient": "Transmission",
+    "downloadClientName": "Transmission",
+    "releaseGroup": "LAB",
+    "customFormatScore": "0",
+    "size": "11377486",
+    "indexerFlags": "0",
+    "releaseType": "SingleEpisode"
+   },
+   "id": 3
+  },
+  {
+   "episodeId": 1,
+   "seriesId": 1,
+   "sourceTitle": "Pioneer.One.S01E01.720p.WEB-DL.DD5.1.H264-SLOW",
+   "languages": [
+    {
+     "id": 1,
+     "name": "English"
+    }
+   ],
+   "quality": {
+    "quality": {
+     "id": 5,
+     "name": "WEBDL-720p",
+     "source": "web",
+     "resolution": 720
+    },
+    "revision": {
+     "version": 1,
+     "real": 0,
+     "isRepack": false
+    }
+   },
+   "customFormats": [],
+   "customFormatScore": 0,
+   "qualityCutoffNotMet": false,
+   "date": "2026-12-27T21:19:28Z",
+   "downloadId": "12488679E172ABA835BC826E75A06BED44404632",
+   "eventType": "grabbed",
+   "data": {
+    "indexer": "Lab",
+    "nzbInfoUrl": "http://indexer/details/Pioneer.One.S01E01.720p.WEB-DL.DD5.1.H264-SLOW",
+    "releaseGroup": "SLOW",
+    "age": "2",
+    "ageHours": "48.18480321311111",
+    "ageMinutes": "2891.0881928183335",
+    "publishedDate": "2026-12-25T21:08:23Z",
+    "downloadClient": "Transmission",
+    "downloadClientName": "Transmission",
+    "size": "536870912",
+    "downloadUrl": "http://indexer/torrents/Pioneer.One.S01E01.720p.WEB-DL.DD5.1.H264-SLOW.torrent",
+    "guid": "http://indexer/details/Pioneer.One.S01E01.720p.WEB-DL.DD5.1.H264-SLOW",
+    "tvdbId": "0",
+    "tvRageId": "0",
+    "imdbId": null,
+    "protocol": "2",
+    "customFormatScore": "0",
+    "seriesMatchType": "Title",
+    "releaseSource": "InteractiveSearch",
+    "indexerFlags": "0",
+    "releaseType": "SingleEpisode",
+    "torrentInfoHash": "12488679E172ABA835BC826E75A06BED44404632"
+   },
+   "id": 2
+  },
+  {
+   "episodeId": 1,
+   "seriesId": 1,
+   "sourceTitle": "Pioneer.One.S01E01.1080p.WEB-DL.DD5.1.H264-LAB",
+   "languages": [
+    {
+     "id": 1,
+     "name": "English"
+    }
+   ],
+   "quality": {
+    "quality": {
+     "id": 3,
+     "name": "WEBDL-1080p",
+     "source": "web",
+     "resolution": 1080
+    },
+    "revision": {
+     "version": 1,
+     "real": 0,
+     "isRepack": false
+    }
+   },
+   "customFormats": [
+    {
+     "id": 1,
+     "name": "Lab"
+    }
+   ],
+   "customFormatScore": 0,
+   "qualityCutoffNotMet": false,
+   "date": "2026-12-27T21:19:26Z",
+   "downloadId": "43927F7AF440A4E3D0E2D9ED759BFBD5A24857E9",
+   "eventType": "grabbed",
+   "data": {
+    "indexer": "Lab",
+    "nzbInfoUrl": "http://indexer/details/Pioneer.One.S01E01.1080p.WEB-DL.DD5.1.H264-LAB",
+    "releaseGroup": "LAB",
+    "age": "2",
+    "ageHours": "48.16759533097222",
+    "ageMinutes": "2890.0557198933334",
+    "publishedDate": "2026-12-25T21:09:23Z",
+    "downloadClient": "Transmission",
+    "downloadClientName": "Transmission",
+    "size": "1073741824",
+    "downloadUrl": "http://indexer/torrents/Pioneer.One.S01E01.1080p.WEB-DL.DD5.1.H264-LAB.torrent",
+    "guid": "http://indexer/details/Pioneer.One.S01E01.1080p.WEB-DL.DD5.1.H264-LAB",
+    "tvdbId": "0",
+    "tvRageId": "0",
+    "imdbId": null,
+    "protocol": "2",
+    "customFormatScore": "0",
+    "seriesMatchType": "Title",
+    "releaseSource": "InteractiveSearch",
+    "indexerFlags": "0",
+    "releaseType": "SingleEpisode",
+    "torrentInfoHash": "43927F7AF440A4E3D0E2D9ED759BFBD5A24857E9"
+   },
+   "id": 1
+  }
+ ]
+}

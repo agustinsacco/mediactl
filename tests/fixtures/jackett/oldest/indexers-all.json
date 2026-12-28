@@ -1,0 +1,124 @@
+[
+ {
+  "id": "0daykiev",
+  "name": "0day.kiev",
+  "description": "0day.kiev.ua is a UKRAINIAN Private Torrent Tracker for MOVIES / TV / GENERAL",
+  "type": "private",
+  "configured": false,
+  "site_link": "https://tracker.0day.community/",
+  "alternativesitelinks": [],
+  "language": "uk-UA",
+  "tags": [],
+  "last_error": "",
+  "potatoenabled": true,
+  "caps": [
+   {
+    "ID": "2000",
+    "Name": "Movies"
+   },
+   {
+    "ID": "2040",
+    "Name": "Movies/HD"
+   },
+   {
+    "ID": "3000",
+    "Name": "Audio"
+   },
+   {
+    "ID": "4000",
+    "Name": "PC"
+   },
+   {
+    "ID": "4010",
+    "Name": "PC/0day"
+   },
+   {
+    "ID": "4050",
+    "Name": "PC/Games"
+   },
+   {
+    "ID": "5000",
+    "Name": "TV"
+   },
+   {
+    "ID": "5040",
+    "Name": "TV/HD"
+   },
+   {
+    "ID": "8000",
+    "Name": "Other"
+   },
+   {
+    "ID": "100028",
+    "Name": "HD / Документальное (HD / Documentary)"
+   },
+   {
+    "ID": "100027",
+    "Name": "HD / Мультфильмы (HD / Cartoons)"
+   },
+   {
+    "ID": "100030",
+    "Name": "HD / Сериалы (HD / TV Shows)"
+   },
+   {
+    "ID": "100016",
+    "Name": "HD / Фильмы (HD / Movies)"
+   },
+   {
+    "ID": "100019",
+    "Name": "TV / Сериалы (TV shows)"
+   },
+   {
+    "ID": "100017",
+    "Name": "Игры / ПК (Games / PC)"
+   },
+   {
+    "ID": "100014",
+    "Name": "Музыка / Аудио (Music / Audio)"
+   },
+   {
+    "ID": "100029",
+    "Name": "Мультсериалы (TV Series)"
+   },
+   {
+    "ID": "100011",
+    "Name": "Мультфильмы (Cartoons)"
+   },
+   {
+    "ID": "100031",
+    "Name": "Прочее (Other)"
+   },
+   {
+    "ID": "100018",
+    "Name": "Софт / Windows (Software / Windows)"
+   },
+   {
+    "ID": "100010",
+    "Name": "Фильмы (Movies)"
+   }
+  ]
+ },
+ {
+  "id": "0magnet",
+  "name": "0Magnet",
+  "description": "ØMagnet is a CHINESE Public tracker for Asian 3X (JAV)",
+  "type": "public",
+  "configured": false,
+  "site_link": "https://0magnet.co/",
+  "alternativesitelinks": [
+   "https://0magnet.co/",
+   "https://13mag.net/",
+   "https://16mag.net/"
+  ],
+  "language": "en-US",
+  "tags": [],
+  "last_error": "",
+  "potatoenabled": false,
+  "caps": [
+   {
+    "ID": "6000",
+    "Name": "XXX"
+   }
+  ]
+ }
+]

@@ -1,0 +1,14 @@
+[
+ {
+  "propertyName": "TmdbId",
+  "errorMessage": "This movie has already been added",
+  "attemptedValue": 10378,
+  "severity": "error",
+  "errorCode": "MovieExistsValidator",
+  "formattedMessageArguments": [],
+  "formattedMessagePlaceholderValues": {
+   "propertyName": "Tmdb Id",
+   "propertyValue": 10378
+  }
+ }
+]

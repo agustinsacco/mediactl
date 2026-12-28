@@ -1,0 +1,90 @@
+[
+ {
+  "name": "root.json",
+  "method": "GET",
+  "path": "/",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:20:44 GMT"
+  }
+ },
+ {
+  "name": "health.json",
+  "method": "GET",
+  "path": "/health",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:20:44 GMT"
+  }
+ },
+ {
+  "name": "v1-get-method.json",
+  "method": "GET",
+  "path": "/v1",
+  "status": 405,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:20:44 GMT"
+  }
+ },
+ {
+  "name": "unknown-command.json",
+  "method": "POST",
+  "path": "/v1",
+  "status": 500,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:20:44 GMT"
+  }
+ },
+ {
+  "name": "sessions-list.json",
+  "method": "POST",
+  "path": "/v1",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:20:44 GMT"
+  }
+ },
+ {
+  "name": "request-get.json",
+  "method": "POST",
+  "path": "/v1",
+  "status": 200,
+  "seconds": 1.2,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:20:44 GMT"
+  }
+ },
+ {
+  "name": "request-get-unreachable.json",
+  "method": "POST",
+  "path": "/v1",
+  "status": 200,
+  "seconds": 1.4,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:20:45 GMT"
+  }
+ },
+ {
+  "name": "unknown-path.txt",
+  "method": "GET",
+  "path": "/nothing",
+  "status": 404,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 21:20:47 GMT"
+  }
+ }
+]

@@ -1,0 +1,11 @@
+{
+ "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+ "title": "One or more validation errors occurred.",
+ "status": 400,
+ "errors": {
+  "eventType": [
+   "The value 'grabbed' is not valid."
+  ]
+ },
+ "traceId": "00-d3aeddb24ea528057023e50c01e2b2a7-a709b30eafcefa26-00"
+}

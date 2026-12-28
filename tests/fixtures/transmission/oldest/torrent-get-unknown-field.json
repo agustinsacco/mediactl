@@ -1,0 +1,40 @@
+{
+ "arguments": {
+  "torrents": [
+   {
+    "id": 1,
+    "noSuchField": 0
+   },
+   {
+    "id": 2,
+    "noSuchField": 0
+   },
+   {
+    "id": 3,
+    "noSuchField": 0
+   },
+   {
+    "id": 4,
+    "noSuchField": 0
+   },
+   {
+    "id": 5,
+    "noSuchField": 0
+   },
+   {
+    "id": 6,
+    "noSuchField": 0
+   },
+   {
+    "id": 7,
+    "noSuchField": 0
+   },
+   {
+    "id": 8,
+    "noSuchField": 0
+   }
+  ]
+ },
+ "result": "success",
+ "tag": 7
+}

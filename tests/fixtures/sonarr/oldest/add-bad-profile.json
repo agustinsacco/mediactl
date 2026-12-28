@@ -1,0 +1,14 @@
+[
+ {
+  "propertyName": "QualityProfileId",
+  "errorMessage": "Quality Profile does not exist",
+  "attemptedValue": 9999,
+  "severity": "error",
+  "errorCode": "QualityProfileExistsValidator",
+  "formattedMessageArguments": [],
+  "formattedMessagePlaceholderValues": {
+   "propertyName": "Quality Profile Id",
+   "propertyValue": 9999
+  }
+ }
+]
