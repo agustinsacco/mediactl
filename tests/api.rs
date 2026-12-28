@@ -32,6 +32,100 @@ fn an_answer_does_not_show_the_secret_of_another_service() {
     assert_eq!(run.json["note"], "see /x/<redacted>/feed");
 }
 
+/// Each service has a command for its secret that leaves a file when it runs.
+#[test]
+fn read_only_refuses_before_a_secret_is_read_and_before_anything_is_sent() {
+    let app = echo();
+    let apps = [
+        ("radarr", "api_key"),
+        ("sonarr", "api_key"),
+        ("jackett", "api_key"),
+        ("plex", "token"),
+        ("tdarr", "api_key"),
+        ("transmission", "password"),
+    ];
+    let with_secret = apps.map(|(name, field)| {
+        format!(
+            "[services.{name}]\nurl = \"{}\"\n{field} = {{ command = [\"give-secret\"] }}\n",
+            app.url
+        )
+    });
+    let config = format!(
+        "[services.flaresolverr]\nurl = \"{}\"\n{}",
+        app.url,
+        with_secret.concat()
+    );
+    let home = Home::with_config(&config);
+    home.add_program("give-secret", "touch \"$0.ran\"; echo some-secret-value");
+    let ran = home.directory.path().join("bin/give-secret.ran");
+    for argv in [
+        &["plex", "library/sections/1/refresh"][..],
+        &["plex", "library/metadata/1?checkFiles=1"],
+        &["radarr", "indexer/test"],
+        &["radarr", "movie/%2e%2e/command"],
+        &["radarr", "movie", "-X", "DELETE"],
+        &["radarr", "command", "-d", "{\"name\": \"RescanMovie\"}"],
+        &["sonarr", "//series"],
+        &["jackett", "api/v2.0/indexers/all/results/torznab?t=search"],
+        &["transmission", "session-set", "-d", "{}"],
+        &[
+            "tdarr",
+            "cruddb",
+            "-d",
+            "{\"data\": {\"collection\": \"FileJSONDB\", \"mode\": \"removeAll\"}}",
+        ],
+        &["flaresolverr", "v1", "-d", "{\"cmd\": \"sessions.create\"}"],
+        // The file is not even opened.
+        &["radarr", "command", "-d", "@no-such-file"],
+    ] {
+        // The option counts wherever it stands.
+        for before in [true, false] {
+            let argv = if before {
+                [&["api", "--read-only"], argv].concat()
+            } else {
+                [&["api"], argv, &["--read-only"]].concat()
+            };
+            let run = home.run(&argv);
+            assert_eq!(run.kind(), "usage", "{argv:?}");
+            assert!(run.err.contains("--read-only refused"), "{}", run.err);
+        }
+    }
+    assert!(!ran.exists(), "a secret was read");
+    assert_eq!(app.lines(), Vec::<String>::new());
+}
+
+#[test]
+fn read_only_sends_what_is_known_to_read() {
+    let app = echo();
+    let run = radarr(&app).run(&["api", "--read-only", "radarr", "movie?tmdbId=603"]);
+    assert_eq!((run.code, &run.json["ok"]), (0, &json!(true)));
+    let tdarr = home("tdarr", &app.url, &format!("api_key = \"{TDARR_KEY}\""));
+    let body = "{\"data\": {\"collection\": \"FileJSONDB\", \"mode\": \"getAll\"}}";
+    let run = tdarr.run(&["api", "tdarr", "cruddb", "--read-only", "-d", body]);
+    assert_eq!(run.code, 0, "{}", run.err);
+    assert_eq!(
+        app.lines(),
+        [
+            "GET /api/v3/movie?tmdbId=603".to_owned(),
+            "POST /api/v2/cruddb {\"data\":{\"collection\":\"FileJSONDB\",\"mode\":\"getAll\"}}"
+                .to_owned(),
+        ]
+    );
+
+    let transmission = apps::transmission(true, 9);
+    let url = format!("{}/transmission/rpc", transmission.url);
+    let login = format!("username = \"admin\"\npassword = \"{TRANSMISSION_PASSWORD}\"");
+    let run = home("transmission", &url, &login).run(&[
+        "api",
+        "transmission",
+        "session-get",
+        "--read-only",
+        "-d",
+        "{\"fields\": [\"version\"]}",
+    ]);
+    assert_eq!(run.code, 0, "{}", run.err);
+}
+
 fn echo() -> FakeApp {
     FakeApp::start(|_| Reply::json(&json!({"ok": true})))
 }

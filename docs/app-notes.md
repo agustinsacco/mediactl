@@ -166,6 +166,8 @@ The same in both versions, **with and without an admin password**:
 - Server settings and indexers can be changed over HTTP. The server answers 200, an indexer 204.
 - A changed `cache_ttl` does not restart Jackett. **A changed `flaresolverrurl` does.** It was away for 0.6 to 1.4 seconds, from right after the answer. The cookie still worked afterwards. Other settings were not checked one by one.
 - An invalid value gives 500 with the reason in `error`.
+- The version is only in `app_version` of `GET /server/config`. The search API, `/health` and the login page do not have it (source of both).
+- A failed login is not counted and has no delay (source of both). It is still a failed login for a proxy in front.
 - `GET /server/config` returns the API key in clear, and `password` holds the first 10 digits of the hash of the admin password. Treat both as secrets.
 
 ### Indexer config
@@ -204,6 +206,7 @@ The lab's server has no account. An address in `allowedNetworks` may do everythi
 - `GET /diagnostics/logs` is a ZIP. The entries have no directory: `Plex Media Server.log`, `Plex Media Scanner Matcher.log`, `Plex Tuner Service.log`, `Plex Transcoder Statistics.log`, and in oldest also `com.plexapp.*.log`. Rotated files are `Name.1.log`, but `com.plexapp...log.1` for the plug-ins. The list is in `log-bundle-entries.json`. The lab was too young for a rotated `Plex Media Server.1.log`, so that name was not seen.
 - A line: `Dec 28, 2026 03:22:19.751 [139685547375416] DEBUG - Request: [127.0.0.1:44366 (Loopback)] GET /identity (3 live) #4`.
 - **The time is local, with no zone** (both). The first line of a start ends with the offset: `GMT 05:30`.
+- **After each answer of `/diagnostics/logs` Plex writes the warning `Deleted file ".../logs.zip<uuid>" after connection reset`** (both), in the same millisecond as `Completed:`. The client does not matter: it came with a connection that stayed open for 4 seconds after the whole answer, with `Connection: close`, with HTTP/1.0 and with a second request on the same connection. So it is no sign of a reset.
 - A request line names the route in brackets after the address: `Loopback` and `Allowed Network (Subnet)` were seen. **Not checked:** the words for WAN and relay.
 
 ### Sessions and history

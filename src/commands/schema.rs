@@ -77,10 +77,16 @@ fn command(root: &clap::Command, meta: &CommandMeta) -> Value {
         Output::List { item, also } => (true, item, also),
         Output::Any => (false, &[][..], &[][..]),
     };
+    // An addition to the specification, which has only one `mutating` for each command.
+    let read_only = args
+        .iter()
+        .map(|arg| &arg["name"])
+        .find(|name| *name == "--read-only");
     json!({
         "name": meta.name,
         "description": meta.description,
         "mutating": meta.mutating,
+        "read_only_with": read_only,
         "scope": scope(meta.scope),
         "args": args,
         // For a list, these are the fields of one item. That is what the specification asks for.
