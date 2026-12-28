@@ -327,18 +327,18 @@ fn a_ca_file_must_hold_a_certificate() {
     }
 }
 
+/// The hints have a test of their own. A slow resolver gives a timeout.
 #[test]
-fn an_unknown_host_has_a_hint_about_local_names() {
+fn an_unknown_host_is_unreachable() {
     let error = client("http://no-such-host.local:1")
         .read("x")
         .send()
         .err()
         .unwrap();
-    // A machine with a slow resolver gives a timeout instead.
-    if error.kind != ErrorKind::Timeout {
-        assert_eq!(error.kind, ErrorKind::Unreachable);
-        assert!(error.hint.unwrap().contains("IP address"));
-    }
+    assert!(
+        matches!(error.kind, ErrorKind::Unreachable | ErrorKind::Timeout),
+        "{error:?}"
+    );
 }
 
 #[test]

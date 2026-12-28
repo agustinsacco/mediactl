@@ -27,7 +27,7 @@ impl Failure {
 pub(super) struct FailureContext {
     pub(super) name: Arc<str>,
     pub(super) origin: String,
-    pub(super) is_mdns: bool,
+    pub(super) host: Option<String>,
     pub(super) access: Access,
     pub(super) timeout: Duration,
     pub(super) body_limit: u64,
@@ -114,11 +114,8 @@ impl FailureContext {
             ErrorKind::Unreachable,
             format!("Cannot find the host of {} ({})", self.name, self.origin),
         )
-        .with_hint(if self.is_mdns {
-            "The Linux build of mediactl can't look up .local names. Use the IP address in the url."
-        } else {
-            "Check the host name in the url."
-        })
+        // The libc of the static Linux build asks only DNS servers. glibc and macOS can know .local names.
+        .with_hint(host_hint(self.host.as_deref(), !cfg!(target_env = "musl")))
     }
 
     pub(super) fn tls_error(&self, error: &rustls::Error) -> Error {
@@ -165,4 +162,40 @@ impl FailureContext {
 
 fn tls_cause(error: &io::Error) -> Option<&rustls::Error> {
     error.get_ref()?.downcast_ref()
+}
+
+fn host_hint(host: Option<&str>, can_find_local_names: bool) -> &'static str {
+    let is_local_name = host.is_some_and(|host| {
+        let host = host.strip_suffix('.').unwrap_or(host);
+        host.rsplit_once('.')
+            .is_some_and(|(_, last)| last.eq_ignore_ascii_case("local"))
+    });
+    if is_local_name && !can_find_local_names {
+        "This build of mediactl can't look up .local names. Use the IP address in the url."
+    } else {
+        "Check the host name in the url, or use the IP address."
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_build_that_cannot_look_up_local_names_says_so() {
+        let plain = "Check the host name in the url, or use the IP address.";
+        for (host, has_mdns, is_plain) in [
+            ("plex.local", false, false),
+            ("PLEX.LOCAL.", false, false),
+            ("plex.local", true, true),
+            ("plex.lan", false, true),
+            ("local", false, true),
+            ("plex.local.example.com", false, true),
+        ] {
+            let hint = host_hint(Some(host), has_mdns);
+            assert_eq!(hint == plain, is_plain, "{host}: {hint}");
+            assert!(hint.contains("IP address"));
+        }
+        assert_eq!(host_hint(None, false), plain);
+    }
 }

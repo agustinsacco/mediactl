@@ -118,7 +118,7 @@ In `status` and `doctor`, each item is a service, with `problem: null | {kind,me
 - Response bodies are capped (64 MiB, 256 MiB for the Plex log bundle). Past the cap is `bad_response`.
 - HTML where JSON is expected is `bad_response` with a hint about login pages and proxies.
 - An API key travels in a header when the app accepts one. Jackett needs it in the query, so request URLs never appear in messages.
-- A name that ends in `.local` and does not resolve gets a hint: the static Linux build cannot use mDNS, use the IP address.
+- A name that ends in `.local` and does not resolve gets a hint in the static Linux build: it cannot use mDNS, use the IP address. The macOS build can look up such names, so there the hint is the same as for any other name.
 
 ### Child processes
 

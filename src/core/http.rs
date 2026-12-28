@@ -339,11 +339,7 @@ impl Request<'_> {
         FailureContext {
             name: self.client.name.clone(),
             origin: self.client.origin(),
-            is_mdns: self
-                .client
-                .base
-                .host_str()
-                .is_some_and(|host| host.rsplit('.').next() == Some("local")),
+            host: self.client.base.host_str().map(str::to_owned),
             access: self.access,
             timeout: self.timeout,
             body_limit: self.body_limit,
