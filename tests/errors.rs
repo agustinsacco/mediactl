@@ -10,6 +10,7 @@ use support::apps::{self, JACKETT_KEY, PLEX_TOKEN, RADARR_KEY, TDARR_KEY, TRANSM
 use support::library::{Library, VERSIONS, recorded};
 use support::logs::table_page;
 use support::plex::{OWN_REQUEST, bundle, with_mark};
+use support::spaced::{SPACED_SECRET, around_the_cut, assert_no_part};
 use support::tdarr::{FILE, FakeTdarr};
 use support::{Clock, FakeApp, Home, Input, Reply, Run, Seen};
 
@@ -573,6 +574,84 @@ fn a_long_log_line_without_a_space_is_shown_without_any_part_of_a_secret() {
             let message = &shown.iter().find(is_it).expect(&start).3;
             assert_eq!(message.chars().count(), MOST, "{message}");
         }
+    }
+}
+
+fn spaced_config(name: &str, url: &str) -> String {
+    arr_config(name, url).replace(RADARR_KEY, SPACED_SECRET)
+}
+
+#[test]
+fn a_secret_with_spaces_is_not_shown_in_part_by_any_section() {
+    let texts = around_the_cut(300);
+    let count = texts.len();
+    let link = format!("http://example.com/{SPACED_SECRET}/x");
+    let health: Vec<Value> = texts
+        .iter()
+        .map(|text| json!({"type": "error", "message": text}))
+        .collect();
+    let queue: Vec<Value> = texts
+        .iter()
+        .enumerate()
+        .map(|(id, text)| {
+            json!({"id": id + 1, "movieId": id + 1, "title": link, "downloadId": format!("{id}"),
+                "trackedDownloadStatus": "warning", "errorMessage": text})
+        })
+        .collect();
+    let events: Vec<Value> = texts
+        .iter()
+        .enumerate()
+        .map(|(id, text)| {
+            json!({"id": id + 1, "movieId": 1, "sourceTitle": format!("{id} {link}"), "downloadId": format!("{id}"),
+                "date": "2026-12-27T23:00:00Z", "eventType": "downloadFailed", "data": {"message": text}})
+        })
+        .collect();
+    let torrents: Vec<Value> = texts
+        .iter()
+        .enumerate()
+        .map(|(id, text)| json!([format!("{id:040}"), link, text]))
+        .collect();
+    let radarr = FakeApp::start(move |request| match request.path() {
+        "/api/v3/health" => Reply::json(&json!(health)),
+        "/api/v3/queue" => Reply::json(&json!({"totalRecords": count, "records": queue})),
+        "/api/v3/history/since" => Reply::json(&json!(events)),
+        _ => quiet(request),
+    });
+    let fake = transmission(json!(torrents));
+    let home = Home::with_config(&format!(
+        "{}[services.transmission]\nurl = \"{}/transmission/rpc\"\nheaders = {{ X-Proxy = \"{SPACED_SECRET}\" }}\n",
+        spaced_config("radarr", &radarr.url),
+        fake.url
+    ));
+    let result = run(&home, &["errors", "--limit", "1000"]);
+    for kind in ["health", "queue", "torrent", "download"] {
+        let shown: Vec<_> = found(&result)
+            .into_iter()
+            .filter(|item| item.0 == kind)
+            .collect();
+        // Two texts can be the same after the cut.
+        let sum: u64 = shown.iter().map(|item| item.2).sum();
+        assert_eq!(sum, count as u64, "{kind}: {}", result.out);
+        for item in shown {
+            assert_no_part(&item.3);
+        }
+    }
+    for argv in [&["queue"][..], &["history", "--since", "2d"], &["torrents"]] {
+        let result = run(&home, &[argv, &["--limit", "1000"]].concat());
+        assert_eq!(result.json["total"], count, "{}", result.err);
+        assert_no_part(&result.out);
+    }
+}
+
+#[test]
+fn a_refusal_shows_no_part_of_a_secret_with_spaces() {
+    for text in around_the_cut(300) {
+        let radarr = FakeApp::start(move |_| Reply::text(500, &text));
+        let home = Home::with_config(&spaced_config("radarr", &radarr.url));
+        let result = run(&home, &["history"]);
+        assert_eq!(result.kind(), "bad_response");
+        assert!(result.err.contains("z z z"), "{}", result.err);
+        assert_no_part(&result.err);
     }
 }
 

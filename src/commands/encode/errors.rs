@@ -14,7 +14,7 @@ use crate::adapters::tdarr::encode::{FileInError, JobRecord, JobRef};
 use crate::commands::{problem, problem_text};
 use crate::core::config::{EncodeCause, Service};
 use crate::core::error::{Error, ErrorKind, Result};
-use crate::core::output::{Outcome, app_words, first_words, line, list};
+use crate::core::output::{Outcome, app_words, line, list, shown_text};
 use crate::core::runtime::{Runtime, in_parallel};
 use crate::core::time::parse_since;
 
@@ -137,7 +137,7 @@ fn failures(
     let causes = &runtime.config()?.encode_causes;
     let failed = found
         .chunks(REPORTS_AT_ONCE)
-        .flat_map(|some| in_parallel(some, |found| with_cause(&tdarr, found, causes)))
+        .flat_map(|some| in_parallel(some, |found| with_cause(&tdarr, runtime, found, causes)))
         .collect();
     Ok((failed, total))
 }
@@ -207,7 +207,12 @@ fn merge(jobs: Vec<JobRecord>, files: &[FileInError], since: Option<Timestamp>) 
     all
 }
 
-fn with_cause(tdarr: &TdarrClient, found: &Found, causes: &[EncodeCause]) -> FailedEncode {
+fn with_cause(
+    tdarr: &TdarrClient,
+    runtime: &Runtime,
+    found: &Found,
+    causes: &[EncodeCause],
+) -> FailedEncode {
     let mut failed = found.failed.clone();
     let report = (|| {
         let job = match (&found.job, &found.footprint_id) {
@@ -227,7 +232,10 @@ fn with_cause(tdarr: &TdarrClient, found: &Found, causes: &[EncodeCause]) -> Fai
         }
         tdarr.report_text(&job)
     })();
-    let reason = found.reason.as_deref().map(app_words);
+    let reason = found
+        .reason
+        .as_deref()
+        .map(|text| app_words(text, &runtime.redactor));
     failed.cause = report.map(|text| {
         text.and_then(|text| cause(&text, &failed.file, causes))
             .or_else(|| reason.as_deref().and_then(|text| cause(text, "", causes)))
@@ -330,7 +338,7 @@ pub fn show_job(
     let (report, truncated) = if is_full {
         (text, false)
     } else {
-        important_lines(&text)
+        important_lines(&shown_text(&text, &runtime.redactor))
     };
     let data = json!({
         "id": id,
@@ -356,6 +364,7 @@ pub fn show_job(
 }
 
 /// The newest lines about steps, errors and the end. The report also holds all settings as JSON, which only hide them.
+/// Its secrets must be hidden already, because long lines are cut.
 fn important_lines(report: &str) -> (String, bool) {
     static WORDS: LazyLock<Regex> = LazyLock::new(|| {
         // Invariant: the pattern is a constant, and a test uses it.
@@ -374,7 +383,7 @@ fn important_lines(report: &str) -> (String, bool) {
     let first = matching.len().saturating_sub(MOST_REPORT_LINES);
     let shown: Vec<String> = matching[first..]
         .iter()
-        .map(|text| first_words(text, MOST_LINE_CHARACTERS))
+        .map(|text| text.chars().take(MOST_LINE_CHARACTERS).collect())
         .collect();
     let is_cut = shown.len() < all || shown.iter().zip(&matching[first..]).any(|(a, b)| a != b);
     (shown.join("\n"), is_cut)

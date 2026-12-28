@@ -34,6 +34,7 @@ pub use self::address::{build_url, check_path, segment};
 use self::failure::{Failure, FailureContext};
 use super::error::{Error, ErrorKind, Result};
 use super::output;
+use super::redact::Redactor;
 use super::secret::Secret;
 
 pub const DEFAULT_BODY_LIMIT: u64 = 64 << 20;
@@ -94,6 +95,8 @@ pub struct HttpSettings<'a> {
     pub roots: Option<TrustRoots>,
     /// Discovery turns this off.
     pub retry_reads: bool,
+    /// Hides secrets in the words of the app before they are cut.
+    pub redactor: Redactor,
 }
 
 /// Talks to one app. Cheap to clone.
@@ -105,6 +108,7 @@ pub struct HttpClient {
     headers: HeaderMap,
     timeout: Duration,
     retry_reads: bool,
+    redactor: Redactor,
 }
 
 impl HttpClient {
@@ -146,6 +150,7 @@ impl HttpClient {
             headers: HeaderMap::new(),
             timeout: settings.timeout,
             retry_reads: settings.retry_reads,
+            redactor: settings.redactor,
         })
     }
 
@@ -159,6 +164,12 @@ impl HttpClient {
     #[must_use]
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// For the words of the app, which can repeat a secret.
+    #[must_use]
+    pub fn redactor(&self) -> &Redactor {
+        &self.redactor
     }
 
     /// A GET that changes nothing.
@@ -443,7 +454,7 @@ impl Request<'_> {
             .into_reader()
             .take(ERROR_BODY_LIMIT)
             .read_to_end(&mut body);
-        let words = refusal(&body)
+        let words = refusal(&body, &self.client.redactor)
             .map(|words| format!(": {words}"))
             .unwrap_or_default();
         let error = match code {
@@ -610,7 +621,7 @@ fn is_web_page(body: &[u8]) -> bool {
 }
 
 /// The app's own explanation of a refusal, from the forms that these apps use.
-fn refusal(body: &[u8]) -> Option<String> {
+fn refusal(body: &[u8], redactor: &Redactor) -> Option<String> {
     fn text(value: &Value) -> Vec<String> {
         match value {
             Value::String(text) => vec![text.clone()],
@@ -644,7 +655,7 @@ fn refusal(body: &[u8]) -> Option<String> {
         Err(_) if is_web_page(body) => return None,
         Err(_) => String::from_utf8_lossy(body).into_owned(),
     };
-    Some(output::app_words(&words)).filter(|words| !words.is_empty())
+    Some(output::app_words(&words, redactor)).filter(|words| !words.is_empty())
 }
 
 fn secret_header(name: &str, value: &Secret) -> Result<(HeaderName, HeaderValue)> {
@@ -738,14 +749,18 @@ mod tests {
             ("", None),
             ("{}", None),
         ] {
-            assert_eq!(refusal(body.as_bytes()).as_deref(), expected, "{body}");
+            assert_eq!(
+                refusal(body.as_bytes(), &Redactor::new()).as_deref(),
+                expected,
+                "{body}"
+            );
         }
     }
 
     proptest! {
         #[test]
         fn words_never_panic(body in proptest::collection::vec(any::<u8>(), 0..200)) {
-            let _ = refusal(&body);
+            let _ = refusal(&body, &Redactor::new());
             let _ = is_web_page(&body);
         }
     }

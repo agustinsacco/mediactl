@@ -245,7 +245,7 @@ impl ArrSettings {
             .collect();
         words.extend(problems["message"].as_str());
         Ok(Saved::Refused {
-            words: app_words(&words.join("; ")),
+            words: app_words(&words.join("; "), self.client.redactor()),
             is_warning: !list.is_empty() && list.iter().all(|item| item["isWarning"] == true),
         })
     }

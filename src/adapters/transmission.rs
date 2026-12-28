@@ -131,12 +131,15 @@ impl TransmissionClient {
                 Some(-32603) | None => ErrorKind::BadResponse,
                 Some(_) => ErrorKind::Rejected,
             };
-            return Err(Error::new(kind, format!("{name}: {}", app_words(words))));
+            return Err(Error::new(
+                kind,
+                format!("{name}: {}", app_words(words, self.http.redactor())),
+            ));
         }
         let content = match fields.remove("result") {
             Some(Value::String(text)) if text == "success" => fields.remove("arguments"),
             Some(Value::String(words)) => {
-                let words = app_words(&words);
+                let words = app_words(&words, self.http.redactor());
                 return Err(Error::new(ErrorKind::Rejected, format!("{name}: {words}")));
             }
             Some(result) => Some(result),

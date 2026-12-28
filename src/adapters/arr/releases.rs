@@ -10,6 +10,7 @@ use super::ArrClient;
 use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::http::Method;
 use crate::core::output::{app_words, without_links};
+use crate::core::redact::Redactor;
 
 /// The app asks every indexer while the caller waits.
 const SEARCH_TIMEOUT: Duration = Duration::from_secs(180);
@@ -80,12 +81,12 @@ impl Release {
     }
 
     /// The first reason why the app would not take it.
-    pub fn rejection(&self) -> Option<String> {
+    pub fn rejection(&self, redactor: &Redactor) -> Option<String> {
         if self.is_accepted() {
             return None;
         }
         let first = self.rejections.first().map_or("", String::as_str);
-        let words = app_words(&without_links(first));
+        let words = app_words(&without_links(first, redactor), redactor);
         Some(if words.is_empty() {
             "The app gave no reason".to_owned()
         } else {
@@ -151,7 +152,7 @@ impl ArrClient {
                     format!(
                         "{} could not start the download: {}",
                         self.name(),
-                        app_words(&without_links(words))
+                        app_words(&without_links(words, self.redactor()), self.redactor())
                     ),
                 )
                 .with_hint(format!(
@@ -165,7 +166,7 @@ impl ArrClient {
                 ),
                 // The app can repeat the download link of the release.
                 _ => Error {
-                    message: without_links(&error.message),
+                    message: without_links(&error.message, self.redactor()),
                     ..error
                 },
             })

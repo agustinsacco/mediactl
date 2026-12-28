@@ -5,6 +5,7 @@ use serde_json::{Map, Value, json};
 use super::{TransmissionClient, camel_case, field};
 use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::output::{app_words, without_links};
+use crate::core::redact::Redactor;
 use crate::core::runtime::Runtime;
 
 const FIELDS: [&str; 14] = [
@@ -70,7 +71,12 @@ impl TransmissionClient {
         let answer = self.read(runtime, "torrent_get", &json!({ "fields": names }))?;
         field(&answer, "torrents")
             .and_then(Value::as_array)
-            .and_then(|items| items.iter().map(torrent).collect())
+            .and_then(|items| {
+                items
+                    .iter()
+                    .map(|item| torrent(item, self.http.redactor()))
+                    .collect()
+            })
             .ok_or_else(|| {
                 Error::new(
                     ErrorKind::BadResponse,
@@ -83,7 +89,7 @@ impl TransmissionClient {
     }
 }
 
-fn torrent(item: &Value) -> Option<Torrent> {
+fn torrent(item: &Value, redactor: &Redactor) -> Option<Torrent> {
     let fields: &Map<String, Value> = item.as_object()?;
     // Negative numbers stand for "unknown" and "not applicable".
     let count = |name: &str| field(fields, name).and_then(Value::as_u64);
@@ -95,7 +101,7 @@ fn torrent(item: &Value) -> Option<Torrent> {
     let text = |name: &str| field(fields, name).and_then(Value::as_str);
     Some(Torrent {
         id: field(fields, "id")?.as_i64()?,
-        name: without_links(text("name")?),
+        name: without_links(text("name")?, redactor),
         hash: text("hash_string").map(str::to_owned),
         state: usize::try_from(count("status")?)
             .ok()
@@ -108,13 +114,17 @@ fn torrent(item: &Value) -> Option<Torrent> {
         eta_seconds: count("eta"),
         peers: count("peers_connected"),
         ratio: fraction("upload_ratio"),
-        error: problem(count("error")?, text("error_string").unwrap_or_default()),
+        error: problem(
+            count("error")?,
+            text("error_string").unwrap_or_default(),
+            redactor,
+        ),
     })
 }
 
 /// The words come from a tracker, and an announce address can hold a passkey.
-fn problem(code: u64, words: &str) -> Option<String> {
-    let words = app_words(&without_links(words));
+fn problem(code: u64, words: &str, redactor: &Redactor) -> Option<String> {
+    let words = app_words(&without_links(words, redactor), redactor);
     match (code, words.is_empty()) {
         (0, _) => None,
         (_, true) => Some(format!("error {code}")),
@@ -132,7 +142,7 @@ mod tests {
             "id": 1, "name": "x", "status": 4, "eta": -1, "uploadRatio": -1, "error": 0,
             "percentDone": 0.25, "sizeWhenDone": 8, "leftUntilDone": 6
         });
-        let torrent = torrent(&item).unwrap();
+        let torrent = torrent(&item, &Redactor::new()).unwrap();
         assert_eq!((torrent.eta_seconds, torrent.ratio), (None, None));
         assert_eq!(
             (torrent.state, torrent.progress),
@@ -142,9 +152,13 @@ mod tests {
 
     #[test]
     fn an_error_has_words_and_no_passkey() {
-        assert_eq!(problem(0, "old words"), None);
-        assert_eq!(problem(3, "").as_deref(), Some("error 3"));
-        let words = problem(2, "Could not reach\nhttp://t.example/pass123/announce");
+        assert_eq!(problem(0, "old words", &Redactor::new()), None);
+        assert_eq!(problem(3, "", &Redactor::new()).as_deref(), Some("error 3"));
+        let words = problem(
+            2,
+            "Could not reach\nhttp://t.example/pass123/announce",
+            &Redactor::new(),
+        );
         assert_eq!(
             words.as_deref(),
             Some("Could not reach http://t.example/...")
@@ -158,7 +172,7 @@ mod tests {
             json!({"id": 1, "status": 0, "error": 0}),
             json!(3),
         ] {
-            assert_eq!(torrent(&item), None);
+            assert_eq!(torrent(&item, &Redactor::new()), None);
         }
     }
 }

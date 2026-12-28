@@ -8,6 +8,7 @@ use super::ArrClient;
 use crate::core::error::Result;
 use crate::core::http::Method;
 use crate::core::output::{app_words, without_links};
+use crate::core::redact::Redactor;
 
 /// The app asks every indexer before it answers.
 const TEST_TIMEOUT: Duration = Duration::from_secs(180);
@@ -77,7 +78,7 @@ impl ArrClient {
                         || indexer.enable_automatic_search
                         || indexer.enable_interactive_search,
                     passed: result.map(|result| result.is_valid),
-                    message: result.and_then(reason),
+                    message: result.and_then(|result| reason(result, self.redactor())),
                     id: indexer.id,
                     name: indexer.name,
                     protocol: indexer.protocol,
@@ -87,12 +88,12 @@ impl ArrClient {
     }
 }
 
-fn reason(result: &TestResult) -> Option<String> {
+fn reason(result: &TestResult, redactor: &Redactor) -> Option<String> {
     let words: Vec<&str> = result
         .validation_failures
         .iter()
         .filter_map(|failure| failure.error_message.as_deref())
         .collect();
-    let words = app_words(&without_links(&words.join("; ")));
+    let words = app_words(&without_links(&words.join("; "), redactor), redactor);
     (!words.is_empty()).then_some(words)
 }

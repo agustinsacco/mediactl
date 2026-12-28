@@ -159,6 +159,7 @@ pub fn identify(runtime: &Runtime, app: App, url: &str) -> Option<Fingerprint> {
         timeout: FINGERPRINT_TIMEOUT,
         roots: needs_tls.then(|| runtime.system_roots().clone()),
         retry_reads: false,
+        redactor: runtime.redactor.clone(),
     });
     adapter(app).fingerprint(&http.ok()?).ok()?
 }

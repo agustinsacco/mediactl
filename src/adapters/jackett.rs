@@ -12,6 +12,7 @@ use crate::core::config::Service;
 use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::http::{HttpClient, Method, Request, Response};
 use crate::core::output::app_words;
+use crate::core::redact::Redactor;
 use crate::core::runtime::Runtime;
 use crate::core::secret::Secret;
 
@@ -45,7 +46,7 @@ impl JackettClient {
             request = request.query(*name, *value);
         }
         let xml = request.send()?.text().into_owned();
-        reject_torznab_error(self.http.name(), &xml)?;
+        reject_torznab_error(self.http.name(), &xml, self.http.redactor())?;
         Ok(xml)
     }
 
@@ -176,7 +177,7 @@ impl Cookies {
 }
 
 /// Jackett reports an error with HTTP 200 and `<error code="100" description="Invalid API Key" />`.
-fn reject_torznab_error(name: &str, xml: &str) -> Result<()> {
+fn reject_torznab_error(name: &str, xml: &str, redactor: &Redactor) -> Result<()> {
     let Ok(document) = roxmltree::Document::parse(xml) else {
         return Ok(());
     };
@@ -186,7 +187,7 @@ fn reject_torznab_error(name: &str, xml: &str) -> Result<()> {
     }
     let code: Option<u32> = root.attribute("code").and_then(|code| code.parse().ok());
     let words = root.attribute("description").unwrap_or("no description");
-    let error = |kind| Error::new(kind, format!("{name}: {}", app_words(words)));
+    let error = |kind| Error::new(kind, format!("{name}: {}", app_words(words, redactor)));
     Err(match code {
         Some(..200) => error(ErrorKind::Auth).with_hint(format!(
             "Store the key again: mediactl secret set {name}.api_key"
@@ -310,7 +311,11 @@ impl Adapter for Jackett {
             .write(call.method(), call.path.as_str())
             .secret_query("apikey", &client.key);
         let answer = call.send(request)?;
-        reject_torznab_error(&service.name, &String::from_utf8_lossy(&answer.body))?;
+        reject_torznab_error(
+            &service.name,
+            &String::from_utf8_lossy(&answer.body),
+            &runtime.redactor,
+        )?;
         Ok(answer)
     }
 }
@@ -340,7 +345,7 @@ mod tests {
             ("{}", None),
         ] {
             assert_eq!(
-                reject_torznab_error("jackett", xml)
+                reject_torznab_error("jackett", xml, &Redactor::new())
                     .err()
                     .map(|error| error.kind),
                 kind,
@@ -372,8 +377,9 @@ mod tests {
     proptest! {
         #[test]
         fn never_panics(xml in ".{0,80}") {
-            let _ = reject_torznab_error("jackett", &xml);
-            let _ = reject_torznab_error("jackett", &format!("<error code=\"{xml}\"/>"));
+            let redactor = Redactor::new();
+            let _ = reject_torznab_error("jackett", &xml, &redactor);
+            let _ = reject_torznab_error("jackett", &format!("<error code=\"{xml}\"/>"), &redactor);
         }
     }
 }

@@ -211,7 +211,7 @@ impl<'r, 'h> Guard<'r, 'h> {
             .unwrap_or(&first)
             .clone();
         // `errors` shows it, because nobody reads the output of a timer.
-        let text = self.runtime.redactor.text(&app_words(&error.message));
+        let text = app_words(&error.message, &self.runtime.redactor);
         state.log_warning(self.runtime.now(), &text);
         if self.store.save(&state).is_err() {
             self.runtime.note("The guard could not write its state");

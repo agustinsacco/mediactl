@@ -12,6 +12,7 @@ use mediactl::commands::encode::failed_since;
 use mediactl::core::files::FileLock;
 use serde_json::{Value, json};
 use support::apps::{PLEX_TOKEN, TDARR_KEY};
+use support::spaced::{SPACED_SECRET, around_the_cut, assert_no_part};
 use support::tdarr::{FILE, FakeTdarr, NODE, OTHER_NODE, fixture};
 use support::{Clock, FakeApp, Home, Input, Reply, Run};
 
@@ -703,6 +704,23 @@ fn the_causes_of_the_user_come_first() {
     ));
     let item = run(&home, &["encode", "errors"]).json["items"][0].clone();
     assert_eq!(item["cause"], "the lab encoder is missing");
+}
+
+#[test]
+fn a_short_report_shows_no_part_of_a_secret_with_spaces() {
+    let tdarr = FakeTdarr::new("latest");
+    let home = Home::with_config(&format!(
+        "{}headers = {{ X-Proxy = \"{SPACED_SECRET}\" }}\n",
+        config(&tdarr.app.url)
+    ));
+    for text in around_the_cut(260) {
+        let report = json!({"text": format!("error {text}\n")});
+        tdarr.state().broken = vec![("read-job-file", Reply::json(&report))];
+        let shown = run(&home, &["encode", "job", &job_id("latest")]);
+        let report = shown.json["report"].as_str().unwrap();
+        assert!(report.starts_with("error z z"), "{}", shown.out);
+        assert_no_part(&shown.out);
+    }
 }
 
 #[test]

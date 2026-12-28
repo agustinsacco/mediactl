@@ -308,6 +308,7 @@ impl<'h> Runtime<'h> {
             timeout: service.timeout,
             roots: needs_tls.then(|| self.trust_roots(service)).transpose()?,
             retry_reads: true,
+            redactor: self.redactor.clone(),
         })?;
         for (name, reference) in &service.headers {
             if let Some(value) = self.header(service, name, reference)? {
@@ -333,6 +334,7 @@ impl<'h> Runtime<'h> {
             timeout: service.timeout,
             roots: Some(self.trust_roots(service)?),
             retry_reads: true,
+            redactor: self.redactor.clone(),
         })
     }
 

@@ -20,6 +20,7 @@ use support::plex::{
     OWN_REQUEST, VERSIONS, bundle, config as plex_config, fixture, fixture_text, http_date,
     recorded, with_log, with_mark,
 };
+use support::spaced::{SPACED_SECRET, around_the_cut, assert_no_part};
 use support::{Clock, FakeApp, Home, Input, Reply, Run};
 
 const NOON: &str = "Mon, 15 Jun 2026 12:00:00 GMT";
@@ -499,6 +500,21 @@ fn a_note_without_its_start_is_not_shown() {
         let run = home.run(&["logs", name]);
         assert_eq!(run.kind(), "bad_response");
         assert!(!run.err.contains(&RADARR_KEY[10..]), "{}", run.err);
+    }
+}
+
+#[test]
+fn a_note_shows_no_part_of_a_secret_with_spaces() {
+    let home = Home::with_config(&format!(
+        "{}[logs.sources.app]\ncommand = [\"loud\"]\n",
+        arr_config("radarr", "http://127.0.0.1:1").replace(RADARR_KEY, SPACED_SECRET)
+    ));
+    for text in around_the_cut(300) {
+        home.add_program("loud", &format!("echo '{text}' >&2; exit 1"));
+        let run = home.run(&["logs", "app"]);
+        assert_eq!(run.kind(), "bad_response");
+        assert!(run.err.contains("exit code 1: z z"), "{}", run.err);
+        assert_no_part(&run.err);
     }
 }
 

@@ -14,6 +14,7 @@ use mediactl::commands::encode::warnings_since;
 use mediactl::core::files::FileLock;
 use serde_json::{Value, json};
 use support::apps::{PLEX_TOKEN, TDARR_KEY};
+use support::spaced::{SPACED_SECRET, around_the_cut, assert_no_part};
 use support::tdarr::{FILE, FakePlex, FakeTdarr, Killer, NODE, OTHER_NODE};
 use support::{Clock, Home, Input, Reply, Run};
 
@@ -884,6 +885,25 @@ fn warnings_are_there_for_the_report_of_all_errors() {
     Home::new().with_runtime(|runtime| {
         assert_eq!(warnings_since(runtime, NOW.parse().unwrap()).unwrap(), []);
     });
+}
+
+/// The warning is in a file, and nothing hides a secret there later.
+#[test]
+fn a_warning_shows_no_part_of_a_secret_with_spaces() {
+    let lab = Lab::cancelling("latest");
+    let token = format!("token = \"{PLEX_TOKEN}\"\n");
+    let with_header = format!("{token}headers = {{ X-Proxy = \"{SPACED_SECRET}\" }}\n");
+    let config = lab.home.config_text().replace(&token, &with_header);
+    lab.home.write_config(&config);
+    for text in around_the_cut(300) {
+        lab.plex.state().broken = Some(Reply::text(500, &text));
+        let run = lab.pass();
+        assert!(run.err.contains("z z z"), "{}", run.err);
+        assert_no_part(&run.err);
+    }
+    let state = lab.state().to_string();
+    assert!(state.contains("z z z"), "{state}");
+    assert_no_part(&state);
 }
 
 #[test]

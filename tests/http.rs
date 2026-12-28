@@ -22,6 +22,7 @@ fn settings(url: &str) -> HttpSettings<'_> {
         timeout: Duration::from_millis(400),
         roots: None,
         retry_reads: true,
+        redactor: Redactor::new(),
     }
 }
 

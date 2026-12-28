@@ -10,6 +10,7 @@ use mediactl::adapters::{Report, adapter};
 use mediactl::core::app::App;
 use mediactl::core::error::{ErrorKind, Result};
 use mediactl::core::http::{HttpClient, HttpSettings};
+use mediactl::core::redact::Redactor;
 use mediactl::core::runtime::Runtime;
 use serde_json::{Value, json};
 use support::apps::{
@@ -67,6 +68,7 @@ fn each_adapter_recognizes_its_own_app_and_no_other() {
                     timeout: Duration::from_secs(1),
                     roots: None,
                     retry_reads: false,
+                    redactor: Redactor::new(),
                 })
                 .unwrap();
                 matches!(adapter(*app).fingerprint(&http), Ok(Some(_)))
