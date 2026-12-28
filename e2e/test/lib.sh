@@ -173,7 +173,7 @@ container() { compose ps -q "$1"; }
 finish() {
   PART="the end"
   python3 "$E2E_DIR/test/leaks.py" "$TEST" "$USER_HOME/.config/mediactl/secrets.json" "${SECRET_FILES[@]}" ||
-    fail "a secret of the lab is in an output"
+    fail "the search for secrets in the outputs did not pass, see the line above"
   log "$(find "$RUNS" -name '*.cmd' | wc -l) runs of mediactl, $(sort -u "$TEST/commands.txt" | wc -l) different commands"
   [ -s "$FAILURES" ] || { log "every check passed"; return 0; }
   log "$(grep -c '^\[' "$FAILURES") checks failed:"

@@ -103,6 +103,17 @@ open_to_containers() {
   chmod 644 "$WORK/nginx.conf"
 }
 
+# Plex takes any token from this network, but the oldest version then shows an empty history. It has a token of its own
+# for local tools. The latest version refuses that one, and shows everything.
+use_token_of_plex() {
+  local file="$WORK/plex/Library/Application Support/Plex Media Server/.LocalAdminToken" token
+  wait_for 60 "token of Plex" test -s "$file"
+  token=$(cat "$file")
+  [[ $token =~ ^[A-Za-z0-9_-]{8,}$ ]] || die "the token of Plex has another form than expected"
+  [ "${GITHUB_ACTIONS:-}" != true ] || echo "::add-mask::$token"
+  sed -i "s/^PLEX_TOKEN=.*/PLEX_TOKEN=$token/" "$WORK/secrets.env"
+}
+
 make_secrets
 make_headers
 make_configs
@@ -111,3 +122,4 @@ make_media
 open_to_containers
 log "starting the stack ($E2E_VERSION)"
 compose up -d --quiet-pull --wait --wait-timeout 420
+[ "$E2E_VERSION" = latest ] || use_token_of_plex

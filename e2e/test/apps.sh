@@ -105,6 +105,7 @@ known_messages='No indexers available with RSS sync enabled|New update is availa
 known_messages+='|No XML encryptor configured|Your version of Jackett .* is very old'
 known_messages+="|Couldn't read '/config/queue.json'"
 known_messages+='|server is still starting up|Unknown metadata type|couldn.t check file: .*Plug-ins|unable to find cloud match'
+known_messages+='|HTTP error requesting GET http://127.0.0.1:[0-9]+/:/plugins/'
 known_messages+='|MyPlex: Error 401|FeatureManager: |unable to find agent match|JobManager: Could not find job|401 GET /api/v2/get-nodes'
 
 healthy_errors() {
@@ -296,7 +297,7 @@ indexers() {
 plex() {
   # shellcheck source=e2e/test/player.sh
   source "$E2E_DIR/test/player.sh"
-  local version old since mark
+  local version old mark
   look 0 plex sessions
   check "nobody watches" '.items == []'
   play lab-session-1
@@ -310,10 +311,6 @@ plex() {
   curl -sS -o /dev/null "$PLEX/:/scrobble?key=1&identifier=com.plexapp.plugins.library&$PLAYER_CLIENT"
   has_history() { http plex GET /status/sessions/history/all | jq -e '.MediaContainer.size > 0'; }
   until_true 60 "Plex writes the play to its history" has_history
-  since=$(($(date +%s) - 600000))
-  log "history: $(for query in "?viewedAt%3E=$since&sort=viewedAt:desc" "?sort=viewedAt%3Adesc" "?sort=viewedAt%3Adesc&X-Plex-Container-Start=0&X-Plex-Container-Size=1000&viewedAt%3E=$since"; do
-    echo "$query: $(http plex GET "/status/sessions/history/all$query" | jq -c '.MediaContainer.size') with a token: $(curl -sS -H 'Accept: application/json' -H 'X-Plex-Token: nobody' "$PLEX/status/sessions/history/all$query" | jq -c '.MediaContainer.size')"
-  done)"
   look 0 plex history
   check "one play counts once" '.total == 1 and (.items[0].title | startswith("Lab Test Film")) and .items[0].rating_key == "1"'
   look 0 plex access --since 1h

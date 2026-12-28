@@ -58,6 +58,7 @@ What the apps really do, checked against real containers. The lab in `e2e/` prod
 
 ### Adding
 
+- `GET /api/v3/movie/lookup/tmdb` with an ID that TMDB does not have gives **500**, not 404 (Radarr, both). The message has the words `Movie with tmdbId 999999999 was not found`.
 - An item that exists: 400. `errorCode` is `MovieExistsValidator` or `SeriesExistsValidator`, and the text is "This movie has already been added" or "This series has already been added" (both).
 - A bad profile ID: 400 on `QualityProfileId`. `errorCode` is `ProfileExistsValidator` in Radarr oldest and `QualityProfileExistsValidator` in the others.
 - **An unknown root folder: oldest accepts it with 201 and adds the item.** Latest answers 400 "Root folder '...' does not exist". So a client must check the root folder itself.
@@ -191,7 +192,7 @@ The lab's server has no account. An address in `allowedNetworks` may do everythi
 
 - `/identity` works without a token and gives version and machine ID (both).
 - No token and a wrong token from another address: 401 with an HTML body, also when JSON was asked for (both).
-- **From an allowed network a wrong token is accepted.** A test of a token from there proves nothing.
+- **From an allowed network a wrong token is accepted.** A test of a token from there proves nothing. **In oldest the play history is then empty**, with 200, and without a token or with a valid one it is not. So `plex history` and the plays in `plex users` show nothing, without an error, when the stored token is wrong and the server allows the address. mediactl can't tell this from a server where nothing was played.
 - Without `Accept: application/json` every answer is XML.
 - `.LocalAdminToken` in the app's directory worked as a token in oldest and gave 401 in latest.
 - An unknown library in a scan gives 404. A scan is a GET.
@@ -220,6 +221,7 @@ A transcode was started with plain calls: `decision`, `start.m3u8`, one segment,
 - `MachineIdentifier` answers 200 **and `/identity` does not change**. So read back what was written.
 - An unknown name is 400. A text for a number is 500, and the value stays.
 - Secret or tied to one server, by name: `customCertificateKey`, `PublishServerOnPlexOnlineKey`, `CertificateUUID`, `MachineIdentifier`, `PlexOnlineMail`. The token of an account is not in the list of a server without an account. **Not checked** for a server with one.
+- For some seconds after the start, a new library is refused with "the server is still starting up. Please retry later", although `/identity` already answers.
 
 ## Tdarr
 
@@ -276,6 +278,7 @@ The question was: does a cancelled worker report its error after the file was qu
 - `POST client/status-tables` with `opts.table`: `table1` is the queue, `table2` is done, `table3` is errors. **The tables of oldest can be behind:** `table3` still listed a file that was `Not required`. Check the status of each item.
 - `POST client/jobs` lists jobs in latest, with `status`, `start`, `end`, `file`. The filter `[{"id": "status", "value": "Transcode error"}]` works. **In oldest the list stayed empty** after a success, an error and several cancels. There, use the file status and `list-footprintId-reports`.
 - Statistics are `StatisticsJSONDB`: `totalFileCount`, `totalTranscodeCount`, `sizeDiff` (GB), `table1Count` to `table6Count`. In oldest, `pies` has the counts for each library. **In latest `pies` is empty**: use `POST stats/get-pies` `{"libraryId": ID}`, where an empty ID means all. Oldest does not have that call.
+- **The counts lag behind.** Seconds after a scan or a failed encode, the statistics still had the old numbers in both versions. The status of the file was right at once.
 - `stats/get-space-saved` gives 403 in latest with a valid key, and does not exist in oldest. The reason for the 403 was not found.
 - Job report: `POST list-footprintId-reports` gives names in the form `footprint()version()type()job()start.txt`. `POST read-job-file` with `footprintId`, `jobId` and `jobFileId` (the whole name) gives `text`. An unknown report is **200 with an empty text**.
 - `cruddb` with an unknown ID gives 200 with an empty body. An unknown collection gives `[]` in oldest and 400 in latest.

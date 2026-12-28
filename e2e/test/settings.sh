@@ -164,7 +164,8 @@ fresh_setup() {
   # Nobody has set a password in the new Jackett yet.
   secrets_json | jq 'del(."jackett.admin_password")' >"$TEST/secrets.json"
   run 0 secret rm jackett.admin_password
-  STDIN=$TEST/secrets.json run 0 init --yes --secrets-stdin
+  STDIN=$TEST/secrets.json refuse conflict init --yes --secrets-stdin
+  STDIN=$TEST/secrets.json run 0 init --yes --secrets-stdin --replace
   check "init works with the fresh stack" '.ready'
   jackett_login "$WORK/jackett.cookies" "" || fail "Jackett gives no session"
   arr radarr indexer | app "Radarr is empty" '. == []'
@@ -173,9 +174,16 @@ fresh_setup() {
   lab_script
 }
 
+# Plex answers before it can create a library, and says so. Then nothing is changed, and a person tries again.
+plex_applies() {
+  invoke config apply --dir "$FILES" --service plex --yes
+  [ "$CODE" = 0 ] || { grep -q 'still starting up' "$OUT" "$ERR" || fail "apply to Plex ended with $CODE" "$(last_output)"; return 1; }
+}
+
 fresh_apply() {
   look 21 config diff --dir "$FILES"
   check "everything is new" '[.items[] | select(.action == "create")] | length > 10'
+  until_true 120 "Plex takes its settings" plex_applies
   invoke config apply --dir "$FILES" --yes --allow-scripts
   [ "$CODE" = 12 ] || fail "apply to a fresh stack ended with $CODE" "$(last_output)"
   check "no item failed for another reason than a missing secret or a failed test" \
