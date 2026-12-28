@@ -358,7 +358,10 @@ impl World for RealWorld<'_, '_, '_> {
     }
 
     fn refresh_plex(&mut self) -> Result<()> {
-        self.guard.plex.refresh_libraries().map(|_| ())
+        let plex = &self.guard.plex;
+        plex.libraries()?
+            .iter()
+            .try_for_each(|library| plex.scan(library))
     }
 }
 

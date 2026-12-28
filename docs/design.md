@@ -286,7 +286,7 @@ Service names match `^[a-z][a-z0-9-]{0,40}$`. The environment name is `MEDIACTL_
 | Command | Behavior |
 |---|---|
 | `plex sessions` | User, title, progress, device, route (`lan`, `wan`, `relay`), bandwidth, video and audio decision |
-| `plex history [--since 7d] [--user U] [--limit N]` | Finished plays |
+| `plex history [--since 7d] [--user U] [--limit N]` | Finished plays. An old Plex can write one play twice; it counts once |
 | `plex users [--local]` | plex.tv shares (accepted or pending) with plays and last play, and the accounts the server knows |
 | `plex access [--since 24h] [--user U]` | From the server log: requests, route, client addresses, items played with minutes, relay use, denied requests |
 | `plex scan [library]...` M | Refreshes every library, or the named ones |

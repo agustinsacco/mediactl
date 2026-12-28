@@ -1,6 +1,6 @@
 //! What was played to the end.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use jiff::Timestamp;
 use serde::Deserialize;
@@ -21,12 +21,21 @@ pub struct Play {
     viewed_at: Option<i64>,
     #[serde(rename = "accountID")]
     pub account_id: Option<i64>,
+    #[serde(rename = "deviceID")]
+    device_id: Option<i64>,
 }
 
 impl Play {
     #[must_use]
     pub fn viewed_at(&self) -> Option<Timestamp> {
         Timestamp::from_second(self.viewed_at?).ok()
+    }
+
+    /// What makes it one play. `None` when Plex does not tell enough.
+    fn identity(&self) -> Option<(i64, i64, Option<i64>, String)> {
+        let rating_key = self.item.rating_key.clone();
+        let item = rating_key.or_else(|| self.item.full_title())?;
+        Some((self.viewed_at?, self.account_id?, self.device_id, item))
     }
 }
 
@@ -66,7 +75,7 @@ impl PlexClient {
             );
             // More than a page means that the server gives everything at once.
             if count != PAGE_SIZE {
-                return Ok(plays);
+                return Ok(without_copies(plays));
             }
         }
         Err(Error::new(
@@ -74,6 +83,13 @@ impl PlexClient {
             format!("The history of {} does not end", self.http.name()),
         ))
     }
+}
+
+/// An old Plex writes one play twice when the client reports the end and also marks the item as watched.
+fn without_copies(mut plays: Vec<Play>) -> Vec<Play> {
+    let mut seen = HashSet::new();
+    plays.retain(|play| play.identity().is_none_or(|identity| seen.insert(identity)));
+    plays
 }
 
 #[must_use]
@@ -87,4 +103,35 @@ pub fn count_by_account(plays: &[Play]) -> HashMap<i64, PlayCount> {
         }
     }
     counts
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    #[test]
+    fn a_play_that_is_there_twice_counts_once() {
+        let first = json!({"ratingKey": "1", "viewedAt": 50, "accountID": 1, "deviceID": 2});
+        let with = |key: &str, value: Value| {
+            let mut play = first.clone();
+            play[key] = value;
+            play
+        };
+        let count = |plays: &[Value]| {
+            let plays = plays.iter().map(|play| Play::deserialize(play).unwrap());
+            without_copies(plays.collect()).len()
+        };
+        let other = with("accountID", json!(3));
+        assert_eq!(count(&[first.clone(), other.clone(), first.clone()]), 2);
+        for (key, value) in [
+            ("ratingKey", json!("9")),
+            ("viewedAt", json!(51)),
+            ("deviceID", json!(4)),
+        ] {
+            assert_eq!(count(&[first.clone(), with(key, value)]), 2, "{key}");
+        }
+        let unknown = json!({"title": "Film"});
+        assert_eq!(count(&[unknown.clone(), unknown]), 2, "nobody knows");
+    }
 }

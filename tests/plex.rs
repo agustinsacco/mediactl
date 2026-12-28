@@ -221,13 +221,14 @@ fn a_server_without_streams_and_plays_is_not_an_error() {
 
 #[test]
 fn history_shows_the_recorded_plays() {
-    for (version, plays) in [("oldest", 2), ("latest", 1)] {
+    // The recording of the oldest version has the one play twice.
+    for version in ["oldest", "latest"] {
         let app = recorded(version);
         let home = Home::with_config(&config(&app.url));
         let run = run_at(&home, RECORDED, &["plex", "history", "--since", "1h"]);
         assert_eq!(
             (run.code, &run.json["total"]),
-            (0, &json!(plays)),
+            (0, &json!(1)),
             "{}",
             run.err
         );
