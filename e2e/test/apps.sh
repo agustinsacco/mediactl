@@ -106,16 +106,37 @@ known_messages+='|No XML encryptor configured|Your version of Jackett .* is very
 known_messages+="|Couldn't read '/config/queue.json'|401 GET /api/v2/get-nodes"
 known_messages+='|Error getting latest commit' # GitHub limits the calls of one address
 
+# The calls of mediactl in the log of Plex, each with its local time.
+marked_calls() {
+  curl -sS -o "$TEST/bundle.zip" "$PLEX/diagnostics/logs"
+  python3 -I -c 'import re, sys, zipfile
+log = zipfile.ZipFile(sys.argv[1]).read("Plex Media Server.log").decode("utf-8", "replace")
+for call in re.findall(r"^\w+ \d+, \d+ ([\d:.]+) .* Request: .*mediactl=([0-9a-f]{16})", log, re.M): print(*call)' "$TEST/bundle.zip"
+}
+
+# Plex can pack its log before the line about the call is in it, most often when it is busy. So this asks many times,
+# soon after the start, while mediactl reads the health of Plex at the same moment.
+every_log_has_times() {
+  local try filter='[.sections[] | select(.section == "log" and .time_zone_source == null)] == []'
+  for try in {1..10}; do
+    marked_calls >"$TEST/calls-before.txt"
+    invoke errors --since 24h
+    check "every log has times, try $try" "$filter"
+    jq -e "$filter" "$OUT" >/dev/null && continue
+    sleep 1
+    log "the calls of this run that are in the log of Plex now: $(marked_calls | grep -vxFf "$TEST/calls-before.txt" | paste -sd ';')"
+  done
+}
+
 healthy_errors() {
   cat >>"$CONFIG" <<'TOML'
 
 [checks.good]
 command = ["true"]
 TOML
-  invoke errors --since 24h
+  every_log_has_times
   [ "$CODE" = 0 ] || [ "$CODE" = 20 ] || fail "errors ended with $CODE" "$(last_output)"
   check "errors reads every section" 'all(.sections[]; .problem == null)'
-  check "every log has times" '[.sections[] | select(.section == "log" and .time_zone_source == null)] == []'
   # A Plex that starts without an account writes other warnings on each run, so they are only shown.
   log "Plex says: $(jq -r '.items[] | select(.service == "plex" and .kind == "log") | .message[0:150]' "$OUT")"
   same "a healthy stack has no unknown error" "" \

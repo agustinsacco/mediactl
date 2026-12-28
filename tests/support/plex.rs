@@ -1,6 +1,8 @@
 //! A fake Plex that gives the recorded answers of a real one, and a fake plex.tv.
 
+use std::fmt::Write as _;
 use std::io::{Cursor, Write as _};
+use std::sync::Mutex;
 
 use jiff::Timestamp;
 use serde_json::Value;
@@ -131,4 +133,78 @@ pub fn with_log(log: &str, date: &'static str) -> FakeApp {
         ),
         _ => recorded_reply("latest", request),
     })
+}
+
+/// The local time of each request for the logs, its number, and the `Date` of the answer. The times are not a quarter
+/// of an hour apart, so the line about one request and the answer to the other one give no zone.
+const LATE_REQUESTS: [(&str, &str, &str); 2] = [
+    ("14:00:00.000", "b", "Mon, 15 Jun 2026 12:00:00 GMT"),
+    ("14:05:00.000", "c", "Mon, 15 Jun 2026 12:05:00 GMT"),
+];
+/// A request of a user from before the first bundle.
+pub const EARLY_LINE: &str =
+    "[1] DEBUG - Request: [192.0.2.7:1 (WAN)] GET /early (2 live) #a Token (Ann)";
+/// A request of a user between the two bundles, on the thread that had the first request of mediactl.
+pub const LINES_BETWEEN: [&str; 2] = [
+    "[20] DEBUG - X-Forwarded-For: 198.51.100.7",
+    "[20] DEBUG - Request: [192.0.2.1:9 (WAN)] GET /between (2 live) #bb Token (Ann)",
+];
+
+/// The answer to each request for the logs: the requests whose lines are in the bundle, or `None` for a failure.
+pub type LateBundles = &'static [Option<&'static [usize]>];
+
+/// A Plex that can pack its log before the lines about a request are in it.
+pub fn with_late_lines(bundles: LateBundles) -> FakeApp {
+    let targets = Mutex::new(Vec::new());
+    FakeApp::start(move |request| {
+        if request.path() != "/diagnostics/logs" {
+            return recorded_reply("latest", request);
+        }
+        let mut targets = targets.lock().unwrap();
+        let current = targets.len();
+        targets.push(request.target.clone());
+        let Some(shown) = bundles[current] else {
+            return Reply::text(503, "");
+        };
+        let mut log = format!("Jun 15, 2026 13:30:00.000 {EARLY_LINE}\n");
+        for (index, target) in targets.iter().enumerate() {
+            if index == 1 {
+                for line in LINES_BETWEEN {
+                    writeln!(log, "Jun 15, 2026 14:03:00.000 {line}").unwrap();
+                }
+            }
+            if shown.contains(&index) {
+                log += &lines_about(index, target, index < current);
+            }
+        }
+        bundle(&[("Plex Media Server.log", &log)], LATE_REQUESTS[current].2)
+    })
+}
+
+fn lines_about(index: usize, target: &str, is_answered: bool) -> String {
+    let (time, number, _) = LATE_REQUESTS[index];
+    let thread = 20 + index;
+    let mut lines = vec![
+        format!("[{thread}] DEBUG - X-Forwarded-For: 203.0.113.5"),
+        format!(
+            "[{thread}] DEBUG - Request: [192.0.2.1:9 (WAN)] GET {target} (2 live) #{number} Token (Bob)"
+        ),
+        format!("[{thread}] DEBUG - Auth: authenticated user 7 as Bob"),
+        format!("[9] ERROR - [Req#{number}] Diagnostics: about our own request"),
+    ];
+    if is_answered {
+        lines.push(format!(
+            "[8] DEBUG - Completed: [192.0.2.1:9] 200 GET {target} (2 live) #{number} 9ms 100 bytes"
+        ));
+    }
+    let mut log = String::new();
+    for line in lines {
+        writeln!(log, "Jun 15, 2026 {time} {line}").unwrap();
+    }
+    log
+}
+
+/// For a second request, which comes only when the time limit leaves room for it.
+pub fn patient_config(url: &str) -> String {
+    config(url).replace("timeout_seconds = 1\n", "timeout_seconds = 30\n")
 }

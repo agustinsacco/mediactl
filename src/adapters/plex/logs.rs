@@ -2,6 +2,7 @@
 //! a disk, and their names are only compared.
 
 use std::io::{Cursor, Read as _};
+use std::time::Duration;
 
 use jiff::Timestamp;
 use zip::ZipArchive;
@@ -9,6 +10,7 @@ use zip::ZipArchive;
 use super::PlexClient;
 use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::files::random_u64;
+use crate::core::http::{Request, Response};
 
 const MAX_BUNDLE_BYTES: u64 = 256 << 20;
 const MAX_ENTRIES: usize = 64;
@@ -25,30 +27,60 @@ pub struct LogBundle {
     files: Vec<usize>,
     /// How much may still be inflated.
     left: u64,
-    /// When Plex answered, by its own clock.
-    pub answered_at: Option<Timestamp>,
-    /// In the request for this bundle, and so in the line that Plex logs about it. No other request has it.
+    /// The requests of this run that can be in the log, the oldest first.
+    pub own_requests: Vec<OwnRequest>,
+}
+
+/// A request for the logs. Plex logs it too.
+#[derive(Clone)]
+pub struct OwnRequest {
+    /// In the request, and so in the line that Plex logs about it. No other request has it.
     pub mark: String,
-    /// False when Plex refused the mark and gave the bundle without it.
-    pub is_marked: bool,
+    /// When Plex answered it with a bundle, by its own clock. `None` when it refused the mark.
+    pub answered_at: Option<Timestamp>,
 }
 
 impl PlexClient {
     pub fn log_bundle(&self) -> Result<LogBundle> {
-        let request = || self.read("/diagnostics/logs").body_limit(MAX_BUNDLE_BYTES);
         let mark = random_mark();
-        let marked = request()
-            .query("mediactl", &mark)
-            .accept_status(&REFUSED)
-            .send()?;
-        let is_marked = !REFUSED.contains(&marked.status);
-        let answer = if is_marked { marked } else { request().send()? };
-        answer.reject_web_page("its logs")?;
+        let marked = self.marked_logs(&mark).accept_status(&REFUSED).send()?;
+        if REFUSED.contains(&marked.status) {
+            return self.open_logs(self.logs().send()?, mark, None);
+        }
+        let answered_at = marked.date();
+        self.open_logs(marked, mark, answered_at)
+    }
+
+    /// Asks once more, with a new mark and for no longer than `timeout`. This log can have the line about the
+    /// `earlier` request too.
+    pub fn newer_log_bundle(&self, earlier: &LogBundle, timeout: Duration) -> Result<LogBundle> {
+        let mark = random_mark();
+        let request = self.marked_logs(&mark).timeout(timeout).without_retries();
+        let answer = request.send()?;
         let answered_at = answer.date();
+        let mut newer = self.open_logs(answer, mark, answered_at)?;
+        let earlier = earlier.own_requests.iter().cloned();
+        newer.own_requests.splice(..0, earlier);
+        Ok(newer)
+    }
+
+    fn logs(&self) -> Request<'_> {
+        self.read("/diagnostics/logs").body_limit(MAX_BUNDLE_BYTES)
+    }
+
+    fn marked_logs(&self, mark: &str) -> Request<'_> {
+        self.logs().query("mediactl", mark)
+    }
+
+    fn open_logs(
+        &self,
+        answer: Response,
+        mark: String,
+        answered_at: Option<Timestamp>,
+    ) -> Result<LogBundle> {
+        answer.reject_web_page("its logs")?;
         let mut bundle = LogBundle::open(self.http.name(), answer.body, MAX_INFLATED_BYTES)?;
-        bundle.answered_at = answered_at;
-        bundle.mark = mark;
-        bundle.is_marked = is_marked;
+        bundle.own_requests.push(OwnRequest { mark, answered_at });
         Ok(bundle)
     }
 }
@@ -79,9 +111,7 @@ impl LogBundle {
             archive,
             files: files.into_iter().map(|(_, index)| index).collect(),
             left: max_inflated,
-            answered_at: None,
-            mark: String::new(),
-            is_marked: false,
+            own_requests: Vec::new(),
         })
     }
 

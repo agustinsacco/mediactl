@@ -170,7 +170,8 @@ struct Tally {
     forwarded: HashMap<String, Forwarded>,
     /// By thread: the address that was counted when the thread named the user, until its request is known.
     counted: HashMap<String, Forwarded>,
-    /// The thread that logged the request of mediactl for this log. What it says next is about that request too.
+    /// The thread that logged the request of mediactl for this log. What it says next is about that request too, until
+    /// Plex has answered it.
     own_thread: Option<String>,
 }
 
@@ -323,10 +324,11 @@ fn address_of(text: &str) -> Option<IpAddr> {
         .map(|address: IpAddr| address.to_canonical())
 }
 
+static COMPLETED: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"^Completed: \[(\S+)\] (\d{3}) [A-Z]+ \S+(.*)$"));
+
 impl Tally {
     fn add(&mut self, line: &LogLine) {
-        static COMPLETED: LazyLock<Regex> =
-            LazyLock::new(|| pattern(r"^Completed: \[(\S+)\] (\d{3}) [A-Z]+ \S+(.*)$"));
         static AUTHENTICATED: LazyLock<Regex> =
             LazyLock::new(|| pattern(r"^Auth: authenticated user \d+ as (.+)$"));
         static FORWARDED: LazyLock<Regex> =
@@ -387,6 +389,10 @@ impl Tally {
         let Some(message) = Message::parse(&line.text) else {
             return;
         };
+        if COMPLETED.is_match(message.text) {
+            // mediactl sends its second request after this, so no other one is open.
+            self.own_thread = None;
+        }
         let Some(request) = Request::parse(message.text) else {
             return;
         };

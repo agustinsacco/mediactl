@@ -198,6 +198,7 @@ impl HttpClient {
             body: None,
             accepted: Vec::new(),
             timeout: self.timeout,
+            retry_reads: self.retry_reads,
             body_limit: DEFAULT_BODY_LIMIT,
             state_command: format!("mediactl status --service {}", self.name).into(),
             problem: None,
@@ -234,6 +235,7 @@ pub struct Request<'c> {
     body: Option<Vec<u8>>,
     accepted: Vec<u16>,
     timeout: Duration,
+    retry_reads: bool,
     body_limit: u64,
     state_command: Cow<'static, str>,
     problem: Option<Error>,
@@ -295,6 +297,12 @@ impl Request<'_> {
 
     pub fn timeout(mut self, timeout: Duration) -> Self {
         self.timeout = timeout;
+        self
+    }
+
+    /// For a read that must end within its timeout. Each retry would start the time again.
+    pub fn without_retries(mut self) -> Self {
+        self.retry_reads = false;
         self
     }
 
@@ -372,8 +380,7 @@ impl Request<'_> {
                 Ok(value) => return Ok(value),
                 Err(failure) => failure,
             };
-            let may_retry =
-                failure.is_transient && self.access == Access::Read && self.client.retry_reads;
+            let may_retry = failure.is_transient && self.access == Access::Read && self.retry_reads;
             match delays.next() {
                 Some(delay) if may_retry => thread::sleep(*delay),
                 _ => return Err(failure.error),

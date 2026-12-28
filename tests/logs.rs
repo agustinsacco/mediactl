@@ -17,8 +17,9 @@ use support::logs::{
     tdarr_config,
 };
 use support::plex::{
-    OWN_REQUEST, VERSIONS, bundle, config as plex_config, fixture, fixture_text, http_date,
-    recorded, with_log, with_mark,
+    EARLY_LINE, LINES_BETWEEN, LateBundles, OWN_REQUEST, VERSIONS, bundle, config as plex_config,
+    fixture, fixture_text, http_date, patient_config, recorded, with_late_lines, with_log,
+    with_mark,
 };
 use support::spaced::{SPACED_SECRET, around_the_cut, assert_no_part};
 use support::{Clock, FakeApp, Home, Input, Reply, Run};
@@ -1259,6 +1260,98 @@ fn an_old_request_of_our_own_does_not_give_a_zone() {
             "{log}"
         );
     }
+}
+
+/// Runs `logs plex` with a clock that lets the wait for a second log end normally.
+fn plex_logs(config: &str) -> Run {
+    let clock = Clock::at("2026-06-15T12:00:00Z").with_pauses(1);
+    let input = Input {
+        clock: Some(&clock),
+        ..Input::default()
+    };
+    Home::with_config(config).run_with(&["logs", "plex", "--since", "2h"], input)
+}
+
+#[test]
+fn a_plex_log_without_the_own_request_is_read_once_more() {
+    // The bundles, the zone, and whether the second bundle is shown.
+    let cases: [(LateBundles, Value, bool); 5] = [
+        // The usual case: the second bundle misses the line about its own request too.
+        (&[Some(&[]), Some(&[0])], json!("derived"), true),
+        (&[Some(&[]), Some(&[0, 1])], json!("derived"), true),
+        (&[Some(&[]), Some(&[1])], json!("derived"), true),
+        (&[Some(&[]), Some(&[])], json!(null), true),
+        (&[Some(&[]), None], json!(null), false),
+    ];
+    for (bundles, zone, is_second) in cases {
+        let app = with_late_lines(bundles);
+        let run = plex_logs(&patient_config(&app.url));
+        assert_eq!(coverage(&run)[0], zone, "{bundles:?}");
+        let shown = texts(&run).join("\n");
+        assert!(shown.contains(EARLY_LINE), "{bundles:?}: {shown}");
+        for line in LINES_BETWEEN {
+            assert_eq!(shown.contains(line), is_second, "{bundles:?}: {shown}");
+        }
+        if zone == "derived" {
+            assert_eq!(times(&run)[0], "2026-06-15T11:30:00Z", "{bundles:?}");
+        }
+        let marks: Vec<String> = app
+            .seen()
+            .iter()
+            .map(|request| request.query("mediactl").unwrap())
+            .collect();
+        assert_eq!(marks.len(), 2, "{bundles:?}");
+        assert_ne!(marks[0], marks[1]);
+        let is_own = |text: &str| marks.iter().any(|mark| text.contains(mark));
+        assert!(!is_own(&run.out), "{bundles:?}: {shown}");
+        assert!(
+            !shown.contains("about our own request"),
+            "{bundles:?}: {shown}"
+        );
+    }
+}
+
+#[test]
+fn a_plex_log_is_read_once_when_a_second_look_does_not_help() {
+    // The line is there.
+    let app = with_late_lines(&[Some(&[0])]);
+    assert_eq!(
+        coverage(&plex_logs(&patient_config(&app.url)))[0],
+        "derived"
+    );
+    assert_eq!(app.lines().len(), 1);
+    // The zone is known without the line.
+    let app = with_late_lines(&[Some(&[])]);
+    let config = patient_config(&app.url) + "timezone = \"Europe/Berlin\"\n";
+    assert_eq!(coverage(&plex_logs(&config))[0], "config");
+    assert_eq!(app.lines().len(), 1);
+    // Without debug logging the line never comes.
+    let app = with_log("Jun 15, 2026 14:00:00.000 [1] INFO - last\n", NOON);
+    assert_eq!(
+        coverage(&plex_logs(&patient_config(&app.url)))[0],
+        json!(null)
+    );
+    assert_eq!(app.lines().len(), 1);
+}
+
+#[test]
+fn the_second_look_at_a_plex_log_ends_within_the_time_limit() {
+    let log = format!("Jun 15, 2026 13:30:00.000 {EARLY_LINE}\n");
+    let calls = Mutex::new(0);
+    let app = FakeApp::start(move |_| {
+        let mut calls = calls.lock().unwrap();
+        *calls += 1;
+        let answer = bundle(&[("Plex Media Server.log", &log)], NOON);
+        let wait = if *calls == 1 { 1200 } else { 10_000 };
+        Reply::Slow(Duration::from_millis(wait), Box::new(answer))
+    });
+    let config = plex_config(&app.url).replace("timeout_seconds = 1\n", "timeout_seconds = 2\n");
+    let started = Instant::now();
+    let run = plex_logs(&config);
+    let elapsed = started.elapsed();
+    assert!(texts(&run)[0].contains(EARLY_LINE));
+    assert_eq!(app.lines().len(), 2, "a second failure is not tried again");
+    assert!(elapsed < Duration::from_millis(3000), "{elapsed:?}");
 }
 
 #[test]

@@ -392,11 +392,11 @@ An adapter knows one app: type, default port and path, container image names, se
 |---|---|
 | Radarr, Sonarr | `lastWriteTime` of the log file |
 | `file` | The modification time of the file |
-| Plex | The HTTP `Date` header, but only when the end of the newest file holds the request of this run, see below. Without debug logging it does not, and the zone is not derived |
+| Plex | The HTTP `Date` header, but only when the end of the newest file holds a request of this run, see below. Without debug logging it does not, and the zone is not derived |
 | Tdarr | The HTTP `Date` header. An idle Tdarr can give a wrong zone, so set `timezone` when it matters |
 | `command` | Not known |
 
-The `Date` header alone is not enough for an idle app: when its newest line is three hours old, that looks like another zone. So mediactl asks Plex for `/diagnostics/logs?mediactl=<16 random hex digits>`, new for each run, and looks for exactly this request in the log. The path alone would also find the request of an earlier run. The value is not a secret. When Plex answers 400 or 404, mediactl asks once more without the parameter, and the zone is not derived. The lines about this request are not in the result of `logs`, and `plex access` does not count it as a request, a user or an address. Requests of earlier runs do count.
+The `Date` header alone is not enough for an idle app: when its newest line is three hours old, that looks like another zone. So mediactl asks Plex for `/diagnostics/logs?mediactl=<16 random hex digits>`, new for each run, and looks for exactly this request in the log. The path alone would also find the request of an earlier run. The value is not a secret. When Plex answers 400 or 404, mediactl asks once more without the parameter, and the zone is not derived. Plex can pack the log before the line about this request is in it. When the line is missing, the service has no `timezone`, Plex took the parameter and its log has lines about other requests, mediactl asks once more after 200 ms, with a new value and within the time limit of the service. The second log is then the result. It has the line about the first request, about the second one, or both, and each is compared with the `Date` of its own answer. When the second request fails, the first log is the result. When no line is there, the zone is not derived. The lines about both requests are not in the result of `logs` and `errors`, and `plex access` does not count them as a request, a user or an address. Requests of earlier runs do count.
 
 A derived zone is a fixed offset. Times from before a change of daylight saving time are one hour off, and the text output says so for each derived zone. With `timezone` such a change is followed.
 

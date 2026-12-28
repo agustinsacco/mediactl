@@ -7,7 +7,8 @@ use std::fmt::Write as _;
 use serde_json::{Value, json};
 use support::apps::PLEX_TOKEN;
 use support::plex::{
-    OWN_REQUEST, VERSIONS, config, fixture, recorded, recorded_reply, with_log, with_mark,
+    LateBundles, OWN_REQUEST, VERSIONS, config, fixture, patient_config, recorded, recorded_reply,
+    with_late_lines, with_log, with_mark,
 };
 use support::{Clock, FakeApp, Home, Input, Reply};
 
@@ -624,6 +625,41 @@ Jun 15, 2026 12:00:00.002 [2] DEBUG - [Req#b] Diagnostics: Building logfile zip
         texts.contains(&"[3] ERROR - [Req#b1] real too"),
         "{texts:?}"
     );
+}
+
+#[test]
+fn both_requests_for_the_log_are_no_use_of_the_server() {
+    let cases: [LateBundles; 3] = [
+        &[Some(&[]), Some(&[0])],
+        &[Some(&[]), Some(&[1])],
+        &[Some(&[]), Some(&[0, 1])],
+    ];
+    for bundles in cases {
+        let app = with_late_lines(bundles);
+        let clock = Clock::at("2026-06-15T12:00:00Z").with_pauses(1);
+        let input = Input {
+            clock: Some(&clock),
+            ..Input::default()
+        };
+        let run = Home::with_config(&patient_config(&app.url)).run_with(&["plex", "access"], input);
+        assert_eq!(run.json["time_zone_source"], "derived", "{}", run.err);
+        assert_eq!(run.json["total"], 1, "{bundles:?}: {}", run.out);
+        let ann = &run.json["items"][0];
+        assert_eq!((&ann["user"], &ann["requests"]), (&json!("Ann"), &json!(2)));
+        // Her request between the two came on the thread that had the first one.
+        assert_eq!(
+            ann["forwarded_addresses"],
+            json!([{"address": "198.51.100.7", "requests": 1}]),
+            "{bundles:?}"
+        );
+        assert_eq!(
+            app.lines()
+                .iter()
+                .filter(|it| it.contains("/diagnostics/"))
+                .count(),
+            2
+        );
+    }
 }
 
 #[test]

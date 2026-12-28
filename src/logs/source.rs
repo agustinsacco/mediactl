@@ -5,7 +5,7 @@ use std::fs::{self, File};
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::ops::ControlFlow;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
@@ -17,6 +17,7 @@ use super::zone::{Clock, ZoneSource};
 use crate::adapters::arr::ArrClient;
 use crate::adapters::jackett;
 use crate::adapters::plex::PlexClient;
+use crate::adapters::plex::logs::LogBundle;
 use crate::adapters::tdarr::TdarrClient;
 use crate::core::app::App;
 use crate::core::child::{self, ChildOutput, ChildSpec, Exit, Stream};
@@ -36,6 +37,8 @@ const MAX_COMMAND_BYTES: usize = 64 << 20;
 /// Docker writes the oldest line first, but its two streams arrive on their own. After this much of one stream, an
 /// older line of the other one would be here.
 const MAX_OLDEST_BYTES: usize = 1 << 20;
+/// Plex can pack its log before the line about the request is in it. After this time the next log has that line.
+const PLEX_LINE_DELAY: Duration = Duration::from_millis(200);
 /// What a program says on stderr is only for the message.
 const MAX_NOTE_BYTES: usize = 8 << 10;
 
@@ -367,38 +370,83 @@ impl Reading<'_, '_> {
     }
 
     fn plex_bundle(&self, service: &Service, on_line: &mut OnPlexLine<'_>) -> Result<Coverage> {
-        let mut bundle = PlexClient::new(self.runtime, service)?.log_bundle()?;
-        let tail = bundle.tail()?;
+        let (mut bundle, tail) = self.plex_logs(service)?;
         // Plex logs our own request, so that line was written when Plex answered. Without it, for example when debug
         // logging is off, the newest line of an idle server can be hours old, and then any zone could be right. The
         // mark is new for each run, because the request of an earlier run would give a wrong zone too.
-        let mark = bundle.mark.clone();
-        let own = newest_line(&tail, self.now, &|_, text| {
-            bundle.is_marked && text.contains("Request: ") && text.contains(&mark)
-        });
-        let written = own.and(bundle.answered_at);
+        let own = self.own_line(&bundle, &tail);
         let clock = Clock::choose(
-            own.or_else(|| newest_stamp(&tail, self.now)),
+            own.map(|(stamp, _)| stamp)
+                .or_else(|| newest_stamp(&tail, self.now)),
             self.target.time_zone(),
-            written,
+            own.map(|(_, answered_at)| answered_at),
         );
         let mut reader = self.reader(&clock);
-        let mut own_request: Option<String> = None;
+        let marks: Vec<String> = bundle
+            .own_requests
+            .iter()
+            .map(|request| request.mark.clone())
+            .collect();
+        let mut own_prefixes: Vec<String> = Vec::new();
         let mut on_line = |line: LogLine| {
-            let has_mark = line.text.contains(&mark);
+            let has_mark = marks.iter().any(|mark| line.text.contains(mark));
             if has_mark {
-                own_request = request_prefix(&line.text);
+                own_prefixes.extend(request_prefix(&line.text));
             }
-            // Further lines about it have its number, and no newer request has it yet.
-            let is_from_mediactl = has_mark
-                || own_request
-                    .as_ref()
-                    .is_some_and(|prefix| line.text.contains(prefix));
+            // Further lines about a request have its number, and no newer request has it yet.
+            let is_from_mediactl =
+                has_mark || own_prefixes.iter().any(|prefix| line.text.contains(prefix));
             on_line(line, is_from_mediactl);
         };
         bundle.read(&mut |bytes| reader.feed(bytes, &mut on_line))?;
         let extent = reader.finish(&mut on_line);
         Ok(Coverage::new(&clock, extent, self.since, Before::Nothing))
+    }
+
+    /// The log of Plex and its end. It asks a second time when only the line about our own request is missing.
+    fn plex_logs(&self, service: &Service) -> Result<(LogBundle, Vec<u8>)> {
+        let started = Instant::now();
+        let client = PlexClient::new(self.runtime, service)?;
+        let mut bundle = client.log_bundle()?;
+        let tail = bundle.tail()?;
+        if !self.misses_own_line(&bundle, &tail) {
+            return Ok((bundle, tail));
+        }
+        let left = || service.timeout.saturating_sub(started.elapsed());
+        if left() <= PLEX_LINE_DELAY || !self.runtime.pause(PLEX_LINE_DELAY) {
+            return Ok((bundle, tail));
+        }
+        // The first log is still good without the line, so a failure here is no failure of the command.
+        let newer = client
+            .newer_log_bundle(&bundle, left())
+            .and_then(|mut newer| Ok((newer.tail()?, newer)));
+        Ok(newer.map_or((bundle, tail), |(tail, newer)| (newer, tail)))
+    }
+
+    /// Whether a second look can help. Without debug logging Plex logs no request at all, and never will.
+    fn misses_own_line(&self, bundle: &LogBundle, tail: &[u8]) -> bool {
+        let was_marked = bundle
+            .own_requests
+            .iter()
+            .any(|request| request.answered_at.is_some());
+        let logs_requests = || {
+            let is_request = |_, text: &str| text.contains("Request: ");
+            newest_line(tail, self.now, &is_request).is_some()
+        };
+        self.target.time_zone().is_none()
+            && was_marked
+            && self.own_line(bundle, tail).is_none()
+            && logs_requests()
+    }
+
+    /// The time in the line about a request of this run, and when Plex answered that request. A second log often has
+    /// only the line about the first request.
+    fn own_line(&self, bundle: &LogBundle, tail: &[u8]) -> Option<(Stamp, Timestamp)> {
+        bundle.own_requests.iter().rev().find_map(|request| {
+            let answered_at = request.answered_at?;
+            let is_own = |_, text: &str| text.contains("Request: ") && text.contains(&request.mark);
+            Some((newest_line(tail, self.now, &is_own)?, answered_at))
+        })
     }
 
     fn jackett(&self, service: &Service, on_line: &mut OnLine<'_>) -> Result<Coverage> {

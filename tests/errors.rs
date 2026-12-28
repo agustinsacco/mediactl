@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use support::apps::{self, JACKETT_KEY, PLEX_TOKEN, RADARR_KEY, TDARR_KEY, TRANSMISSION_PASSWORD};
 use support::library::{Library, VERSIONS, recorded};
 use support::logs::table_page;
-use support::plex::{OWN_REQUEST, bundle, with_mark};
+use support::plex::{LateBundles, OWN_REQUEST, bundle, patient_config, with_late_lines, with_mark};
 use support::spaced::{SPACED_SECRET, around_the_cut, assert_no_part};
 use support::tdarr::{FILE, FakeTdarr};
 use support::{Clock, FakeApp, Home, Input, Reply, Run, Seen};
@@ -449,6 +449,26 @@ fn a_named_service_leaves_out_the_checks_and_the_sources() {
         run(&home, &["errors", "--service", "nope"]).kind(),
         "not_configured"
     );
+}
+
+#[test]
+fn what_plex_says_about_both_requests_for_its_log_is_no_error() {
+    let bundles: [LateBundles; 2] = [&[Some(&[]), Some(&[0])], &[Some(&[]), Some(&[0, 1])]];
+    for bundles in bundles {
+        let app = with_late_lines(bundles);
+        let clock = Clock::at("2026-06-15T12:00:00Z").with_pauses(1);
+        let input = Input {
+            clock: Some(&clock),
+            ..Input::default()
+        };
+        let run = Home::with_config(&patient_config(&app.url)).run_with(&["errors"], input);
+        assert_eq!(found(&run), [], "{bundles:?}");
+        assert_eq!(
+            section(&run, "log", "plex")["time_zone_source"],
+            "derived",
+            "{bundles:?}"
+        );
+    }
 }
 
 /// The log of Plex has the key of Radarr, and the check prints the token of Plex.
