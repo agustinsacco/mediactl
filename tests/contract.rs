@@ -99,6 +99,7 @@ fn the_metadata_is_complete() {
         "api",
         "skill install",
         "queue retry",
+        "queue import",
         "indexers",
         "movie add",
         "movie search",

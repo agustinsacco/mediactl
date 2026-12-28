@@ -116,7 +116,7 @@ fn queue_shows_the_stuck_download_first_with_its_reason() {
         assert_eq!(
             text,
             format!(
-                "radarr  id={id}  importPending  100%  eta=-  Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT.mkv\n  ! {}\n  ! Sample\n1 of 3. Add --limit for more\n",
+                "radarr  id={id}  import_blocked  100%  eta=-  Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT.mkv\n  ! {}\n  ! Sample\n2 downloading, 1 import_blocked\n1 of 3. Add --limit for more\n",
                 first[0]
             )
         );
@@ -873,6 +873,52 @@ fn torrents_works_with_both_protocols() {
                 "{field}"
             );
         }
+    }
+}
+
+#[test]
+fn a_stalled_torrent_says_why_in_both_protocols() {
+    // Two days before the clock of the tests.
+    let start = 1_781_352_000;
+    let old = json!([
+        {"id": 1, "name": "seeds", "status": 6, "error": 0, "leftUntilDone": 0},
+        {"id": 2, "name": "waits", "status": 3, "error": 0, "leftUntilDone": 9},
+        {"id": 3, "name": "stalled", "status": 4, "error": 0, "leftUntilDone": 9, "peersConnected": 0,
+         "metadataPercentComplete": 1, "startDate": start, "activityDate": 0, "secondsDownloading": 5}
+    ]);
+    let new = json!([
+        {"id": 1, "name": "seeds", "status": 6, "error": 0, "left_until_done": 0},
+        {"id": 2, "name": "waits", "status": 3, "error": 0, "left_until_done": 9},
+        {"id": 3, "name": "stalled", "status": 4, "error": 0, "left_until_done": 9, "peers_connected": 0,
+         "metadata_percent_complete": 1, "start_date": start, "activity_date": 0, "seconds_downloading": 5}
+    ]);
+    for (is_json_rpc, answer) in [
+        (
+            false,
+            json!({"result": "success", "arguments": {"torrents": old}}),
+        ),
+        (
+            true,
+            json!({"jsonrpc": "2.0", "id": 1, "result": {"torrents": new}}),
+        ),
+    ] {
+        let fake = transmission(is_json_rpc, answer);
+        let home = transmission_home(&fake.url);
+        let run = home.run(&["torrents"]);
+        let shown: Vec<(&str, Option<&str>)> = items(&run.json)
+            .iter()
+            .map(|item| (item["name"].as_str().unwrap(), item["stalled"].as_str()))
+            .collect();
+        let reason = "no data for 2d, and no peers";
+        assert_eq!(
+            shown,
+            [("stalled", Some(reason)), ("waits", None), ("seeds", None)]
+        );
+        let text = home.run(&["torrents", "-o", "text"]).out;
+        assert!(
+            text.contains(&format!("stalled  ! stalled: {reason}\n")),
+            "{text}"
+        );
     }
 }
 

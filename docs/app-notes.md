@@ -84,10 +84,26 @@ What the apps really do, checked against real containers. The lab in `e2e/` prod
 | Downloaded, refused as a sample | `completed` | `warning` | `importPending` |
 
 - A stalled torrent looks healthy here. Only Transmission shows that it has no peers.
+- **A torrent without metadata has the size 0** and the status `queued`, whatever Transmission does with it (source of Radarr 7.1.2 and Sonarr 4.0.20, and seen on a real 4.1.5). So `queued` does not mean that it waits for a slot. Radarr 5.0.3 leaves such a torrent out of its queue.
+- A torrent that is stopped in Transmission before its end is `downloading` here (source).
 - The reasons are in `statusMessages`. Oldest puts a first entry with an empty `messages` list before them, so read every entry.
 - Not seen in a run, from source: the status `error`, and the states `importing`, `imported`, `failedPending`, `failed`, `ignored`. Newer Radarr versions also have `importBlocked`, which 5.0.3 does not know.
 - `DELETE /queue/<id>?removeFromClient=true&blocklist=true`: 200 with an **empty body**, a `downloadFailed` event ("Manually marked as failed") and a blocklist entry (both).
 - The same with both options `false`: 200, and a `downloadIgnored` event.
+- **"Manually marked as failed" always comes from a request to the API** (source, all four versions): the removal with `blocklist=true`, and `POST /history/failed/<id>`. A failure that the app finds itself says "Failed download detected", "Encrypted download detected", or the words of the download client.
+
+### Import by hand
+
+From the source of the four versions:
+
+- `GET /manualimport?downloadId=<id>` lists the video files with target, quality, languages and rejections. It leaves out files that the library already has, unless `filterExistingFiles=false`. A file without a known target has no `movie`, or no `episodes`. The `id` is a hash of the path. `indexerFlags` and `releaseType` are only in newer versions.
+- `POST /command` `{"name": "ManualImport", "importMode": "copy", "files": [...]}` imports. For each file: `path`, `folderName`, `quality`, `languages`, `releaseGroup`, `downloadId`, and `movieId`, or `seriesId` with `episodeIds`.
+- **It does not look at the rejections, and it replaces the file that a movie or an episode has.** Two files with the same movie are imported one after the other, and the second replaces the first.
+- `copy` makes a hard link when "Use Hardlinks instead of Copy" is on and the disk allows it. `auto` moves when the download client says that the files may move, and also when the app does not follow the download any more.
+- The command is `completed` also when a file failed. Only the `downloadFolderImported` event tells, with the old path in `data.droppedPath`. It is written before the command ends.
+- `GET /history/movie?movieId=` and `GET /history/series?seriesId=` give all events of one title.
+
+A search that ends is `completed` whether it found something or not. A release that it takes has its `grabbed` event before the end.
 
 ### History
 
@@ -116,6 +132,7 @@ An unknown command name gives 500 "Sequence contains no matching element" (both)
 - **Latest speaks both.** The 409 handshake has `X-Transmission-Rpc-Version: 6.0.1`. `rpc-version` is 19, against 16 in oldest.
 - Between them is 4.0.x and the 4.1.0 beta that Debian 13 ships. **Not checked.**
 - Names: the original protocol uses `kebab-case` for the session and `camelCase` for torrents. JSON-RPC uses `snake_case` for both. Exceptions in the original protocol of latest: `preferred_transports` and `sequential_download` have an underscore. The original protocol also has `seedRatioLimit` and `seedRatioLimited` in the session.
+- **No version translates the names in JSON-RPC.** 4.1.5 translates only a request without `jsonrpc` (source and lab). In JSON-RPC, `"fields": ["id", "hashString"]` answers with `id` only, without an error, and `["hashString"]` alone is `Invalid params`. 3.00 knows only the old names, and answers `0` for a name that it does not know.
 - One name changes its unit: `cache-size-mb` is `cache_size_mib` in JSON-RPC.
 - Full field lists: `session-get.json`, `jsonrpc-session-get.json`, `torrent-get.json`, `jsonrpc-torrent-get.json`.
 
@@ -129,6 +146,15 @@ An unknown command name gives 500 "Sequence contains no matching element" (both)
 | `torrent-get` without fields | "no fields specified" | "no fields specified" | not checked |
 | `session-set` with an unknown key | "success" | "success" | not checked |
 | `session-set` with a wrong type | "success" | "success" | empty `result`, no error |
+
+### Times of a torrent
+
+From the source of 3.00, 4.0.6 and 4.1.5:
+
+- `activityDate` is the last time that data of the torrent came or went, also from a web seed. It is 0 when there never was any. It survives a restart. Metadata of a magnet link does not count.
+- `startDate` is set at each start: when somebody starts it, when the queue gives it a slot, and when Transmission itself starts.
+- `secondsDownloading` counts only while it runs, not in the queue, and survives a restart.
+- `isStalled` is not useful here: it needs `queue-stalled-enabled`, and its limit is a setting (30 minutes).
 
 ### Settings
 

@@ -152,7 +152,7 @@ impl Home {
         let words: Vec<OsString> = argv.iter().map(OsString::from).collect();
         let run = self.run_host(input, |host| mediactl::run(&words, host));
         check_no_secret(&run, argv);
-        if matches!(run.code, 0 | 12 | 20 | 21) && !run.json.is_null() {
+        if !run.json.is_null() {
             check_declared_fields(&run.json, argv);
         }
         run

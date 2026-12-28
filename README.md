@@ -79,13 +79,14 @@ tvdb=170551  in library, id=1  ended  Pioneer One (2010)
 tvdb=71547   -                 ended  One by One (1984)
 
 $ mediactl queue --service radarr --limit 1
-radarr  id=1209783419  importPending  100%  eta=-  Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT.mkv
+radarr  id=1209783419  import_blocked  100%  eta=-  Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT.mkv
   ! One or more movies expected in this release were not imported or missing
   ! Sample
+1 downloading, 1 stalled, 1 import_blocked
 1 of 3. Add --limit for more
 ```
 
-`movie add` and `show add` add a title and search for it. `movie releases` and `movie grab` let you pick the release. `queue retry` gives up a bad download and searches for another one.
+`movie add` and `show add` add a title and search for it. `movie releases` and `movie grab` let you pick the release. `queue` asks Transmission too, so it tells a dead torrent from one that waits for a slot. `queue retry` gives up a bad download and searches for another one. `queue import` imports a finished download that the app holds back, after a preview.
 
 ### Plex
 

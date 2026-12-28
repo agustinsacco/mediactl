@@ -295,8 +295,22 @@ stuck_downloads() {
     grab_other $name -STALLED
   done
   look 0 queue
-  check "both apps are read" '[.services[] | .service] == ["radarr", "sonarr"] and all(.services[]; .problem == null)'
+  check "both apps and Transmission are read" '[.services[] | .service] == ["radarr", "sonarr", "transmission"] and all(.services[]; .problem == null)'
+  check "the short file is a blocked import" '[.items[] | select(.title | contains("-SHORT")) | .activity] | unique == ["import_blocked"]'
+  check "a torrent without a source is not stalled before its time" '[.items[] | select(.title | contains("-STALLED")) | .activity] | unique == ["downloading"]'
+  check "and its reason says that nothing comes" 'all(.items[] | select(.title | contains("-STALLED")); .activity_reason | test("^no data for .*, and no peers$"))'
+  check "the summary counts every item" '([.summary[]] | add) == .total'
   check "a stuck item comes first, with the reason" '.items[0].health == "warning" and any(.items[0].messages[]; test("(?i)sample"))'
+  cp -p "$CONFIG" "$TEST/before-stalled.toml"
+  sed -i '/^\[services\.transmission\]/a stalled_after_seconds = 1' "$CONFIG"
+  sleep 2
+  look 0 queue
+  check "it is stalled after its time" '[.items[] | select(.title | contains("-STALLED")) | .activity] == ["stalled", "stalled"] and .summary.stalled == 2'
+  look 0 torrents
+  check "torrents says it too" '[.items[] | select(.name | contains("-STALLED")) | .stalled | test("^no data for")] == [true, true]'
+  look 20 errors --service transmission
+  check "and errors has each of them" '[.items[] | select(.kind == "torrent" and (.message | test("^stalled, .*-STALLED")))] | length == 2'
+  cp -p "$TEST/before-stalled.toml" "$CONFIG"
   for name in radarr sonarr; do
     run 0 queue --service $name
     check "queue has every item of $name" '.total == $total' --argjson total "$(arr $name 'queue?pageSize=100&includeUnknownMovieItems=true&includeUnknownSeriesItems=true' | jq .totalRecords)"
@@ -308,7 +322,9 @@ stuck_downloads() {
     id=$(queue_item $name -STALLED)
     title=$(arr $name 'queue?pageSize=100' | jq -r --argjson id "$id" '.records[] | select(.id == $id) | .title')
     hash=$(arr $name 'queue?pageSize=100' | jq -r --argjson id "$id" '.records[] | select(.id == $id) | .downloadId | ascii_downcase')
-    run 0 queue retry "$id" --service $name
+    run 0 queue retry "$id" --service $name --wait
+    check "it says what came of the search" '(.search_result == "grabbed" and (.new_releases | length > 0)) or (.search_result == "nothing_found" and .new_releases == [])'
+    arr $name 'history?pageSize=1&sortKey=date&sortDirection=descending' | app "the history of $name says the same" '(.records[0].eventType == "grabbed") == $grabbed' --argjson grabbed "$(jq '.search_result == "grabbed"' "$OUT")"
     check "queue retry does all of it in $name" '.changed and .removed and .blocklisted and .search_started and .problem == null'
     torrents | app "the torrent is gone from Transmission" 'all(.arguments.torrents[]; .hashString != $hash)' --arg hash "$hash"
     arr $name 'blocklist?pageSize=20' | app "the release is on the blocklist of $name" 'any(.records[]; .sourceTitle == $title)' --arg title "${title%.mkv}"
@@ -471,7 +487,7 @@ TOML
   check "errors reads every section" 'all(.sections[]; .problem == null)'
   check "errors has the failed check" 'any(.items[]; .kind == "check" and .service == "bad" and (.message | contains("the disk is full")))'
   check "errors has the stuck download" 'any(.items[]; .kind == "queue" and (.message | contains("-SHORT")))'
-  check "errors has the failed download" 'any(.items[]; .kind == "download" and (.message | contains("-STALLED")))'
+  check "a download that queue retry gave up is no failure" 'all(.items[]; .kind != "download" or (.message | contains("-STALLED") | not))'
   check "errors has the broken indexer" 'any(.items[]; .service == "radarr" and (.kind == "health" or .kind == "log") and (.message | contains("Lab")))'
   run 20 errors --service sonarr
   check "errors --service leaves the others out" 'all(.items[]; .service == "sonarr") and all(.sections[]; .service == "sonarr")'
@@ -484,6 +500,15 @@ api_and_skill() {
   run 0 api sonarr command -d '{"name": "RssSync"}'
   check "--data makes it a POST" '.name == "RssSync"'
   run 0 api transmission session-stats
+  check "the answer of Transmission has no wrapper" 'has("arguments") or has("result") | not'
+  # Each version knows only the names of its own protocol, and says nothing about the others.
+  run 0 api transmission torrent-get -d '{"fields": ["id", "hashString", "hash_string"]}'
+  if [ "$E2E_VERSION" = oldest ]; then
+    check "the names are the old ones" '.torrents | length > 0 and all(.[]; (.hashString | type == "string") and .hash_string == 0)'
+  else
+    check "the names are the new ones" '.torrents | length > 0 and all(.[]; (.hash_string | type == "string") and (has("hashString") | not))'
+    refuse rejected api transmission torrent_get -d '{"fields": ["hashString"]}'
+  fi
   run 0 api tdarr status
   run 0 api plex :/prefs
   check "api calls Plex" '.MediaContainer.size > 0'
@@ -549,6 +574,32 @@ one_app_down() {
   check "it is up again" '.ok'
 }
 
+# The short file is refused as a sample, so it stays in the queue until somebody decides. This ends the queue, so it is
+# the last part.
+blocked_imports() {
+  local name id file hash
+  for name in radarr sonarr; do
+    until_true 150 "$name calls the short file stuck" is_stuck $name -SHORT
+    id=$(queue_item $name -SHORT)
+    hash=$(arr $name 'queue?pageSize=100' | jq -r --argjson id "$id" '.records[] | select(.id == $id) | .downloadId | ascii_downcase')
+    refuse input_required queue import "$id" --service $name
+    check "the preview of $name has the file and its target" '.command_id == null and (.files | length == 1) and (.files[0] | .media_id != null and .replaces_file == false and .imported == null)'
+    check "and why it is refused" '.files[0] | .rejections != [] and .refusals == ["the app rejects it"]'
+    file=$(jq '.files[0].id' "$OUT")
+    refuse conflict queue import "$id" --service $name --yes
+    refuse not_found queue import "$id" --service $name --yes --file 1
+    arr $name "history?pageSize=100" | app "nothing was imported by the refused calls" 'all(.records[]; .eventType != "downloadFolderImported" or (.data.droppedPath | contains("-SHORT") | not))'
+    run 0 queue import "$id" --service $name --yes --wait --file "$file"
+    check "queue import saw the import in $name" '.changed and .files[0].imported and .problem == null'
+    arr $name "history?pageSize=100" | app "$name imported the file" 'any(.records[]; .eventType == "downloadFolderImported" and (.data.droppedPath | contains("-SHORT")))'
+    torrents | app "the torrent still seeds" '.arguments.torrents[] | select(.hashString == $hash) | .percentDone == 1' --arg hash "$hash"
+    gone_from_queue() { refresh_queue "$name"; ! queue_item "$name" -SHORT >/dev/null; }
+    until_true 60 "$name has it no more in its queue" gone_from_queue
+  done
+  look 0 torrents
+  check "no torrent misses its files" 'all(.items[]; .error == null)'
+}
+
 part "discover" discovery
 part "init" first_setup
 part "keys of the apps" keys_of_the_apps
@@ -569,3 +620,4 @@ part "checks and errors" checks_and_errors
 part "api, schema, skill" api_and_skill
 part "wrong keys" wrong_keys
 part "one app down" one_app_down
+part "blocked imports" blocked_imports

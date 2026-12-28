@@ -1,9 +1,11 @@
 //! Radarr and Sonarr. They share one codebase and the same v3 API.
 
+pub mod commands;
 pub mod history;
 pub mod indexers;
 pub mod library;
 pub mod logs;
+pub mod manual_import;
 pub mod queue;
 pub mod release_cache;
 pub mod releases;
