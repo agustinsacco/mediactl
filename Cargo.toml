@@ -1,6 +1,6 @@
 [package]
 name = "mediactl"
-version = "0.0.1"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.95"
 description = "One CLI for a self-hosted media stack: Radarr, Sonarr, Transmission, Jackett, FlareSolverr, Plex and Tdarr"
