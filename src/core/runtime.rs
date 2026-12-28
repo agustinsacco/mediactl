@@ -16,7 +16,7 @@ use url::Url;
 use super::app::{App, Field};
 use super::config::{self, Config, Service};
 use super::error::{Error, ErrorKind, Result};
-use super::files::{self, Env};
+use super::files::{self, Env, read_limited};
 use super::http::{HttpClient, HttpSettings, TrustRoots};
 use super::output::{Format, Outcome};
 use super::redact::Redactor;
@@ -384,15 +384,10 @@ impl<'h> Runtime<'h> {
                 "This needs input on stdin",
             ));
         }
-        let mut bytes = Vec::new();
         let mut io = lock(&self.io);
-        (&mut *io.stdin)
-            .take(MAX_STDIN_BYTES + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|error| Error::usage(format!("Cannot read stdin: {}", error.kind())))?;
-        if bytes.len() as u64 > MAX_STDIN_BYTES {
-            return Err(Error::usage("The input on stdin is too large"));
-        }
+        let bytes = read_limited(&mut *io.stdin, MAX_STDIN_BYTES)
+            .map_err(|error| Error::usage(format!("Cannot read stdin: {}", error.kind())))?
+            .ok_or_else(|| Error::usage("The input on stdin is too large"))?;
         String::from_utf8(bytes).map_err(|_| Error::usage("The input on stdin is not text"))
     }
 

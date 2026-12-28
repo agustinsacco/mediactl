@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::fs::File;
-use std::io::{self, Read as _};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -16,12 +16,11 @@ use serde_json::{Map, Value, json};
 
 use super::child::{self, ChildSpec, Exit, SECRET_TIMEOUT};
 use super::error::{Error, Result};
-use super::files::{self, ConfigLock, Env};
+use super::files::{self, ConfigLock, Env, MAX_FILE_BYTES, read_limited};
 use super::redact::{Redactor, STRONG_SECRET_CHARS};
 
-/// The file of an app can hold more than its key. Anything larger than this is the wrong file.
-const MAX_SOURCE_BYTES: usize = 4 << 20;
-const MAX_SECRET_BYTES: usize = 64 << 10;
+const MAX_OUTPUT_BYTES: usize = 4 << 20;
+pub const MAX_SECRET_BYTES: usize = 64 << 10;
 const REF_FORMS: &str = "Use env:NAME, file:/path or {\"command\":[\"op\",\"read\",\"...\"]}. To store a value, use: mediactl secret set";
 
 /// A value that never prints. Making one registers it with the redactor, so it can't be used before that.
@@ -277,13 +276,9 @@ fn read_file(label: &str, path: &Path) -> Result<String> {
     let problem = |text: &str| no_value(label, &format!("{} {text}", path.display()));
     let unreadable = |error: io::Error| problem(&format!("can't be read ({})", error.kind()));
     let file = File::open(path).map_err(unreadable)?;
-    let mut bytes = Vec::new();
-    file.take(MAX_SOURCE_BYTES as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(unreadable)?;
-    if bytes.len() > MAX_SOURCE_BYTES {
-        return Err(problem("is too large"));
-    }
+    let bytes = read_limited(file, MAX_FILE_BYTES)
+        .map_err(unreadable)?
+        .ok_or_else(|| problem("is too large"))?;
     String::from_utf8(bytes).map_err(|_| problem("is not a text file"))
 }
 
@@ -295,7 +290,7 @@ fn run_command(label: &str, argv: &[String], env: &Env, config_dir: &Path) -> Re
         env,
         config_dir,
         timeout: SECRET_TIMEOUT,
-        max_output_bytes: MAX_SOURCE_BYTES,
+        max_output_bytes: MAX_OUTPUT_BYTES,
     })?;
     let problem = match output.exit {
         Exit::Code(0) if output.truncated => "printed too much".to_owned(),
@@ -425,6 +420,30 @@ mod tests {
         let error = read(&value, Path::new("/")).unwrap_err();
         assert!(error.message.contains("exit code 3"));
         assert!(!format!("{error:?}").contains("hush"));
+    }
+
+    #[test]
+    fn a_source_that_is_too_large_is_refused() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("big");
+        let message = |value: Value| read(&value, directory.path()).unwrap_err().message;
+        let write = |bytes: usize| fs::write(&path, "x".repeat(bytes)).unwrap();
+        write(MAX_SECRET_BYTES);
+        assert!(read(&json!({"file": "big"}), directory.path()).is_ok());
+        write(MAX_SECRET_BYTES + 1);
+        assert!(message(json!({"file": "big"})).contains("the value is too large for a secret"));
+
+        let limit = usize::try_from(MAX_FILE_BYTES).unwrap();
+        // The secret of a large file is found by its pattern.
+        write(limit);
+        let first = json!({"file": "big", "match": "^x{20}"});
+        assert!(read(&first, directory.path()).is_ok());
+        write(limit + 1);
+        assert!(message(first).contains("is too large"));
+        let command = json!({"command": ["cat", path.to_str().unwrap()], "match": "^x{20}"});
+        assert!(message(command.clone()).contains("printed too much"));
+        write(limit);
+        assert!(read(&command, directory.path()).is_ok());
     }
 
     #[test]

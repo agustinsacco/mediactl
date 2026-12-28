@@ -2,6 +2,7 @@
 
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, DirBuilder, File, Metadata, OpenOptions, TryLockError};
+use std::hash::{BuildHasher as _, Hasher as _, RandomState};
 use std::io::{self, Read as _, Write as _};
 use std::os::unix::fs::{
     DirBuilderExt as _, MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _,
@@ -13,8 +14,9 @@ use std::time::{Duration, Instant};
 use super::error::{Error, ErrorKind, Result};
 
 const LOCK_WAIT: Duration = Duration::from_secs(10);
-/// A config or a secret store is far smaller. The limit keeps a wrong path from filling the memory.
-const MAX_FILE_BYTES: u64 = 4 << 20;
+/// A config, a secret store and the config file of an app are far smaller. The limit keeps a wrong path from filling the
+/// memory.
+pub const MAX_FILE_BYTES: u64 = 4 << 20;
 
 /// The environment of this run. Commands never read the global one.
 #[derive(Clone, Default)]
@@ -159,17 +161,30 @@ fn read_checked(path: &Path) -> Result<Option<(Vec<u8>, u32)>> {
     }
     require_trusted(path, &metadata)?;
     require_trusted_directory(path)?;
-    let mut bytes = Vec::new();
-    file.take(MAX_FILE_BYTES + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|error| cannot("read", path, &error))?;
-    if bytes.len() as u64 > MAX_FILE_BYTES {
-        return Err(Error::not_configured(format!(
-            "{} is too large",
-            path.display()
-        )));
-    }
+    let bytes = read_limited(file, MAX_FILE_BYTES)
+        .map_err(|error| cannot("read", path, &error))?
+        .ok_or_else(|| Error::not_configured(format!("{} is too large", path.display())))?;
     Ok(Some((bytes, metadata.mode())))
+}
+
+/// Everything, or `None` when there is more than `limit`.
+pub fn read_limited(source: impl io::Read, limit: u64) -> io::Result<Option<Vec<u8>>> {
+    let mut bytes = Vec::new();
+    source.take(limit + 1).read_to_end(&mut bytes)?;
+    Ok((bytes.len() as u64 <= limit).then_some(bytes))
+}
+
+/// A new file with this text. Fails when something has the name already, also a symlink.
+pub fn write_new(path: &Path, text: &str) -> io::Result<()> {
+    let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
+    file.write_all(text.as_bytes())?;
+    file.sync_all()
+}
+
+/// For a name that nobody can guess before. It is no key: do not use it for one.
+pub fn random_u64() -> u64 {
+    // The standard library seeds it with random bytes of the system.
+    RandomState::new().build_hasher().finish()
 }
 
 /// Who can write to the directory can replace the file. With a symlink there are two directories.

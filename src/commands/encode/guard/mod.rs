@@ -31,7 +31,7 @@ use crate::core::runtime::Runtime;
 
 const CPU_TIMEOUT: Duration = Duration::from_secs(30);
 /// A person waits this long for a pass that is running.
-const LOCK_WAIT: Duration = Duration::from_secs(60);
+const GUARD_LOCK_WAIT: Duration = Duration::from_secs(60);
 
 pub const OUTPUT: &[Field] = &[
     CHANGED,
@@ -429,7 +429,7 @@ pub struct Takeover<'r, 'h> {
 impl<'r, 'h> Takeover<'r, 'h> {
     pub fn begin(runtime: &'r Runtime<'h>, service: &'r Service) -> Result<Self> {
         let store = Store::new(runtime)?;
-        let Some(lock) = store.lock(LOCK_WAIT)? else {
+        let Some(lock) = store.lock(GUARD_LOCK_WAIT)? else {
             return Err(Error::new(
                 ErrorKind::Timeout,
                 "The guard is still in the middle of a pass",
