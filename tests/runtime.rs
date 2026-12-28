@@ -9,7 +9,7 @@ use std::time::Duration;
 use mediactl::adapters::plex::PLEX_TV;
 use mediactl::core::error::{Error, ErrorKind};
 use mediactl::core::output::Outcome;
-use mediactl::core::runtime::Runtime;
+use mediactl::core::runtime::{Runtime, in_parallel};
 use mediactl::core::secret::Secret;
 use serde_json::json;
 use support::apps::{self, PLEX_TOKEN, RADARR_KEY};
@@ -163,4 +163,33 @@ fn a_question_needs_a_terminal_for_the_answer_and_for_the_question() {
         }
     }
     assert!(!fs::exists(home.config_dir().join("secrets.json")).unwrap());
+}
+
+#[test]
+fn output_of_others_hides_the_secrets_of_every_service() {
+    let mut home = Home::with_config(
+        "[services.radarr]\nurl = \"http://127.0.0.1:1\"\napi_key = { command = [\"give-key\"] }\n\
+         [services.sonarr]\nurl = \"http://127.0.0.1:1\"\nenabled = false\nheaders = { X-A = { env = \"HEADER\" } }\n\
+         [services.tdarr]\nurl = \"http://127.0.0.1:1\"\napi_key = { env = \"NOT_SET\" }\n",
+    );
+    home.add_program(
+        "give-key",
+        "echo run >> \"$HOME/runs\"; sleep 0.2; echo key-of-the-command",
+    );
+    home.set_env("HEADER", "the-header-value");
+    home.set_env("MEDIACTL_SONARR_API_KEY", "key-of-the-environment");
+    let run = home.run_host(Input::default(), |host| {
+        let runtime = Runtime::new(host, None);
+        let text = "key-of-the-command the-header-value key-of-the-environment";
+        let shown = in_parallel(&[(); 3], |()| {
+            runtime.hide_all_secrets().unwrap();
+            runtime.redactor.text(text)
+        });
+        assert_eq!(shown, ["<redacted> <redacted> <redacted>"; 3]);
+        0
+    });
+    assert_eq!(run.err.lines().count(), 1, "{}", run.err);
+    assert!(run.err.contains("tdarr.api_key") && run.err.contains("is not hidden"));
+    let runs = fs::read_to_string(home.directory.path().join("home/runs")).unwrap();
+    assert_eq!(runs.lines().count(), 1, "the command runs once");
 }

@@ -11,8 +11,10 @@ pub mod init;
 pub mod secret;
 
 // Look
+pub mod check;
 pub mod history;
 pub mod indexers;
+pub mod logs;
 pub mod queue;
 pub mod status;
 pub mod torrents;
@@ -23,6 +25,7 @@ mod releases;
 pub mod show;
 
 // Plex
+pub mod plex;
 
 // Encode
 

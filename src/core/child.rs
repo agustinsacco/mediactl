@@ -3,6 +3,7 @@
 //! There is no shell. The program gets no input, no `MEDIACTL_*` variable, and a time limit that always holds.
 
 use std::io::{self, Read};
+use std::ops::ControlFlow;
 use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -86,6 +87,18 @@ pub fn run_streaming(
     spec: &ChildSpec<'_>,
     on_output: &mut dyn FnMut(Stream, &[u8]),
 ) -> Result<ChildOutput> {
+    let output = run_until(spec, &mut |stream, chunk| {
+        on_output(stream, chunk);
+        ControlFlow::Continue(())
+    })?;
+    output.ok_or_else(|| Error::internal("A program was stopped and nobody asked for it"))
+}
+
+/// Like `run_streaming`, but stops the program as soon as `on_output` breaks. Then there is no result.
+pub fn run_until(
+    spec: &ChildSpec<'_>,
+    on_output: &mut dyn FnMut(Stream, &[u8]) -> ControlFlow<()>,
+) -> Result<Option<ChildOutput>> {
     let started = Instant::now();
     let deadline = started + spec.timeout;
     let mut group = Group::start(spec)?;
@@ -109,7 +122,11 @@ pub fn run_streaming(
             break false;
         }
         match receiver.recv_timeout(left.min(interrupt::POLL)) {
-            Ok((stream, chunk)) => on_output(stream, &chunk),
+            Ok((stream, chunk)) => {
+                if on_output(stream, &chunk).is_break() {
+                    return Ok(None);
+                }
+            }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break true,
         }
@@ -125,7 +142,7 @@ pub fn run_streaming(
         }
     }
     output.duration = started.elapsed();
-    Ok(output)
+    Ok(Some(output))
 }
 
 fn append(buffer: &mut Vec<u8>, chunk: &[u8], limit: usize) -> bool {
@@ -321,6 +338,37 @@ mod tests {
             (stdout, stderr),
             (b"out\n".to_vec(), b"err\nlate\n".to_vec())
         );
+    }
+
+    #[test]
+    fn a_program_is_stopped_when_the_caller_has_enough() {
+        let marker = tempfile::NamedTempFile::new().unwrap();
+        let script = format!(
+            "echo first; sleep 1; echo alive > {}; sleep 9",
+            marker.path().display()
+        );
+        let argv = ["/bin/sh".to_owned(), "-c".to_owned(), script];
+        let started = Instant::now();
+        let mut seen = Vec::new();
+        let output = run_until(
+            &ChildSpec {
+                argv: &argv,
+                env: &Env::default(),
+                config_dir: Path::new("/"),
+                timeout: Duration::from_secs(5),
+                max_output_bytes: 0,
+            },
+            &mut |_, chunk| {
+                seen.extend_from_slice(chunk);
+                ControlFlow::Break(())
+            },
+        )
+        .unwrap();
+        assert!(output.is_none());
+        assert_eq!(seen, b"first\n");
+        assert!(started.elapsed() < Duration::from_millis(900));
+        thread::sleep(Duration::from_millis(1100));
+        assert_eq!(std::fs::read(marker.path()).unwrap(), b"");
     }
 
     #[test]

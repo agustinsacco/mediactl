@@ -66,6 +66,7 @@ pub struct Runtime<'h> {
     config: OnceLock<Result<Option<Config>>>,
     system_roots: OnceLock<TrustRoots>,
     secrets: Mutex<HashMap<(String, String), Option<Secret>>>,
+    all_secrets_are_read: OnceLock<()>,
 }
 
 struct Io<'h> {
@@ -121,6 +122,7 @@ impl<'h> Runtime<'h> {
             config: OnceLock::new(),
             system_roots: OnceLock::new(),
             secrets: Mutex::default(),
+            all_secrets_are_read: OnceLock::new(),
         }
     }
 
@@ -202,6 +204,41 @@ impl<'h> Runtime<'h> {
                 secret::env_name(name, field.as_str())
             ))
         })
+    }
+
+    /// Reads the secrets of every service, so that the redactor knows them. For output that anything can be in, such as
+    /// a log or what a program prints: it can hold the secret of a service that this command does not use.
+    ///
+    /// A secret that can't be read is a note and no error, because the output does not need it.
+    pub fn hide_all_secrets(&self) -> Result<()> {
+        let services = match self.optional_config()? {
+            Some(config) => config.all_services(),
+            None => &[],
+        };
+        // Sections that run side by side wait here for the first one, and nobody shows output before it is done.
+        self.all_secrets_are_read.get_or_init(|| {
+            let problems = in_parallel(services, |service| self.read_secrets(service));
+            for error in problems.iter().flatten() {
+                self.note(&format!(
+                    "! {}. If this secret is in the output, it is not hidden",
+                    error.message
+                ));
+            }
+        });
+        Ok(())
+    }
+
+    /// Returns why some of them could not be read.
+    fn read_secrets(&self, service: &Service) -> Vec<Error> {
+        let fields = service.app.secret_fields().iter().map(|item| item.field);
+        let fields = fields
+            .filter(|field| field.is_hidden())
+            .filter_map(|field| self.secret(service, field).err());
+        let headers = service.headers.iter().filter_map(|(name, reference)| {
+            let field = format!("headers.{name}");
+            self.resolve(service, &field, Some(reference), true).err()
+        });
+        fields.chain(headers).collect()
     }
 
     fn resolve(

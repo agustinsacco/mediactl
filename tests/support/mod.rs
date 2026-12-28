@@ -4,6 +4,8 @@
 pub mod apps;
 pub mod home;
 pub mod library;
+pub mod logs;
+pub mod plex;
 pub mod run;
 pub mod server;
 

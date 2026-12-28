@@ -3,11 +3,23 @@
 use jiff::civil::{Date, DateTime};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer};
 
 use super::error::{Error, Result};
 
 const SINCE_HINT: &str =
     "Use a span such as 30m, 24h, 7d or 2w, a date such as 2026-01-31, or 2026-01-31T18:00:00Z";
+
+/// For `#[serde(deserialize_with)]` on a time that an app writes with its zone.
+pub fn deserialize_timestamp<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<Timestamp, D::Error> {
+    // The message must not repeat the text, because a serde error can end up in the output.
+    String::deserialize(deserializer)?
+        .parse()
+        .map_err(|_| D::Error::custom("not a time with a zone"))
+}
 
 /// Reads `--since`. A date without a zone is in `zone`, the zone of the machine that runs mediactl.
 pub fn parse_since(text: &str, now: Timestamp, zone: &TimeZone) -> Result<Timestamp> {
@@ -71,6 +83,20 @@ mod tests {
         ] {
             assert_eq!(since(text).unwrap(), expected, "{text}");
         }
+    }
+
+    #[test]
+    fn an_app_time_needs_a_zone() {
+        #[derive(Deserialize)]
+        struct Line(#[serde(deserialize_with = "deserialize_timestamp")] Timestamp);
+        let read =
+            |text: &str| serde_json::from_value::<Line>(text.into()).map(|line| line.0.to_string());
+        assert_eq!(
+            read("2026-12-28T02:55:31.7213471+05:30").unwrap(),
+            "2026-12-27T21:25:31.7213471Z"
+        );
+        let error = read("2026-12-28T02:55:31").unwrap_err().to_string();
+        assert_eq!(error, "not a time with a zone");
     }
 
     #[test]

@@ -1,6 +1,8 @@
 //! Jackett has two sides. The search API takes the API key. The management API ignores the key and wants the cookie of
 //! the admin login.
 
+pub mod logs;
+
 use serde::Deserialize;
 use serde_json::json;
 

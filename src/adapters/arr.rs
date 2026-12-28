@@ -3,6 +3,7 @@
 pub mod history;
 pub mod indexers;
 pub mod library;
+pub mod logs;
 pub mod queue;
 pub mod release_cache;
 pub mod releases;
