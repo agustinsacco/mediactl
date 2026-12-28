@@ -169,6 +169,7 @@ round_with_single_passes() { # NAME
   begin_round "$1"
   run 0 encode status
   check "encode status shows the worker" '.nodes[0].workers[0] | .file == $file and .progress > 0 and .progress < 1' --arg file "$file"
+  check "every worker of the real Tdarr can be read" 'all(.nodes[]; .unread_workers == 0)'
   pass
   check "Plex is quiet, so the guard does nothing" '.busy == false and .held == false and .skipped == null and all(.actions[]; .action == "refresh_plex")'
   play "$session"
