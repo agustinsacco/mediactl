@@ -104,10 +104,12 @@ fn the_metadata_is_complete() {
         "movie add",
         "movie search",
         "movie grab",
+        "movie replace",
         "show add",
         "show search",
         "show grab",
         "show monitor",
+        "show replace",
         "plex scan",
         "encode pause",
         "encode resume",
@@ -142,6 +144,7 @@ fn the_metadata_is_complete() {
         "show find",
         "show list",
         "show releases",
+        "show files",
     ] {
         assert!(!mutating.contains(&name), "{name} changes nothing");
     }
@@ -240,6 +243,7 @@ fn a_shared_option_has_the_same_words_and_its_own_default() {
             "show find 20",
             "show list 100",
             "show releases 40",
+            "show files 100",
             "plex history 100",
             "encode errors 20",
             "config diff 500"

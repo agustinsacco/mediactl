@@ -279,6 +279,158 @@ show_download() {
   arr sonarr "command/$(jq .command_id "$OUT")" | app "Sonarr searches for the season" '.name == "SeasonSearch" and .body.seasonNumber == 1'
 }
 
+# Runs the command of the app for its first title: `file_command radarr replace` is `movie replace <id>`.
+file_command() { # APP COMMAND
+  if [ "$1" = radarr ]; then echo "movie $2 $(movie_id 10378)"; else echo "show $2 $(show_id) 1 1"; fi
+}
+first_episode() { arr sonarr "episode?seriesId=$(show_id)" | jq -e '.[] | select(.seasonNumber == 1 and .episodeNumber == 1)'; }
+# The file of the first title, as the app describes it. Fails without one.
+file_now() {
+  if [ "$1" = radarr ]; then arr radarr "movie/$(movie_id 10378)" | jq -e '.movieFile // empty'
+  else arr sonarr "episodefile/$(first_episode | jq '.episodeFileId')"; fi
+}
+has_other_file() { refresh_queue "$1"; file_now "$1" | jq -e --argjson old "$2" '.id != $old'; }
+on_disk() { echo "$WORK$1"; } # the apps see $WORK/data as /data
+
+file_facts() {
+  local id file list
+  for list in 'movie list bunny' "show files $(show_id) 1"; do
+    # shellcheck disable=SC2086 # words of a command
+    look 0 $list
+    check "the file has its facts" '.total == 1 and (.items[0] | .quality == "WEBDL-1080p" and .languages == ["English"] and .resolution == "1920x1080" and (.video_codec | test("264")) and .cutoff_met == true and .file_id > 0)'
+    # shellcheck disable=SC2086
+    run 0 $list --quality webdl-1080P --larger-than 1MB
+    check "the filters keep it" '.total == 1'
+    # shellcheck disable=SC2086
+    run 0 $list --without-language English
+    check "it is in English" '.total == 0'
+    # shellcheck disable=SC2086
+    run 0 $list --larger-than 1TB
+    check "it is not that large" '.total == 0'
+    # shellcheck disable=SC2086
+    refuse usage $list --quality 'No such quality'
+    # shellcheck disable=SC2086
+    refuse usage $list --without-language Klingon
+  done
+  run 0 movie list --quality CAM
+  check "no movie is a camera copy, and one without a file is not in the list" '.total == 0'
+  run 0 movie list bunny
+  id=$(jq '.items[0].file_id' "$OUT")
+  file=$(file_now radarr)
+  same "movie list names the file of Radarr" "$(jq .id <<<"$file")" "$id"
+  run 0 show files "$(show_id)" 1
+  file=$(file_now sonarr)
+  check "show files has the file of Sonarr, with its episode" '.items[0] | .file_id == $file.id and .path == $file.path and .size_bytes == $file.size and .episodes == [1]' --argjson file "$file"
+}
+
+several_movies() {
+  local id sintel many before
+  id=$(movie_id 10378) sintel=$(movie_id 45745)
+  mapfile -t many < <(seq 1 21)
+  refuse usage movie search "${many[@]}"
+  movie_searches() { arr radarr command | jq '[.[] | select(.name == "MoviesSearch") | .id]'; }
+  before=$(movie_searches)
+  refuse not_found movie search "$sintel" 999998 999999
+  same "one unknown ID starts nothing" "$before" "$(movie_searches)"
+  run 0 movie search "$id" "$sintel"
+  check "one search, and a result for each movie" '.changed and .id == null and ([.movies[].id] == [$id, $other])' --argjson id "$id" --argjson other "$sintel"
+  arr radarr "command/$(jq .command_id "$OUT")" | app "Radarr has one command for both" '.body.movieIds == [$id, $other]' --argjson id "$id" --argjson other "$sintel"
+  sintel_has_file() { refresh_queue radarr; arr radarr "movie/$sintel" | jq -e .hasFile; }
+  until_true 180 "the search downloads the second movie" sintel_has_file
+}
+
+# Does a grab replace the file that is there? The skill says when `releases` and `grab` are enough.
+grab_over_a_file() {
+  local name old item
+  for name in radarr sonarr; do
+    old=$(file_now $name)
+    # shellcheck disable=SC2046 # words of a command
+    run 0 $(file_command $name releases)
+    local lower same
+    lower=$(ref_of -LOWER) same=$(ref_of -SAME)
+    run 0 "$([ $name = radarr ] && echo movie || echo show)" grab "$lower"
+    is_refused() { refresh_queue "$name"; arr "$name" 'queue?pageSize=100' | jq -e 'any(.records[]; (.title | contains("-LOWER")) and any(.statusMessages[].messages[]; test("Not an upgrade")))'; }
+    until_true 180 "$name refuses to import a lower quality" is_refused
+    same "$name keeps its file" "$(jq .id <<<"$old")" "$(file_now $name | jq .id)"
+    item=$(queue_item $name -LOWER)
+    http $name DELETE "$v3/queue/$item?removeFromClient=true&blocklist=false" >/dev/null
+    run 0 "$([ $name = radarr ] && echo movie || echo show)" grab "$same"
+    until_true 180 "$name imports the same quality over the file" has_other_file "$name" "$(jq .id <<<"$old")"
+    [ ! -e "$(on_disk "$(jq -r .path <<<"$old")")" ] || fail "$name left the old file on the disk"
+  done
+}
+
+media_settings() { # APP FILTER
+  local settings
+  settings=$(arr "$1" config/mediamanagement | jq "$2")
+  http "$1" PUT "$v3/config/mediamanagement/$(jq .id <<<"$settings")" "$settings" >/dev/null
+}
+grabs() { arr "$1" 'history?pageSize=200' | jq '[.records[] | select(.eventType == "grabbed")] | length'; }
+
+replace_a_file() {
+  local name file id path subtitle grabbed word replace
+  mkdir -p "$WORK/data/bin"
+  for name in radarr sonarr; do
+    replace=$(file_command $name replace)
+    file=$(file_now $name)
+    id=$(jq .id <<<"$file") path=$(jq -r .path <<<"$file")
+    # shellcheck disable=SC2086 # words of a command
+    refuse input_required $replace
+    # shellcheck disable=SC2086
+    look 11 $replace
+    check "it shows the file, and that it goes for good" '(.release | contains("-LAB")) and .file_id == $file.id and .path == $file.path and .size_bytes == $file.size and .quality == "WEBDL-1080p" and .recycle_bin == null and .unmonitors == false and (.changed | not) and (.deleted | not)' --argjson file "$file"
+
+    subtitle=${path%.mkv}.en.srt
+    printf '1\n00:00:01,000 --> 00:00:02,000\nLab\n' >"$(on_disk "$subtitle")"
+    if [ $name = radarr ]; then
+      media_settings radarr '.recycleBin = "/data/bin" | .autoUnmonitorPreviouslyDownloadedMovies = true'
+      http radarr POST $v3/command "{\"name\": \"RescanMovie\", \"movieId\": $(movie_id 10378)}" >/dev/null
+      has_subtitle() { arr radarr "extrafile?movieId=$(movie_id 10378)" | jq -e 'length > 0'; }
+      until_true 60 "Radarr knows the subtitle" has_subtitle
+    else
+      media_settings sonarr '.recycleBin = "/data/bin" | .autoUnmonitorPreviouslyDownloadedEpisodes = true'
+      local scan
+      scan=$(http sonarr POST $v3/command "{\"name\": \"RescanSeries\", \"seriesId\": $(show_id)}" | jq .id)
+      is_scanned() { arr sonarr "command/$scan" | jq -e '.status == "completed"'; }
+      until_true 60 "Sonarr looked for the subtitle" is_scanned
+    fi
+    # shellcheck disable=SC2086
+    look 11 $replace
+    check "it says what the settings of the app do" '.recycle_bin == "/data/bin" and .unmonitors == true'
+    [ $name = sonarr ] || check "it names the subtitle" '.extra_files == [$name]' --arg name "$(basename "$subtitle")"
+    # shellcheck disable=SC2086
+    refuse conflict $replace --yes $((id + 1000))
+    same "another ID deletes nothing" "$id" "$(file_now $name | jq .id)"
+    [ -s "$(on_disk "$path")" ] || fail "the file is not on the disk any more"
+
+    grabbed=$(grabs $name)
+    # shellcheck disable=SC2086
+    run 0 $replace --yes "$id"
+    check "replace deletes and searches" '.changed and .deleted and .release_blocked and .search_started and .problem == null'
+    arr "$name" 'blocklist?pageSize=20' | app "$name has the release on its blocklist" 'any(.records[]; .sourceTitle | contains("-LAB"))'
+    word=$([ $name = radarr ] && echo MoviesSearch || echo EpisodeSearch)
+    arr $name "command/$(jq .command_id "$OUT")" | app "$name searches" '.name == $name' --arg name "$word"
+    [ ! -e "$(on_disk "$path")" ] || fail "$name left the file on the disk"
+    [ -n "$(find "$WORK/data/bin" -name "$(basename "$path")")" ] || fail "the file is not in the recycle bin of $name"
+    subtitle_is_gone() { [ ! -e "$(on_disk "$subtitle")" ]; }
+    until_true 30 "$name takes the subtitle with it" subtitle_is_gone
+    if [ $name = radarr ]; then arr radarr "movie/$(movie_id 10378)"; else first_episode; fi |
+      app "$name stops monitoring it" '.monitored | not'
+    # The search counts as asked for by a person, so it does not skip what is not monitored.
+    has_new_grab() { [ "$(grabs "$name")" -gt "$grabbed" ]; }
+    until_true 90 "the search of $name finds a release, although it is not monitored" has_new_grab
+    arr "$name" 'history?pageSize=200&sortKey=date&sortDirection=descending' |
+      app "$name takes another release" 'first(.records[] | select(.eventType == "grabbed")) | .sourceTitle | contains("-NEXT")'
+    until_true 120 "$name has a file again" has_other_file "$name" "$id"
+    arr "$name" "release?$([ $name = radarr ] && echo "movieId=$(movie_id 10378)" || echo "episodeId=$(first_episode | jq .id)")" |
+      app "$name refuses the old release from its indexer" 'any(.[]; .indexer == "Lab" and (.title | endswith("-LAB")) and any(.rejections[]; test("(?i)blocklist")))'
+    media_settings $name '.recycleBin = "" | if has("autoUnmonitorPreviouslyDownloadedMovies") then .autoUnmonitorPreviouslyDownloadedMovies = false else .autoUnmonitorPreviouslyDownloadedEpisodes = false end'
+  done
+  # Nothing to delete.
+  refuse not_found movie replace "$(movie_id 133701)"
+  refuse not_found show replace "$(show_id)" 1 5
+}
+
 # Grabs the release of the third title that ends with $2, if it is not there yet.
 grab_other() { # APP END
   queue_item "$1" "$2" >/dev/null && return 0
@@ -611,6 +763,10 @@ part "shows" shows
 part "add with a search" added_with_a_search
 part "download a movie" movie_download
 part "download an episode" show_download
+part "facts of files" file_facts
+part "search for several movies" several_movies
+part "replace a file" replace_a_file
+part "a grab over a file" grab_over_a_file
 part "stuck downloads" stuck_downloads
 part "indexers" indexers
 part "plex" plex

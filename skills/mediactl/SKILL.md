@@ -28,7 +28,7 @@ One CLI for a media stack. A user may have only some of the apps, or two of one 
 | Task | Command | More |
 |---|---|---|
 | What is wrong? | `mediactl errors`, `mediactl status`, `mediactl doctor` | below |
-| Find, add and download a movie or a show | `mediactl movie find`, `mediactl show find` | [downloads](references/downloads.md) |
+| Find, add and download a movie or a show, find and replace bad files | `mediactl movie find`, `mediactl movie list`, `mediactl show files` | [downloads](references/downloads.md) |
 | Stuck, stalled or failed downloads, a blocked import | `mediactl queue`, `mediactl queue import`, `mediactl history`, `mediactl torrents`, `mediactl indexers` | [downloads](references/downloads.md) |
 | Who watches, who has access, scan a library | `mediactl plex sessions`, `mediactl plex access` | [Plex and logs](references/plex-and-logs.md) |
 | Read a log, run the user's own checks | `mediactl logs`, `mediactl check` | [Plex and logs](references/plex-and-logs.md) |

@@ -86,7 +86,7 @@ radarr  id=1209783419  import_blocked  100%  eta=-  Tears.of.Steel.2012.1080p.WE
 1 of 3. Add --limit for more
 ```
 
-`movie add` and `show add` add a title and search for it. `movie releases` and `movie grab` let you pick the release. `queue` asks Transmission too, so it tells a dead torrent from one that waits for a slot. `queue retry` gives up a bad download and searches for another one. `queue import` imports a finished download that the app holds back, after a preview.
+`movie add` and `show add` add a title and search for it. `movie releases` and `movie grab` let you pick the release. `movie list --quality CAM`, `--without-language English` and `--larger-than 15GB` find bad files, and `movie replace` deletes one and searches again. `queue` asks Transmission too, so it tells a dead torrent from one that waits for a slot. `queue retry` gives up a bad download and searches for another one. `queue import` imports a finished download that the app holds back, after a preview.
 
 ### Plex
 
