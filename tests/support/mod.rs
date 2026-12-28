@@ -8,6 +8,7 @@ pub mod logs;
 pub mod plex;
 pub mod run;
 pub mod server;
+pub mod settings;
 pub mod tdarr;
 
 pub use home::Home;

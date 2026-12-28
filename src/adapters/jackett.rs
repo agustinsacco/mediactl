@@ -212,7 +212,7 @@ fn is_management_path(path: &str) -> bool {
 }
 
 /// Without an admin password in the config, a refused login means that it is needed.
-fn management_login(runtime: &Runtime, service: &Service) -> Result<JackettAdmin> {
+pub fn management_login(runtime: &Runtime, service: &Service) -> Result<JackettAdmin> {
     let has_password = runtime.secret(service, Field::AdminPassword)?.is_some();
     JackettAdmin::login(runtime, service).map_err(|error| {
         if has_password || error.kind != ErrorKind::Auth {

@@ -31,6 +31,7 @@ pub mod plex;
 pub mod encode;
 
 // Settings as code
+pub mod config;
 
 // Tool
 pub mod api;
