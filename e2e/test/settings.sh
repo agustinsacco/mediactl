@@ -188,6 +188,7 @@ fresh_apply() {
   [ "$CODE" = 12 ] || fail "apply to a fresh stack ended with $CODE" "$(last_output)"
   check "no item failed for another reason than a missing secret or a failed test" \
     '[.items[] | select(.changed | not) | select(.reason | IN("secret_needed", "stored_credentials") | not)] == []'
+  check "apply says that Radarr needs a restart" '[.items[] | select(.reason == "test_failed" and any(.warnings[]; contains("restart Radarr"))) | .service] == ["radarr"]'
   log "not applied: $(jq -c '[.items[] | select(.changed == false or .reason != null) | "\(.service) \(.area) \(.item): \(.reason)"]' "$OUT")"
   for name in radarr sonarr; do
     arr $name rootfolder | app "$name has its root folder" 'length == 1'
