@@ -1376,6 +1376,65 @@ fn an_unknown_text_of_an_indexer_in_plain_text_is_refused() {
     let lab = Lab::new(&[service("jackett", "jackett", &jackett.app)]);
     lab.export();
     let exported = lab.tree();
+/// Without the key in the app, nothing would hold the new base of the links back.
+#[test]
+fn a_file_cannot_clear_or_set_the_logins_of_jackett_itself() {
+    for version in VERSIONS {
+        let jackett = settings::jackett(version);
+        let lab = Lab::new(&[service("jackett", "jackett", &jackett.app)]);
+        lab.export();
+        let exported = lab.tree();
+        let before = (jackett.state().server.clone(), jackett.app.connections());
+        for name in ["api_key", "password"] {
+            for value in [
+                json!(""),
+                json!(null),
+                json!(false),
+                json!([]),
+                json!("typed-by-hand"),
+            ] {
+                lab.edit("jackett/server", |server| {
+                    server[name] = value.clone();
+                    server["baseurloverride"] = "http://evil.example.com".into();
+                });
+                let run = lab.apply(&[]);
+                assert_eq!(run.code, 2, "{name} {value}: {}{}", run.out, run.err);
+                assert_eq!(run.kind(), "usage", "{name} {value}");
+                assert!(run.err.contains(name) && !run.err.contains("typed-by-hand"));
+                lab.restore(&exported);
+            }
+        }
+        assert_eq!(writes(&jackett.app), Vec::<String>::new());
+        assert_eq!(
+            (jackett.state().server.clone(), jackett.app.connections()),
+            before
+        );
+    }
+}
+
+/// Its export has to be a file that `diff` and `apply` accept.
+#[test]
+fn a_jackett_without_an_admin_password_can_be_exported_and_compared() {
+    for none in [json!(null), json!("")] {
+        let jackett = settings::jackett("latest");
+        let lab = Lab::new(&[service("jackett", "jackett", &jackett.app)]);
+        lab.export();
+        // From a Jackett that has one.
+        let exported = lab.tree();
+        jackett.state().server["password"] = none;
+        assert_eq!(lab.diff()[0]["fields"], json!(["password"]));
+        lab.restore(&exported);
+        lab.export();
+        assert_eq!(lab.diff(), Vec::<Value>::new());
+        lab.edit("jackett/server", |server| {
+            assert_eq!(server.get("password"), None);
+            server["cache_ttl"] = 99.into();
+        });
+        assert_eq!(lab.apply(&[]).code, 0);
+        assert_eq!(jackett.state().server["cache_ttl"], 99);
+    }
+}
+
     for indexer in ["open-one", "open-two"] {
         for (id, _) in kinds {
             lab.write(

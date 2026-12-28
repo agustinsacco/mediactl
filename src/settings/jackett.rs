@@ -34,6 +34,9 @@ const NOT_SETTINGS: &[&str] = &[
     "basepathoverride",
 ];
 
+/// The logins of Jackett itself. Without the key in the app, nothing would hold back the addresses that it goes to.
+const OWN_LOGINS: [&str; 2] = ["api_key", "password"];
+
 /// The settings that decide where a secret goes, and the secrets that go there.
 const ADDRESSES: [(&[&str], &[&str]); 3] = [
     // The links of a search begin with it and carry the key.
@@ -230,16 +233,28 @@ pub fn check(files: &Files) -> Result<()> {
             return Err(bad_file(area, &format!("mediactl does not set {name}")));
         }
     }
-    Ok(())
+    let Some(server) = files.get("server") else {
+        return Ok(());
+    };
+    let is_set = |name: &&str| server.get(*name).is_some_and(|value| !is_marker(value));
+    match OWN_LOGINS.into_iter().find(is_set) {
+        Some(name) => Err(bad_file(
+            "server",
+            &format!(
+                "mediactl does not set or clear {name}. Leave it out, or write {{\"secret\": true}}"
+            ),
+        )),
+        None => Ok(()),
+    }
 }
 
 impl JackettLive {
     fn export(&self) -> Exported {
         let mut warnings = Vec::new();
-        let mut files = Files::from([(
-            "server".to_owned(),
-            Value::Object(shown_server(&self.server)),
-        )]);
+        let mut server = shown_server(&self.server);
+        // `check` takes only a marker for them, and a Jackett without an admin password has none.
+        server.retain(|name, value| !OWN_LOGINS.contains(&name.as_str()) || is_marker(value));
+        let mut files = Files::from([("server".to_owned(), Value::Object(server))]);
         for (id, indexer) in self
             .indexers
             .iter()
