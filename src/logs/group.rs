@@ -30,9 +30,11 @@ pub struct ErrorGroup {
 /// message of the app begins. A message can repeat a title, a path or a file name that a stranger chose, and that must
 /// not hide a real problem.
 pub fn is_harmless(app: Option<App>, text: &str) -> bool {
+    // Plex can name the request and its own components first: `[Req#1d] [MediaProviderManager] `. They have no space and
+    // no quote, which most titles have.
     static PLEX: LazyLock<Regex> = LazyLock::new(|| {
         harmless(
-            r"(?:\[Req#[0-9a-f]+[^\] ]*\] )?",
+            r#"(?:\[[^\]\s"']+\] )*"#,
             &[
                 r"(?:Crash: )?Crash reporting disabled",
                 r"Request for plug-in \[[^\]]*\] but it doesn't exist",
@@ -40,8 +42,8 @@ pub fn is_harmless(app: Option<App>, text: &str) -> bool {
                 r"NAT: PMP",
                 r"QueryParser: Invalid field",
                 r"(?:[A-Za-z]+: )?Range could not be satisfied",
-                r"(?:[A-Za-z]+: )?Unrecognized MediaProvider feature",
-                r"(?:[A-Za-z]+:? ){0,6}incomplete marker attributes",
+                r"Unrecognized MediaProvider feature",
+                r"incomplete marker attributes",
             ],
         )
     });
@@ -425,6 +427,26 @@ mod tests {
                 "Jun 15, 2026 11:12:00.000 [2] WARN - NAT: PMP, no answer",
             ),
             (
+                App::Plex,
+                "[2] ERROR - [CreditsDetectionManager/Response::fetch/MarkerResponse] incomplete marker attributes",
+            ),
+            (
+                App::Plex,
+                "[2] WARN - [EventSourceClient/pubsub/192.0.2.7:443] NAT: PMP, got an error: Not Supported by gateway.",
+            ),
+            (
+                App::Plex,
+                "[2] WARN - [MediaProviderManager] Unrecognized MediaProvider feature: hero",
+            ),
+            (
+                App::Plex,
+                "[2] WARN - [Req#1d] [MediaProviderManager] Unrecognized MediaProvider feature: hero",
+            ),
+            (
+                App::Plex,
+                "[2] WARN - [MediaProviderManager] [Req#1d/Worker] Unrecognized MediaProvider feature: hero",
+            ),
+            (
                 App::Radarr,
                 "Warn|Torznab|Indexer Lab (Prowlarr) rss sync didn't cover the period between a and b UTC. Search may be required.",
             ),
@@ -470,6 +492,32 @@ mod tests {
                 App::Plex,
                 "[2] ERROR - [Req#1] GET /Crash reporting disabled",
             ),
+            // A title in brackets, later in the line and behind a real prefix.
+            (
+                App::Plex,
+                "[2] ERROR - [Scanner] Can't read [Film] NAT: PMP.mkv",
+            ),
+            (
+                App::Plex,
+                "[2] ERROR - No match for [Film] incomplete marker attributes",
+            ),
+            (
+                App::Plex,
+                "[2] ERROR - [Scanner] No match for Film incomplete marker attributes",
+            ),
+            (
+                App::Plex,
+                "[2] ERROR - No match for Film incomplete marker attributes",
+            ),
+            (
+                App::Plex,
+                "[2] ERROR - Film: Unrecognized MediaProvider feature",
+            ),
+            // Plex writes no space and no quote into a prefix.
+            (App::Plex, "[2] ERROR - [A Film] NAT: PMP.mkv"),
+            (App::Plex, "[2] ERROR - [\"Film\"] NAT: PMP.mkv"),
+            (App::Plex, "[2] ERROR - ['Film'] NAT: PMP.mkv"),
+            (App::Plex, "[2] ERROR - [Scanner] Film: NAT: PMP.mkv"),
             (App::Jackett, "Search for \"No categories provided\" failed"),
             (
                 App::Tdarr,
