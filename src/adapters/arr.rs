@@ -1,5 +1,6 @@
 //! Radarr and Sonarr. They share one codebase and the same v3 API.
 
+pub mod files;
 pub mod history;
 pub mod indexers;
 pub mod library;

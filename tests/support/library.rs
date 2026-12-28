@@ -67,6 +67,44 @@ pub struct State {
     pub profiles: Vec<Value>,
     pub root_folders: Vec<Value>,
     pub releases: Vec<Value>,
+    /// Episode files. A movie holds its own.
+    pub files: Vec<Value>,
+    pub extra_files: Vec<Value>,
+    pub media_management: Value,
+}
+
+/// A file as both apps describe it. Give it the fields that matter to the test.
+pub fn media_file(id: u32, quality: &str, languages: &[&str], more: &Value) -> Value {
+    let languages: Vec<Value> = languages
+        .iter()
+        .map(|name| json!({"id": 1, "name": name}))
+        .collect();
+    let mut file = json!({
+        "id": id,
+        "relativePath": format!("file {id}.mkv"),
+        "path": format!("/data/film/file {id}.mkv"),
+        "size": 1_500_000_000,
+        "dateAdded": "2026-06-01T10:00:00Z",
+        "languages": languages,
+        "quality": {"quality": {"id": 1, "name": quality, "source": "x", "resolution": 1080},
+            "revision": {"version": 1, "real": 0, "isRepack": false}},
+        "mediaInfo": {"videoCodec": "x264", "resolution": "1920x800", "audioLanguages": "eng"},
+        "qualityCutoffNotMet": false,
+    });
+    for (name, value) in more.as_object().unwrap() {
+        file[name] = value.clone();
+    }
+    file
+}
+
+/// Gives a movie of the library this file, as the version writes it.
+pub fn give_file(movie: &mut Value, file: Value) {
+    movie["hasFile"] = true.into();
+    movie["sizeOnDisk"] = file["size"].clone();
+    if movie.get("movieFileId").is_some() {
+        movie["movieFileId"] = file["id"].clone();
+    }
+    movie["movieFile"] = file;
 }
 
 impl Library {
@@ -99,6 +137,9 @@ impl Library {
                 profiles,
                 root_folders: list("rootfolder.json"),
                 releases: list("releases.json"),
+                files: Vec::new(),
+                extra_files: Vec::new(),
+                media_management: recorded_json(app, version, "config-mediamanagement.json"),
             }),
         }
     }
@@ -200,6 +241,20 @@ impl Library {
                     "grab-not-in-cache.json"
                 })
             }
+            ("GET", ["qualitydefinition"]) => self.recorded("qualitydefinition.json"),
+            ("GET", ["language"]) => Reply::json(&json!([
+                {"id": -2, "name": "Original", "nameLower": "original"},
+                {"id": 0, "name": "Unknown", "nameLower": "unknown"},
+                {"id": 1, "name": "English", "nameLower": "english"},
+                {"id": 2, "name": "French", "nameLower": "french"},
+            ])),
+            ("GET", ["config", "mediamanagement"]) => Reply::json(&state.media_management),
+            ("GET", ["extrafile"]) if self.app == "radarr" => {
+                Reply::json(&json!(state.extra_files))
+            }
+            ("GET", ["episodefile"]) => Reply::json(&json!(state.files)),
+            ("GET", ["episodefile", id]) => found(&state.files, id),
+            ("DELETE", ["moviefile" | "episodefile", id]) => delete_file(&mut state, id),
             ("GET", ["queue"]) => page(&state.queue, request),
             ("DELETE", ["queue", id]) => self.remove(&mut state, id, request),
             ("GET", ["blocklist"]) => page(&state.blocklist, request),
@@ -323,6 +378,29 @@ impl Library {
 /// Whether this is the number that a path or a query names.
 fn is_number(value: &Value, text: &str) -> bool {
     text.parse::<u64>().is_ok_and(|number| *value == number)
+}
+
+/// Like the app: an empty answer, and the item stays without a file.
+fn delete_file(state: &mut State, id: &str) -> Reply {
+    let is_file = |file: &Value| is_number(&file["id"], id);
+    let known = state.files.iter().any(is_file)
+        || state.items.iter().any(|item| is_file(&item["movieFile"]));
+    if !known {
+        return not_found();
+    }
+    state.files.retain(|file| !is_file(file));
+    for item in &mut state.items {
+        if is_file(&item["movieFile"]) {
+            item["movieFile"] = Value::Null;
+            item["hasFile"] = false.into();
+        }
+    }
+    for episode in &mut state.episodes {
+        if is_number(&episode["episodeFileId"], id) {
+            episode["episodeFileId"] = 0.into();
+        }
+    }
+    Reply::text(200, "")
 }
 
 fn not_found() -> Reply {

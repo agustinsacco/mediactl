@@ -21,6 +21,7 @@ pub mod status;
 pub mod torrents;
 
 // Download
+mod files;
 pub mod movie;
 mod releases;
 pub mod show;

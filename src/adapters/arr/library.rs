@@ -4,6 +4,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
+use super::files::MediaFile;
 use super::{ArrClient, RootFolder};
 use crate::core::config::Service;
 use crate::core::error::{Error, ErrorKind, Result};
@@ -23,6 +24,10 @@ pub struct Movie {
     has_file: Option<bool>,
     #[serde(rename = "movieFileId")]
     file_id: Option<u32>,
+    /// The oldest versions name the file only here.
+    #[serde(rename = "movieFile")]
+    pub file: Option<MediaFile>,
+    /// The sum of all files that the app knows for the movie. It can know more than the current one.
     pub size_on_disk: Option<u64>,
     #[serde(default)]
     pub quality_profile_id: u32,
@@ -103,6 +108,9 @@ pub struct Episode {
     pub season_number: u32,
     pub episode_number: u32,
     pub monitored: bool,
+    /// 0 without a file. Several episodes can have the same one.
+    #[serde(default)]
+    pub episode_file_id: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -235,6 +243,10 @@ impl ArrClient {
             })
     }
 
+    pub fn show_episodes(&self, show_id: u32) -> Result<Vec<Episode>> {
+        self.read("episode").query("seriesId", show_id).json()
+    }
+
     pub fn season_episodes(&self, show_id: u32, season: u32) -> Result<Vec<Episode>> {
         let mut episodes: Vec<Episode> = self
             .read("episode")
@@ -246,16 +258,29 @@ impl ArrClient {
     }
 
     pub fn episode(&self, show: &Show, season: u32, number: u32) -> Result<Episode> {
+        self.episode_and_season(show, season, number)
+            .map(|(episode, _)| episode)
+    }
+
+    /// The episode, and all episodes of its season from the same answer.
+    pub fn episode_and_season(
+        &self,
+        show: &Show,
+        season: u32,
+        number: u32,
+    ) -> Result<(Episode, Vec<Episode>)> {
         show.season(season)?;
-        self.season_episodes(show.id, season)?
-            .into_iter()
+        let episodes = self.season_episodes(show.id, season)?;
+        let found = episodes
+            .iter()
             .find(|episode| episode.episode_number == number)
-            .ok_or_else(|| {
-                Error::new(
-                    ErrorKind::NotFound,
-                    format!("{} has no episode {number} in season {season}", show.title),
-                )
-            })
+            .cloned();
+        found.map(|episode| (episode, episodes)).ok_or_else(|| {
+            Error::new(
+                ErrorKind::NotFound,
+                format!("{} has no episode {number} in season {season}", show.title),
+            )
+        })
     }
 
     pub fn quality_profiles(&self) -> Result<Vec<QualityProfile>> {
@@ -328,7 +353,12 @@ impl ArrClient {
     }
 
     pub fn search_movie(&self, id: u32) -> Result<u32> {
-        self.start(&json!({ "name": "MoviesSearch", "movieIds": [id] }))
+        self.search_movies(&[id])
+    }
+
+    /// One command for all: Radarr then searches for one after the other. Several commands would run side by side.
+    pub fn search_movies(&self, ids: &[u32]) -> Result<u32> {
+        self.start(&json!({ "name": "MoviesSearch", "movieIds": ids }))
     }
 
     pub fn search_show(&self, id: u32) -> Result<u32> {
