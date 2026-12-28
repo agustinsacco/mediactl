@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Makes the running stack useful: indexers, download client, library items, a Plex library, a Tdarr library.
+# Usage: seed.sh [--no-titles]. Without titles, Radarr and Sonarr have an empty library, for a test that adds them.
 # shellcheck source=e2e/lib.sh
 source "$(dirname "$0")/lib.sh"
 load_secrets
@@ -129,7 +130,9 @@ transmission_refuses_a_wrong_password
 seed_jackett
 seed_arr radarr /data/movies movieCategory radarr 2040
 seed_arr sonarr /data/shows tvCategory sonarr 5040
-for id in 10378 45745 133701; do add_movie "$id"; done # Big Buck Bunny, Sintel, Tears of Steel: open films
-add_show 170551                                        # Pioneer One: a Creative Commons series
+if [ "${1:-}" != --no-titles ]; then
+  for id in 10378 45745 133701; do add_movie "$id"; done # Big Buck Bunny, Sintel, Tears of Steel: open films
+  add_show 170551                                        # Pioneer One: a Creative Commons series
+fi
 seed_plex
 seed_tdarr

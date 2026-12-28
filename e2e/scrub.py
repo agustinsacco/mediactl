@@ -23,6 +23,7 @@ FAKE = {
     "JACKETT_PASSWORD": "fake-jackett-password",
     "TRANSMISSION_PASS": "fake-transmission-password",
     "TDARR_ADMIN_PASSWORD": "fake-tdarr-password",
+    "PLEX_TOKEN": "fake-plex-token",
     "TDARR_KEY": "tapi_55555555555555555555555555555555",
 }
 # Long random values that the apps make up themselves, as (pattern with one group, replacement).

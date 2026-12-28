@@ -11,13 +11,13 @@ random_hex() { od -An -N16 -tx1 /dev/urandom | tr -d ' \n'; }
 
 make_secrets() {
   local name
-  for name in RADARR_KEY SONARR_KEY JACKETT_KEY JACKETT_PASSWORD TRANSMISSION_PASS INDEXER_KEY TDARR_ADMIN_PASSWORD; do
+  for name in RADARR_KEY SONARR_KEY JACKETT_KEY JACKETT_PASSWORD TRANSMISSION_PASS INDEXER_KEY TDARR_ADMIN_PASSWORD PLEX_TOKEN; do
     printf '%s=%s\n' "$name" "$(random_hex)"
   done >"$WORK/secrets.env"
   printf 'TRANSMISSION_USER=labuser\nTDARR_KEY=tapi_%s\n' "$(random_hex)" >>"$WORK/secrets.env"
   load_secrets
   if [ "${GITHUB_ACTIONS:-}" = true ]; then
-    sed -n 's/^[A-Z_]*\(KEY\|PASS\|PASSWORD\)=/::add-mask::/p' "$WORK/secrets.env"
+    sed -n 's/^[A-Z_]*\(KEY\|PASS\|PASSWORD\|TOKEN\)=/::add-mask::/p' "$WORK/secrets.env"
   fi
 }
 
