@@ -282,6 +282,7 @@ impl Adapter for Transmission {
                 ("down_bytes_per_second", number("download_speed")),
                 ("up_bytes_per_second", number("upload_speed")),
             ]),
+            version_note: None,
             warnings: Vec::new(),
         })
     }

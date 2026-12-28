@@ -149,6 +149,7 @@ impl Adapter for Plex {
                 ("streams", json!(sessions.len())),
                 ("transcoding", json!(transcoding)),
             ]),
+            version_note: None,
             warnings: Vec::new(),
         })
     }

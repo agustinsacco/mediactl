@@ -80,19 +80,7 @@ impl JackettAdmin {
     /// Logs in. A Jackett without an admin password lets everybody in.
     pub fn login(runtime: &Runtime, service: &Service) -> Result<Self> {
         let http = runtime.http(service)?;
-        let mut cookies = Cookies::default();
-        // The first visit only tests that the client keeps cookies. The second one is the login page, and it logs
-        // everybody in when Jackett has no password.
-        for page in ["/UI/Login", "/UI/Login?cookiesChecked=1"] {
-            let mut request = http.read(page).accept_status(&[302]);
-            if let Some(header) = cookies.header() {
-                request = request.secret_header("Cookie", &header);
-            }
-            cookies.take(&request.send()?, runtime, &service.name)?;
-            if cookies.has_login() {
-                break;
-            }
-        }
+        let mut cookies = visit(&http, runtime, service)?;
         if !cookies.has_login() {
             let password = runtime.required_secret(service, Field::AdminPassword)?;
             // A login changes nothing in the app, so it is a read.
@@ -105,19 +93,39 @@ impl JackettAdmin {
             }
             cookies.take(&request.send()?, runtime, &service.name)?;
         }
-        match cookies.header().filter(|_| cookies.has_login()) {
-            Some(header) => Ok(Self {
-                http: http.with_secret_header("Cookie", &header)?,
-            }),
-            None => Err(Error::new(
+        Self::with_cookies(http, &cookies)?.ok_or_else(|| {
+            Error::new(
                 ErrorKind::Auth,
                 format!("{} rejected the admin password", service.name),
             )
             .with_hint(format!(
                 "Store it again: mediactl secret set {}.admin_password",
                 service.name
-            ))),
-        }
+            ))
+        })
+    }
+
+    /// Gets in when Jackett has no admin password, and else gives `None`. It never sends a password.
+    fn enter_open(runtime: &Runtime, service: &Service) -> Result<Option<Self>> {
+        let http = runtime.http(service)?;
+        let cookies = visit(&http, runtime, service)?;
+        Self::with_cookies(http, &cookies)
+    }
+
+    fn with_cookies(http: HttpClient, cookies: &Cookies) -> Result<Option<Self>> {
+        let header = cookies.header().filter(|_| cookies.has_login());
+        header
+            .map(|header| {
+                Ok(Self {
+                    http: http.with_secret_header("Cookie", &header)?,
+                })
+            })
+            .transpose()
+    }
+
+    fn version(&self) -> Result<Option<String>> {
+        let config: ServerConfig = self.read("/api/v2.0/server/config").json()?;
+        Ok(config.app_version)
     }
 
     pub fn read(&self, path: &str) -> Request<'_> {
@@ -127,6 +135,41 @@ impl JackettAdmin {
     pub fn write(&self, method: Method, path: &str) -> Request<'_> {
         self.http.write(method, path)
     }
+}
+
+/// Opens the login page. It logs everybody in when Jackett has no admin password.
+fn visit(http: &HttpClient, runtime: &Runtime, service: &Service) -> Result<Cookies> {
+    let mut cookies = Cookies::default();
+    // The first visit only tests that the client keeps cookies.
+    for page in ["/UI/Login", "/UI/Login?cookiesChecked=1"] {
+        let mut request = http.read(page).accept_status(&[302]);
+        if let Some(header) = cookies.header() {
+            request = request.secret_header("Cookie", &header);
+        }
+        cookies.take(&request.send()?, runtime, &service.name)?;
+        if cookies.has_login() {
+            break;
+        }
+    }
+    Ok(cookies)
+}
+
+/// The version without a login, or why it is not known. The search works without it, so this is no problem of Jackett.
+fn open_version(
+    runtime: &Runtime,
+    service: &Service,
+) -> std::result::Result<Option<String>, String> {
+    match JackettAdmin::enter_open(runtime, service) {
+        Ok(Some(admin)) => admin.version(),
+        Ok(None) => {
+            return Err(format!(
+                "Jackett tells it only after a login with the admin password, and this command sends none. See: mediactl doctor --service {}",
+                service.name
+            ));
+        }
+        Err(error) => Err(error),
+    }
+    .map_err(|error| error.message)
 }
 
 #[derive(Default)]
@@ -279,20 +322,21 @@ impl Adapter for Jackett {
 
     fn check(&self, runtime: &Runtime, service: &Service) -> Result<Option<String>> {
         JackettClient::new(runtime, service)?.count_indexers()?;
-        // The version is only in the management API.
         if runtime.secret(service, Field::AdminPassword)?.is_none() {
-            return Ok(None);
+            return Ok(open_version(runtime, service).unwrap_or_default());
         }
-        let admin = JackettAdmin::login(runtime, service)?;
-        let config: ServerConfig = admin.read("/api/v2.0/server/config").json()?;
-        Ok(config.app_version)
+        JackettAdmin::login(runtime, service)?.version()
     }
 
     fn report(&self, runtime: &Runtime, service: &Service) -> Result<Report> {
         let indexers = JackettClient::new(runtime, service)?.count_indexers()?;
         let none = (indexers == 0).then(|| "no indexers are configured".to_owned());
+        // `status` and `errors` run often, so they never send the password: a wrong one would be one more failed login
+        // each time. `doctor` tests it.
+        let version = open_version(runtime, service);
         Ok(Report {
-            version: None,
+            version_note: version.as_ref().err().cloned(),
+            version: version.unwrap_or_default(),
             facts: facts([("indexers", json!(indexers))]),
             warnings: none.into_iter().collect(),
         })

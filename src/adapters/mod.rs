@@ -41,6 +41,8 @@ pub struct Fingerprint {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Report {
     pub version: Option<String>,
+    /// Why the version is not known, when there is more to say than that the app did not tell it.
+    pub version_note: Option<String>,
     pub facts: Map<String, Value>,
     pub warnings: Vec<String>,
 }

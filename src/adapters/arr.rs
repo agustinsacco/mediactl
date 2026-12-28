@@ -253,6 +253,7 @@ impl Adapter for Arr {
         Ok(Report {
             version: Some(system.version),
             facts: facts([("queued", json!(queued)), ("free_bytes", json!(free))]),
+            version_note: None,
             warnings,
         })
     }

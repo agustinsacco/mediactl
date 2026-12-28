@@ -294,6 +294,40 @@ fn jackett_admin_logs_in_and_hides_the_cookie() {
 }
 
 #[test]
+fn a_jackett_without_a_password_tells_its_version_and_a_locked_one_gets_no_password() {
+    let key = format!("api_key = \"{JACKETT_KEY}\"");
+    let open = apps::open_jackett();
+    let free = home("jackett", &open.url, &key);
+    assert_eq!(check(&free).unwrap().as_deref(), Some("0.22.1000"));
+    let found = report(&free).unwrap();
+    assert_eq!(
+        (found.version.as_deref(), found.version_note),
+        (Some("0.22.1000"), None)
+    );
+
+    for password in [ADMIN_PASSWORD, "wrong-password"] {
+        let locked = apps::jackett();
+        let secrets = format!("{key}\nadmin_password = \"{password}\"");
+        let found = report(&home("jackett", &locked.url, &secrets)).unwrap();
+        assert_eq!((found.version, &found.facts["indexers"]), (None, &2.into()));
+        assert!(found.version_note.unwrap().contains("mediactl doctor"));
+        let posts = locked.seen();
+        assert!(posts.iter().all(|request| request.method == "GET"));
+    }
+
+    // A page that breaks behind a working search is no problem of Jackett, and is said.
+    let broken = FakeApp::start(|request| match request.path() {
+        "/UI/Login" => Reply::text(500, "gone"),
+        _ => Reply::text(200, "<indexers/>"),
+    });
+    let half = home("jackett", &broken.url, &key);
+    let found = report(&half).unwrap();
+    assert_eq!(found.version, None);
+    assert!(found.version_note.is_some());
+    assert_eq!(check(&half).unwrap(), None);
+}
+
+#[test]
 fn plex_counts_only_video_transcodes() {
     let app = apps::plex();
     let good = home("plex", &app.url, &format!("token = \"{PLEX_TOKEN}\""));
