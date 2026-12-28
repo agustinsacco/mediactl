@@ -1,8 +1,6 @@
 //! The log bundle of Plex: one ZIP with every log file of the server. The files are inflated here and never written to
 //! a disk, and their names are only compared.
 
-use std::collections::hash_map::RandomState;
-use std::hash::{BuildHasher as _, Hasher as _};
 use std::io::{Cursor, Read as _};
 
 use jiff::Timestamp;
@@ -10,6 +8,7 @@ use zip::ZipArchive;
 
 use super::PlexClient;
 use crate::core::error::{Error, ErrorKind, Result};
+use crate::core::files::random_u64;
 
 const MAX_BUNDLE_BYTES: u64 = 256 << 20;
 const MAX_ENTRIES: usize = 64;
@@ -56,8 +55,7 @@ impl PlexClient {
 
 /// It is no secret. It only has to differ from the marks of other runs.
 fn random_mark() -> String {
-    // The standard library seeds it with random bytes of the system.
-    format!("{:016x}", RandomState::new().build_hasher().finish())
+    format!("{:016x}", random_u64())
 }
 
 impl LogBundle {

@@ -251,6 +251,7 @@ impl Adapter for Jackett {
                 "/var/lib/jackett/ServerConfig.json",
             ],
             pattern: r#""APIKey"\s*:\s*"([^"]+)""#,
+            port_pattern: Some(r#""Port"\s*:\s*([0-9]+)"#),
         }]
     }
 

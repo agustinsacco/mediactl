@@ -225,7 +225,7 @@ impl Sim {
             .map(|(id, node)| EncodeNode {
                 id: (*id).to_owned(),
                 name: if *id == OURS { OUR_NAME } else { OTHER_NAME }.to_owned(),
-                is_paused: node.paused_by.is_some(),
+                is_paused: Some(node.paused_by.is_some()),
                 workers: node.jobs.iter().map(worker).collect(),
             })
             .collect()
@@ -361,7 +361,7 @@ impl World for Sim {
         };
         Ok(TdarrView {
             is_globally_paused: self.is_globally_paused,
-            node: node.map(|node| node_view(node, &[])),
+            node: node.map(|node| node_view(node, &[])).transpose()?,
             cancelled: state
                 .requeue
                 .iter()
@@ -440,10 +440,10 @@ impl World for Sim {
         Ok(self.encoded)
     }
 
-    fn refresh_plex(&mut self) -> Result<()> {
+    fn refresh_plex(&mut self) -> Result<Vec<Result<()>>> {
         self.effect()?;
         self.refreshes += 1;
-        Ok(())
+        Ok(vec![Ok(())])
     }
 }
 

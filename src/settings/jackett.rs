@@ -8,13 +8,14 @@ use serde_json::{Map, Value};
 
 use super::directory::is_file_id;
 use super::value::{
-    compare, hidden, is_empty, is_marker, is_private_name, marker, normal, plain_secret, same,
+    compare, hidden, is_empty, is_marker, is_private_name, marker, normal, plain_secret,
 };
 use super::{
     Action, Change, Exported, Files, INDEXERS, Plan, Reason, STATE_COMMAND, Sent, Target,
-    after_write, bad_file, object, only_in_app, unknown_settings,
+    after_write, bad_file, object, only_in_app, read_back, unknown_settings,
 };
 use crate::adapters::jackett::{JackettAdmin, management_login};
+use crate::core::app::App;
 use crate::core::config::Service;
 use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::http::{Method, segment};
@@ -403,7 +404,7 @@ impl JackettLive {
 }
 
 impl JackettSettings {
-    fn send_server(&mut self, runtime: &Runtime, change: &Change) -> Result<()> {
+    fn send_server(&mut self, runtime: &Runtime, change: &Change) -> Result<Sent> {
         let mut body = self.live.server.clone();
         for (name, value) in &body {
             // They go back to Jackett as it gave them. An error could repeat one.
@@ -420,19 +421,10 @@ impl JackettSettings {
             .json_body(&body)
             .state_command(STATE_COMMAND)
             .send()?;
+        let before = shown_server(&self.live.server);
         self.live.server = self.wait_for_restart(runtime)?;
         let now = shown_server(&self.live.server);
-        if change
-            .wanted
-            .iter()
-            .all(|(name, value)| now.get(name).is_some_and(|now| same(now, value)))
-        {
-            return Ok(());
-        }
-        Err(Error::new(
-            ErrorKind::Rejected,
-            "Jackett did not take the new server settings",
-        ))
+        read_back(App::Jackett, &change.wanted, &before, &now)
     }
 
     /// Jackett can restart after its answer, so the first look comes after a pause.
@@ -448,7 +440,7 @@ impl JackettSettings {
             match read_server(&self.client) {
                 Ok(server) => return Ok(server),
                 Err(error) if error.kind.retryable() => last = error,
-                Err(error) => return Err(error),
+                Err(error) => return after_write(Err(error)),
             }
         }
         Err(Error::new(
@@ -461,7 +453,7 @@ impl JackettSettings {
         .with_hint(format!("Look before you try again: {STATE_COMMAND}")))
     }
 
-    fn send_indexer(&mut self, change: &Change) -> Result<()> {
+    fn send_indexer(&mut self, change: &Change) -> Result<Sent> {
         let id = change.item.as_str();
         let stale = || {
             Error::internal(format!(
@@ -485,17 +477,10 @@ impl JackettSettings {
             .json_body(&items)
             .state_command(STATE_COMMAND)
             .send()?;
+        let before = indexer.shown();
         indexer.items = after_write(self.client.read(&path).json())?;
         indexer.is_configured = true;
-        let now = indexer.shown();
-        let mut wanted = change.wanted.iter();
-        if wanted.all(|(name, value)| now.get(name).is_some_and(|now| same(now, value))) {
-            return Ok(());
-        }
-        Err(Error::new(
-            ErrorKind::Rejected,
-            "Jackett did not take the new settings of the indexer",
-        ))
+        read_back(App::Jackett, &change.wanted, &before, &indexer.shown())
     }
 }
 
@@ -510,10 +495,9 @@ impl Target for JackettSettings {
 
     fn send(&mut self, runtime: &Runtime, change: &Change) -> Result<Sent> {
         if change.area == "server" {
-            self.send_server(runtime, change)?;
+            self.send_server(runtime, change)
         } else {
-            self.send_indexer(change)?;
+            self.send_indexer(change)
         }
-        Ok(Sent::Done)
     }
 }

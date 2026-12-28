@@ -6,7 +6,7 @@ use std::fs;
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _, symlink};
 
 use serde_json::{Value, json};
-use support::apps::{self, PLEX_TOKEN, RADARR_KEY};
+use support::apps::{self, JACKETT_KEY, PLEX_TOKEN, RADARR_KEY};
 use support::home::{set_mode, write};
 use support::{FakeApp, Home, Input, Reply};
 
@@ -397,6 +397,64 @@ fn init_yes_adds_what_was_found_and_uses_local_keys_only_when_asked() {
     assert!(home.config_text().contains("config.xml") && !home.config_text().contains(RADARR_KEY));
 }
 
+/// While an app is stopped, another user of the machine can listen on a port and look like it. The key file of the app
+/// says on which port the app is.
+#[test]
+fn a_key_file_is_not_used_for_another_port_than_its_own() {
+    let radarr = apps::arr("radarr");
+    let jackett = apps::jackett();
+    for (app, fake, file, own, other) in [
+        (
+            "radarr",
+            &radarr,
+            "home/.config/Radarr/config.xml",
+            format!(
+                "<Config><Port>{}</Port><ApiKey>{RADARR_KEY}</ApiKey></Config>",
+                radarr.port()
+            ),
+            format!("<Config><Port>7878</Port><ApiKey>{RADARR_KEY}</ApiKey></Config>"),
+        ),
+        (
+            "jackett",
+            &jackett,
+            "home/.config/Jackett/ServerConfig.json",
+            json!({"Port": jackett.port(), "APIKey": JACKETT_KEY}).to_string(),
+            json!({"Port": 9117, "APIKey": JACKETT_KEY}).to_string(),
+        ),
+    ] {
+        let home = Home::new();
+        let path = home.directory.path().join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        write(&path, &other, 0o600);
+        let argv = [
+            "init",
+            "--no-discover",
+            "--local-keys",
+            "--add",
+            &format!("{app}={}", fake.url),
+        ];
+        let run = home.run(&argv);
+        let missing = names(&run.json["missing"], "name");
+        assert_eq!(missing, [format!("{app}.api_key")], "{}", run.out);
+        let key = if app == "radarr" {
+            RADARR_KEY
+        } else {
+            JACKETT_KEY
+        };
+        assert!(
+            fake.seen()
+                .iter()
+                .all(|request| request.header("x-api-key").is_none()
+                    && !request.target.contains(key)),
+            "{app}: the key went to another program"
+        );
+
+        write(&path, &own, 0o600);
+        let run = home.run(&argv);
+        assert_eq!(run.json["ready"], true, "{app}: {}", run.out);
+    }
+}
+
 #[test]
 fn an_app_without_an_api_log_gets_its_container_as_log_source() {
     let app = apps::flaresolverr();
@@ -431,6 +489,8 @@ fn the_wizard_goes_from_nothing_to_working() {
         run.err
     );
     assert_eq!(names(&run.json["services"], "name"), ["plex", "radarr"]);
+    let question = format!("appdata/config.xml, and send it to {}?", radarr.url);
+    assert!(run.err.contains(&question), "{}", run.err);
     assert_eq!(run.hidden_questions.len(), 1);
     assert!(run.hidden_questions[0].starts_with("plex.token"));
     let again = home.run_with(&["init"], Input::person("n\n", &[]));

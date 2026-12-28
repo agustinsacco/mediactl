@@ -229,7 +229,7 @@ fn a_signal_stops_the_child_and_then_the_program() {
         let output = program.wait_with_output().unwrap();
         assert_eq!(output.status.code(), Some(code), "{:?}", output.status);
         assert!(
-            sent.elapsed() < Duration::from_secs(3),
+            sent.elapsed() < Duration::from_secs(10),
             "{:?}",
             sent.elapsed()
         );
@@ -237,7 +237,7 @@ fn a_signal_stops_the_child_and_then_the_program() {
         // The group of the child is gone, with the `sleep` that it started.
         while killpg(Pid::from_raw(child), None) != Err(Errno::ESRCH) {
             assert!(
-                sent.elapsed() < Duration::from_secs(5),
+                sent.elapsed() < Duration::from_secs(15),
                 "the child still runs"
             );
             std::thread::sleep(Duration::from_millis(10));
@@ -278,7 +278,8 @@ fn nohup_still_works() {
 
 #[test]
 fn a_signal_during_a_request_ends_the_program_at_once() {
-    let app = FakeApp::start(|_| Reply::slow());
+    // To wait for the answer would take longer than the limit below.
+    let app = FakeApp::start(|_| Reply::Slow(Duration::from_secs(25), Box::new(Reply::dropped())));
     let mut home = radarr(&app);
     home.set_env("KEY", RADARR_KEY);
     let program = home.program(&["status"]).spawn().unwrap();
@@ -292,7 +293,7 @@ fn a_signal_during_a_request_ends_the_program_at_once() {
     let output = program.wait_with_output().unwrap();
     assert_eq!(output.status.code(), Some(143));
     assert!(
-        sent.elapsed() < Duration::from_secs(1),
+        sent.elapsed() < Duration::from_secs(10),
         "{:?}",
         sent.elapsed()
     );

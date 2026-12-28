@@ -4,8 +4,7 @@
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::fs::{self, File, OpenOptions, TryLockError};
-use std::hash::{BuildHasher as _, Hasher as _, RandomState};
-use std::io::{self, Read as _, Write as _};
+use std::io;
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 
@@ -16,12 +15,12 @@ use super::{Files, INDEXERS, areas};
 use crate::core::app::App;
 use crate::core::config::{Service, is_service_name};
 use crate::core::error::{Error, ErrorKind, Result};
+use crate::core::files::{MAX_FILE_BYTES, random_u64, read_limited, write_new};
 use crate::core::output::line;
 
 /// Written by every export. A directory without it belongs to somebody else.
 const OWNER_FILE: &str = ".mediactl-export";
 const FORMAT: u64 = 1;
-const MOST_FILE_BYTES: u64 = 4 << 20;
 const MOST_INDEXERS: usize = 1000;
 
 /// The text of each file, by its path below `D/<service>/`.
@@ -70,14 +69,10 @@ fn read_file(path: &Path) -> Result<String> {
     if !file.metadata().is_ok_and(|metadata| metadata.is_file()) {
         return Err(wrong(path, "is not a file"));
     }
-    let mut text = String::new();
-    file.take(MOST_FILE_BYTES + 1)
-        .read_to_string(&mut text)
-        .map_err(|error| cannot("read", path, &error))?;
-    if text.len() as u64 > MOST_FILE_BYTES {
-        return Err(wrong(path, "is larger than 4 MiB"));
-    }
-    Ok(text)
+    let bytes = read_limited(file, MAX_FILE_BYTES)
+        .map_err(|error| cannot("read", path, &error))?
+        .ok_or_else(|| wrong(path, "is larger than 4 MiB"))?;
+    String::from_utf8(bytes).map_err(|_| wrong(path, "is not a text file"))
 }
 
 fn read_json(path: &Path) -> Result<Value> {
@@ -216,12 +211,6 @@ fn remove(path: &Path) -> io::Result<()> {
     fs::remove_dir(path)
 }
 
-fn write_new(path: &Path, text: &str) -> io::Result<()> {
-    let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
-    file.write_all(text.as_bytes())?;
-    file.sync_all()
-}
-
 fn sync(directory: &Path) -> io::Result<()> {
     File::open(directory)?.sync_all()
 }
@@ -325,7 +314,7 @@ impl ExportDirectory {
     }
 
     fn replace(&self, service: &str, files: &Texts, owner: &str, step: Step<'_>) -> io::Result<()> {
-        let random = RandomState::new().build_hasher().finish();
+        let random = random_u64();
         let new = self.path.join(format!(".{service}.new-{random:016x}"));
         let (target, old) = (self.target(service), self.old(service));
         step("create")?;

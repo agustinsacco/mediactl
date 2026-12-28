@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 
 use super::{ApplyArgs, Place, change_item, change_text};
-use crate::commands::{Limit, many_list, problem, problem_text};
+use crate::commands::{Limit, any_changed, has_changed, many_list, problem, problem_text};
 use crate::core::app::App;
 use crate::core::config::Service;
 use crate::core::error::{EXIT_CHANGES_PENDING, Error, ErrorKind, Result};
@@ -203,7 +203,7 @@ pub fn run(args: &ApplyArgs, runtime: &Runtime) -> Result<Outcome> {
     }
     let total = done.items.len();
     let (mut data, failed) = listed(&services, &results, &all.warnings, done.items, total)?;
-    data["changed"] = done.changed.into();
+    data["changed"] = any_changed(done.changed).into();
     if total == 0 && failed.is_empty() {
         done.lines.push("No difference".to_owned());
     }
@@ -245,7 +245,7 @@ impl All<'_> {
 struct Done {
     items: Vec<Value>,
     lines: Vec<String>,
-    changed: bool,
+    changed: Vec<Option<bool>>,
     /// Items that are not as the file says.
     incomplete: usize,
 }
@@ -261,17 +261,16 @@ impl Done {
         let mut is_stopped = false;
         for mut change in plan.changes {
             let mut result = Ok(());
-            let mut changed = false;
+            let mut changed = Some(false);
             if change.action != Action::Skip && is_stopped {
                 change.reason = Some(Reason::Stopped);
             } else if change.action != Action::Skip {
-                result = match target.send(runtime, &change) {
-                    Ok(Sent::Done) => {
-                        changed = true;
-                        Ok(())
-                    }
+                let sent = target.send(runtime, &change);
+                changed = has_changed(&sent);
+                result = match sent {
+                    Ok(Sent::Done) => Ok(()),
+                    Ok(Sent::Partly(error)) => Err(error),
                     Ok(Sent::Disabled(error)) => {
-                        changed = true;
                         change.reason = Some(Reason::TestFailed);
                         change.warnings.push(
                             "It is saved, but switched off, because its test failed".to_owned(),
@@ -288,14 +287,19 @@ impl Done {
         }
     }
 
-    fn add(&mut self, service: &str, change: &Change, changed: bool, result: &Result<()>) {
-        self.changed |= changed;
-        self.incomplete += usize::from(!changed || result.is_err());
+    fn add(&mut self, service: &str, change: &Change, changed: Option<bool>, result: &Result<()>) {
+        self.changed.push(changed);
+        self.incomplete += usize::from(changed != Some(true) || result.is_err());
         let mut item = change_item(service, change);
         item["changed"] = json!(changed);
         item["problem"] = problem(result);
         self.items.push(item);
-        let done = if changed { "done" } else { "NOT DONE" };
+        let done = match changed {
+            Some(true) if result.is_ok() => "done",
+            Some(true) => "PARTLY DONE",
+            Some(false) => "NOT DONE",
+            None => "NOT KNOWN",
+        };
         let mut text = format!("{done}  {}", change_text(service, change));
         if let Err(error) = result {
             text = format!("{text}\n{}", problem_text(error));

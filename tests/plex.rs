@@ -278,6 +278,40 @@ fn long_history(count: usize) -> FakeApp {
 }
 
 #[test]
+fn a_history_that_gives_the_same_page_again_is_not_read_for_ever() {
+    let all = long_history(1000);
+    let app = FakeApp::start(move |request| match request.path() {
+        "/status/sessions/history/all" => {
+            // This server does not know where a page starts.
+            let plays: Vec<Value> = (0..1000)
+                .map(|at| json!({"title": format!("Film {at}"), "type": "movie", "viewedAt": 1_781_524_800 - at}))
+                .collect();
+            Reply::json(&json!({"MediaContainer": {"Metadata": plays}}))
+        }
+        _ => recorded_reply("latest", request),
+    });
+    let argv = ["plex", "history", "--limit", "1"];
+    let run = Home::with_config(&config(&app.url)).run(&argv);
+    assert_eq!(
+        (run.kind().as_str(), run.out.as_str()),
+        ("bad_response", "")
+    );
+    assert!(run.err.contains("does not end"), "{}", run.err);
+    let pages = |app: &FakeApp| {
+        let lines = app.lines();
+        lines
+            .iter()
+            .filter(|line| line.contains("/history/all"))
+            .count()
+    };
+    assert_eq!(pages(&app), 2);
+    // Exactly one full page is no such server: the next one is empty.
+    let run = Home::with_config(&config(&all.url)).run(&argv);
+    assert_eq!((run.code, &run.json["total"]), (0, &json!(1000)));
+    assert_eq!(pages(&all), 2);
+}
+
+#[test]
 fn a_long_history_is_read_page_by_page() {
     let app = long_history(2500);
     let home = Home::with_config(&config(&app.url));
@@ -628,12 +662,16 @@ fn a_very_long_list_of_addresses_is_cut_and_counted() {
 
 /// Two libraries. The second one answers a scan with `second`.
 fn two_libraries(second: Reply) -> FakeApp {
+    libraries_with(Reply::text(200, ""), second)
+}
+
+fn libraries_with(first: Reply, second: Reply) -> FakeApp {
     FakeApp::start(move |request| match request.path() {
         "/library/sections" => Reply::json(&json!({"MediaContainer": {"Directory": [
             {"key": "1", "title": "Movies", "type": "movie"},
             {"key": "2", "title": "TV Shows", "type": "show"}
         ]}})),
-        "/library/sections/1/refresh" => Reply::text(200, ""),
+        "/library/sections/1/refresh" => first.clone(),
         "/library/sections/2/refresh" => second.clone(),
         _ => Reply::text(404, ""),
     })
@@ -727,6 +765,36 @@ fn a_scan_that_fails_completely_has_the_kind_of_its_cause() {
     }
     let down = Home::with_config(&config("http://127.0.0.1:1")).run(&["plex", "scan"]);
     assert_eq!(down.kind(), "unreachable");
+}
+
+/// The first library says that nothing happened. The scan of the second one may have started.
+#[test]
+fn a_scan_that_may_have_started_is_not_hidden_by_the_first_error() {
+    let app = libraries_with(Reply::text(404, ""), Reply::text(503, ""));
+    let text = config(&app.url).replace("[services.plex]", "[services.plex-home]");
+    let run = Home::with_config(&text).run(&["plex", "scan"]);
+    assert_eq!((run.code, run.kind().as_str()), (15, "unknown_outcome"));
+    assert!(
+        run.hint()
+            .ends_with("mediactl api plex-home /library/sections"),
+        "{}",
+        run.hint()
+    );
+}
+
+/// A login page with the status 200 is no scan.
+#[test]
+fn a_web_page_is_no_started_scan() {
+    let app = libraries_with(Reply::html(), Reply::text(200, ""));
+    let run = Home::with_config(&config(&app.url)).run(&["plex", "scan"]);
+    assert_eq!(run.code, 12);
+    assert_eq!(
+        (
+            &run.json["items"][0]["changed"],
+            &run.json["items"][0]["problem"]["kind"]
+        ),
+        (&json!(false), &json!("bad_response"))
+    );
 }
 
 #[test]

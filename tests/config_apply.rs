@@ -1180,9 +1180,42 @@ fn one_refused_item_does_not_stop_the_next_but_a_lost_answer_does() {
     let (first, second) = (&items(&run)[0], &items(&run)[1]);
     assert_eq!(first["problem"]["kind"], "unknown_outcome");
     assert_eq!(
+        (&first["changed"], &run.json["changed"]),
+        (&Value::Null, &Value::Null)
+    );
+    assert_eq!(
         (&second["reason"], &second["changed"]),
         (&json!("stopped"), &json!(false))
     );
+}
+
+/// Something in front of the app can let the reads through and answer a write itself.
+#[test]
+fn a_web_page_is_no_saved_setting() {
+    for app in ["radarr", "sonarr"] {
+        let (fake, lab) = arr_lab(app, "latest");
+        lab.edit(&format!("{app}/config-naming"), |naming| {
+            naming["replaceIllegalCharacters"] = false.into();
+        });
+        lab.edit(&format!("{app}/indexer"), |indexers| {
+            item(indexers, "Lab")["priority"] = 7.into();
+        });
+        fake.state().write_answer = Some(Reply::text(200, "<html>Your session ended</html>"));
+        let run = lab.apply(&[]);
+        assert_eq!((run.code, &run.json["changed"]), (12, &json!(false)));
+        for item in items(&run) {
+            assert_eq!(
+                (&item["changed"], &item["problem"]["kind"]),
+                (&json!(false), &json!("bad_response")),
+                "{app} {item}"
+            );
+        }
+        assert_eq!(items(&run).len(), 2);
+
+        fake.state().write_answer = Some(Reply::text(202, ""));
+        let run = lab.apply(&[]);
+        assert_eq!((run.code, &run.json["changed"]), (0, &json!(true)), "empty");
+    }
 }
 
 // Several services
@@ -1250,8 +1283,25 @@ fn a_jackett_that_stays_away_is_an_unknown_outcome() {
     });
     let run = lab.apply(&[]);
     assert_eq!(items(&run)[0]["problem"]["kind"], "unknown_outcome");
+    assert_eq!(items(&run)[0]["changed"], Value::Null);
+    assert_eq!(run.json["changed"], Value::Null);
     assert_eq!(items(&run)[1]["reason"], "stopped");
     assert_eq!(writes(&jackett.app).len(), 1);
+}
+
+#[test]
+fn a_jackett_that_wants_a_new_login_after_the_change_is_an_unknown_outcome() {
+    let jackett = settings::jackett("latest");
+    let lab = Lab::new(&[service("jackett", "jackett", &jackett.app)]);
+    lab.export();
+    jackett.state().forgets_login = true;
+    lab.edit("jackett/server", |server| server["cache_ttl"] = 99.into());
+    let run = lab.apply(&[]);
+    let item = &items(&run)[0];
+    assert_eq!(
+        (&item["problem"]["kind"], &item["changed"]),
+        (&json!("unknown_outcome"), &Value::Null)
+    );
 }
 
 // Jackett
@@ -1711,6 +1761,33 @@ fn a_change_that_tdarr_silently_drops_is_noticed() {
     );
 }
 
+#[test]
+fn a_new_library_that_plex_silently_drops_is_noticed() {
+    let plex = settings::plex("latest");
+    let lab = Lab::new(&[service("plex", "plex", &plex.app)]);
+    lab.export();
+    lab.edit("plex/libraries", |libraries| {
+        let mut new = libraries[0].clone();
+        new["title"] = "New Films".into();
+        libraries.as_array_mut().unwrap().push(new);
+    });
+    plex.state().deaf.insert("New Films".into());
+    let run = lab.apply(&[]);
+    let item = &items(&run)[0];
+    assert_eq!(
+        (&item["problem"]["kind"], &item["changed"]),
+        (&json!("rejected"), &json!(false))
+    );
+    plex.state().deaf.clear();
+    plex.state().stops_after_write = true;
+    let run = lab.apply(&[]);
+    let item = &items(&run)[0];
+    assert_eq!(
+        (&item["problem"]["kind"], &item["changed"]),
+        (&json!("unknown_outcome"), &Value::Null)
+    );
+}
+
 /// The secret of a plugin goes back into the list that holds it, because Tdarr replaces the whole list.
 #[test]
 fn the_secret_of_a_tdarr_plugin_survives_a_change_beside_it() {
@@ -1731,6 +1808,33 @@ fn the_secret_of_a_tdarr_plugin_survives_a_change_beside_it() {
 }
 
 // Transmission
+
+/// All settings go in one call, and the server says "success" when it took only some of them.
+#[test]
+fn a_call_that_transmission_took_in_part_has_changed_something() {
+    for version in VERSIONS {
+        let transmission = settings::transmission(version);
+        let lab = Lab::new(&[service("transmission", "transmission", &transmission.app)]);
+        lab.export();
+        lab.edit("transmission/session", |session| {
+            session["seed_ratio_limit"] = 1.5.into();
+            session["encryption"] = "nonsense".into();
+        });
+        let run = lab.apply(&[]);
+        assert_eq!((run.code, &run.json["changed"]), (12, &json!(true)));
+        let item = &items(&run)[0];
+        assert_eq!(item["changed"], true, "{version}");
+        assert_eq!(
+            item["problem"]["message"],
+            "Transmission did not take the value of encryption"
+        );
+        assert_eq!(
+            lab.diff()[0]["fields"],
+            json!(["encryption"]),
+            "the other one is set"
+        );
+    }
+}
 
 #[test]
 fn each_protocol_of_transmission_gets_its_own_names() {
@@ -1763,6 +1867,10 @@ fn each_protocol_of_transmission_gets_its_own_names() {
         });
         let run = lab.apply(&[]);
         assert_eq!(items(&run)[0]["problem"]["kind"], "rejected");
+        assert_eq!(
+            (&items(&run)[0]["changed"], &run.json["changed"]),
+            (&json!(false), &json!(false))
+        );
         assert!(
             items(&run)[0]["problem"]["message"]
                 .as_str()

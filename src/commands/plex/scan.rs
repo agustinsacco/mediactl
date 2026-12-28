@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use super::connect;
 use crate::adapters::plex::library::Library;
 use crate::commands::meta::{CHANGED, CommandMeta, Field, Output, PROBLEM, Scope, field};
-use crate::commands::{OneService, problem, problem_text};
+use crate::commands::{OneService, first_unknown_or_first, has_changed, problem, problem_text};
 use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::output::{Outcome, line, list};
 use crate::core::runtime::Runtime;
@@ -49,10 +49,11 @@ pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
         .map(|library| client.scan(library))
         .collect();
     let started = results.iter().filter(|result| result.is_ok()).count();
+    let errors = results.iter().filter_map(|result| result.as_ref().err());
     if started == 0
-        && let Some(Err(first)) = results.first()
+        && let Some(error) = first_unknown_or_first(errors)
     {
-        return Err(first.clone());
+        return Err(error.clone());
     }
     let pairs = || libraries.iter().zip(&results);
     let items: Vec<Value> = pairs()
@@ -97,15 +98,10 @@ fn select(all: Vec<Library>, wanted: &[String], service: &str) -> Result<Vec<Lib
 }
 
 fn item(library: &Library, result: &Result<()>) -> Value {
-    let changed = match result {
-        Ok(()) => Some(true),
-        Err(error) if error.kind == ErrorKind::UnknownOutcome => None,
-        Err(_) => Some(false),
-    };
     json!({
         "library": library.title,
         "key": library.key,
-        "changed": changed,
+        "changed": has_changed(result),
         "problem": problem(result),
     })
 }

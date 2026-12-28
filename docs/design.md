@@ -69,7 +69,7 @@ Exit 20 (`problems_found`) is an outcome, not an error: a complete report found 
 
 A panic prints only `internal error at <file>:<line>` and exits 1.
 
-SIGINT ends mediactl with exit code 130, SIGTERM with 143, SIGHUP (the terminal was closed) with 129. A program that mediactl started is stopped first, with its whole process group. Under `nohup`, SIGHUP stays ignored.
+SIGINT ends mediactl with exit code 130, SIGTERM with 143, SIGHUP (the terminal was closed) with 129. A program that mediactl started is stopped first, with its whole process group. Under `nohup`, SIGHUP stays ignored. Linux tells in `/proc` whether it was ignored at the start. macOS tells it only through a call that is `unsafe`, and this crate has no `unsafe` code, so there mediactl looks at its output: when neither stdout nor stderr is a terminal, it does not handle SIGHUP. Under `nohup` it is then ignored as before. Without `nohup`, SIGHUP ends mediactl at once, and a program that it started is not stopped: it runs on to its own end. When one of them is a terminal, SIGHUP is handled, also when it was ignored at the start.
 
 ### Output
 
@@ -78,7 +78,7 @@ SIGINT ends mediactl with exit code 130, SIGTERM with 143, SIGHUP (the terminal 
 - stdout holds only the result. Notes and progress go to stderr.
 - JSON: `snake_case` names, times as RFC 3339 UTC, sizes in bytes with a `_bytes` suffix, durations with a `_seconds` suffix, ratios from 0 to 1. A missing value is `null`, not absent.
 - Lists are `{"items": [...], "total": N, "truncated": bool}`. `total` counts matches before the limit. Every command that can return many items has `--limit`. `status`, `doctor`, `discover` and `secret list` have none, because the config and the machine bound them.
-- A command that changes something returns `"changed": bool`.
+- A command that changes something returns `"changed"`: `true` when at least one part is known to have changed, `null` when none is and one was sent without a clear answer, else `false`. The parts of a result follow the same rule. `null` can only be there where the schema says `boolean|null`: elsewhere the command fails with `unknown_outcome`.
 - An error in JSON mode is one line, the last line of stderr: `{"error":{"kind","message","hint"}}`.
 - Text: one item per line, `key=value` facts, two-space columns, no colour, no box drawing. Control characters are removed, also bidirectional overrides, and before secrets are hidden, because one of them can split a secret. The words of an app in a message are one line of at most 300 characters.
 
@@ -100,7 +100,7 @@ Each command declares a scope in its metadata. `--service` is an option of the c
 - **`one(type)`**: movie, show, plex, encode (except guard, whose services are in `[guard]`), torrents, queue retry, logs, api, secret set. `--service NAME`, else the only service of that type, else the one with `default = true`, else `usage` with the names. A name of another type is `usage`.
 - **`many(types)`**: status, errors, doctor, queue, history, indexers, config. Every configured service of those types, or only the named ones; `--service` may repeat.
 
-In `status` and `doctor`, each item is a service, with `problem: null | {kind,message,hint}`. `errors` has `sections` instead, see below. The other `many` commands add `"services": [{"service","type","problem"}]` to the list, and every item has `service`. They exit 0 when at least one selected service answered. When all failed, they fail with the first one's kind. `status`, `doctor` and `errors` are reports: they never fail because a service is down.
+In `status` and `doctor`, each item is a service, with `problem: null | {kind,message,hint}`. `errors` has `sections` instead, see below. The other `many` commands add `"services": [{"service","type","problem"}]` to the list, and every item has `service`. They exit 0 when at least one selected service answered. When all failed, they fail with the first one's kind, but an `unknown_outcome` goes before the others: `unreachable` says that nothing was sent. `plex scan`, `encode pause`, `encode resume` and the guard follow the same rule for their parts. `status`, `doctor` and `errors` are reports: they never fail because a service is down.
 
 ### Time values
 
@@ -118,7 +118,7 @@ In `status` and `doctor`, each item is a service, with `problem: null | {kind,me
 - Response bodies are capped (64 MiB, 256 MiB for the Plex log bundle). Past the cap is `bad_response`.
 - HTML where JSON is expected is `bad_response` with a hint about login pages and proxies.
 - An API key travels in a header when the app accepts one. Jackett needs it in the query, so request URLs never appear in messages.
-- A name that ends in `.local` and does not resolve gets a hint: the static Linux build cannot use mDNS, use the IP address.
+- A name that ends in `.local` and does not resolve gets a hint in the static Linux build: it cannot use mDNS, use the IP address. The macOS build can look up such names, so there the hint is the same as for any other name.
 
 ### Child processes
 
@@ -146,7 +146,8 @@ A log, and what a check prints, can hold the secret of any service. So `logs`, `
 - A secret of 6 or more characters is hidden wherever it appears: plain, percent-encoded, JSON-escaped and Base64. Any mix of plain and percent-encoded characters counts. Service names, types and mediactl's own fixed words are not changed, so a password such as `transmission` cannot break the result.
 - A shorter secret is hidden by field name and as a whole value. `doctor` warns `weak_secret`.
 - Also hidden: values of secret-looking fields, pairs of `name`, `id` or `key` with `value` whose name looks secret, and secret-looking parameters inside text.
-- Everything derived from a secret is registered before use: the Basic header value, the Jackett cookie, any token an app returns at login. A session ID or login cookie must look like one: 16 or more letters, digits or `-_+=%~`. Anything else is `bad_response`, so an app can't choose a text that is then hidden for other services.
+- Everything derived from a secret is registered before use: the Basic header value, the Jackett cookie, any token an app returns at login. What can be made without a call is registered with the secret itself: the login of Transmission (`user:password`, also as Base64), and in a header of the config what follows `Basic` or `Bearer`. A session ID or login cookie must look like one: 16 or more letters, digits or `-_+=%~`. Anything else is `bad_response`, so an app can't choose a text that is then hidden for other services.
+- **A key file goes only to its own app.** `--local-keys` and the wizard use the config directory that Docker names, or, for an app on this machine, the places of common installs. A file in such a place that names a port (Radarr, Sonarr, Jackett) is not used for an address with another port. The wizard shows the file and the address before it sends the key. What stays: on a machine with other users, another program can take the port of an app that is stopped, and then it gets the key from any command. mediactl can't tell, because the apps do not prove who they are over `http`.
 - In a message, the path of a file that holds a secret stays readable. It says where the secret is.
 
 Secrets live in a `Secret` type. Its `Debug` prints `<redacted>`, and it has no `Display` and no `Serialize`.
@@ -224,7 +225,7 @@ Service names match `^[a-z][a-z0-9-]{0,40}$`. The environment name is `MEDIACTL_
 
 | Command | Behavior |
 |---|---|
-| `discover [--host H]...` | Default ports on 127.0.0.1 and each `--host`, containers from `docker inspect`, services from `kubectl get services -A`. Each candidate must pass an unauthenticated fingerprint. A container or service that does not answer is still reported, with `reachable: false`. Kubernetes candidates try the load balancer address, then a node port, then the cluster address. Reports address, version (`null` when the app gives it only with a credential), needed secrets (an optional login is `required` when the app refused a call without one), the place of local key files (never their content), and the container or workload for logs. No network scan, no credentials sent |
+| `discover [--host H]...` | Default ports on 127.0.0.1 and each `--host`, containers from `docker inspect`, services from `kubectl get services -A`. Each candidate must pass an unauthenticated fingerprint. A container or service that does not answer is still reported, with `reachable: false`. Kubernetes candidates try the load balancer address, then a node port, then the cluster address. Reports address, version (`null` when the app gives it only with a credential), needed secrets (an optional login is `required` when the app refused a call without one), the place of local key files (never their content; of a file in a common place only the port is read), and the container or workload for logs. No network scan, no credentials sent |
 | `init` M | Wizard on a terminal. Otherwise `--yes`, `--add NAME=URL`, `--secret-ref NAME.FIELD=REF` (`env:VAR`, `file:/path` or a JSON object in the forms of Secrets, never a value), `--secrets-stdin` (one JSON object `{"NAME.FIELD": "value"}`), `--local-keys`, `--no-discover`, `--replace`, `--dry-run`. Idempotent. Never overwrites without `--replace`. Keeps comments. Returns `missing` and `next_steps` |
 | `doctor` | Tests address, credential, version, file permissions, secret strength |
 | `secret set <service>.<field>` M | Hidden prompt, or stdin minus one trailing newline. Never argv. An empty value is `input_required` |
@@ -298,7 +299,7 @@ Service names match `^[a-z][a-z0-9-]{0,40}$`. The environment name is `MEDIACTL_
 | Command | Behavior |
 |---|---|
 | `encode status` | Global pause, nodes with workers and progress, libraries with counts and space saved, latest failed jobs |
-| `encode pause`, `encode resume` M | The global switch and every node |
+| `encode pause`, `encode resume` M | The global switch and every node. Tdarr says "OK" whatever it did, so after a change they are read again, and the result shows what Tdarr has. A node that is not as asked has a `problem`. When the second read fails, `paused` and `changed` are `null` |
 | `encode errors [--since 7d]` | Files still in error, whatever their age, then failed jobs since that time, with a one-line cause |
 | `encode job <id> [--full]` | The job report. The ID is the job, or `<footprint>/<job>`, which also works on a Tdarr without a list of jobs. `file`, `status`, `ended_at` and `node` come from that list, so there they are `null` |
 | `encode guard [--watch]` M | One guard pass, or a loop |
@@ -318,7 +319,7 @@ Service names match `^[a-z][a-z0-9-]{0,40}$`. The environment name is `MEDIACTL_
 - **Crash safety.** State is `guard.json` in the state directory (atomic write, fsync). The lock is `File::try_lock` on `guard.lock`, which the kernel drops when the process dies. Intent is written before the request: `pausing` before the pause, the file IDs before the cancel. The next pass finishes what it finds, so a pass killed at any point is repaired by the next one.
 - **Damaged state.** A state file that is damaged or from a newer version stops the guard with `conflict`, and nothing is changed. `encode pause` and `encode resume` for the guard's Tdarr put a damaged file aside as `guard.json.damaged`, but only after every change in Tdarr succeeded. Until then the guard goes on to fail. They refuse a newer file.
 - **CPU.** `cpu_command` prints the percentage of CPU used by work other than Tdarr, from 0 to 100. Above `max_cpu_percent` counts as busy; the node resumes below `resume_cpu_percent`. The command runs only when Plex is quiet. If it gives no number from 0 to 100, the pass fails and changes nothing. `max_cpu_percent` is required with it, and `resume_cpu_percent` defaults to it. A resume limit of 0 is `not_configured`, because the node could never resume. The figure that Tdarr reports is not used, because it includes the node's own encodes and the guard would switch itself on and off.
-- **Plex refresh.** With `refresh_plex_seconds`, the libraries are refreshed when Tdarr's transcode count has grown, at most that often. The first pass only stores the count.
+- **Plex refresh.** With `refresh_plex_seconds`, the libraries are refreshed when Tdarr's transcode count has grown, at most that often. A library that fails keeps no other from its refresh. The first pass only stores the count.
 - **`--watch`** emits one result for each pass every `interval_seconds`. A failed pass is emitted as an error and the loop continues.
 - `encode pause` and `encode resume` take the guard lock and clear the hold. Only `encode resume` keeps the hold on a node that is not connected at that moment, and says so: when the node comes back paused, the guard still knows that the pause is its own. A hold on a service that is no longer in the config is cleared by the command for the guard's Tdarr. The last 200 actions and warnings are in `guard.json`; `encode status` shows the hold.
 
@@ -355,7 +356,7 @@ Service names match `^[a-z][a-z0-9-]{0,40}$`. The environment name is `MEDIACTL_
 
 **What a file cannot set.** Plex: preferences that Plex hides, because they identify the server and Plex refuses some of them; and `allowedNetworks`, because who is in there needs no login. A Plex library is created, but a changed one is `skipped` with `unsupported_change`. Tdarr: the login, the pause switches, and a processing switch that is off. A new library starts with all three off. Jackett: the port and the addresses where it listens; its own API key and admin password, where anything but a marker is `usage`; its proxy or OMDb address while it has a login for the old one; the base of its links, because they carry the API key; and the proxy and FlareSolverr while an indexer in use has a login (`stored_credentials`), because its requests go through them. Without such an indexer they are set with a warning.
 
-**After a write** to Plex, Tdarr, Transmission or Jackett, mediactl reads the settings again, because these apps can answer with success and keep the old value: `rejected`. When that read fails, it is `unknown_outcome`. After a lost answer the rest of that service is not sent and has the reason `stopped`.
+**After a write** to Plex, Tdarr, Transmission or Jackett, mediactl reads the settings again, because these apps can answer with success and keep the old value: `rejected`, with the names of the settings that were not taken. One request can hold several settings, so `changed` is `true` when the app took at least one of them. When that read fails, it is `unknown_outcome`, and `changed` is `null`. Radarr and Sonarr are not read again, but their answer must be empty or JSON: a web page with the status 200 is `bad_response`, and nothing is saved. After a lost answer the rest of that service is not sent and has the reason `stopped`.
 
 An indexer, download client or connection whose test fails is saved disabled and reported. Jackett indexers with stored cookies or credentials are `skipped`. Jackett is applied last, because it may restart.
 
@@ -378,7 +379,7 @@ An adapter knows one app: type, default port and path, container image names, se
 - **Radarr and Sonarr** answer the same calls, so `doctor` and `status` compare the `appName` with the configured type. Another name is `bad_response`.
 - **Transmission** speaks two protocols. The 409 handshake header `X-Transmission-Rpc-Version` of 6 or more selects JSON-RPC 2.0 with `snake_case`. Anything else gets the original protocol. An expired session ID is renewed once per call. An answer without `result` and without `error` is not from Transmission.
 - **Jackett** answers errors with HTTP 200 and an `<error code>` element. Codes below 200 are `auth`. Its management API ignores the API key and needs a cookie from the admin login.
-- **Tdarr** may run without a login, so its key is optional.
+- **Tdarr** may run without a login, so its key is optional. `get-nodes` has one reader for all commands. A node whose entry does not say whether it is paused stays in the list with `paused: null`, and `status` has a warning. Only the guard fails, and only when it is its own node. A worker without a file and a job is not active.
 - **Built-in log sources over HTTP:** Radarr and Sonarr log files (all rotated files), Plex log bundle, Jackett (latest 200 entries, needs `admin_password`), Tdarr server log (latest 100 KB). Transmission and FlareSolverr have none.
 
 ## 7. Logs
@@ -403,7 +404,11 @@ One log can have times with and without a zone. A time without one uses `timezon
 
 Every `logs` result has `time_zone_source: "source"|"config"|"derived"|null`, `since_applied`, `reaches_since` and `oldest_at`. `reaches_since` is `null` when it can't be told: the zone is not known, the source has no line at all, or a container, a cluster or the journal did not answer the question for its oldest line. For `errors` it is `false` when Radarr or Sonarr has more than 50,000 warnings since `--since`: then `oldest_at` is the oldest one that was counted. `--limit` keeps the newest lines. `--grep` sees the text as it is shown, after redaction, so a pattern can't be used to guess a secret. An item has `cut: true` when its line was too long and the end is missing.
 
-A line without its own time belongs to the line above it. Docker and Kubernetes put a time on each line. There, an indented line belongs to the line above it when both came within 10 ms, or when it is a line of a stack trace (`at ...`). `--errors` keeps warnings and errors, and drops known harmless lines: a built-in list per app, plus `[logs] ignore = ["regex"]`. Grouping replaces numbers, hex strings and UUIDs, then counts.
+A text that is cut can begin or end inside a secret, and half a secret is not recognized. So the words of an app in a message are cut between two words, what a log program says about itself is shown from its first whole line, and the first line of the Tdarr log is left out when it has no time.
+
+A line without its own time belongs to the line above it. Docker and Kubernetes put a time on each line. There, an indented line belongs to the line above it when both came within 10 ms, or when it is a line of a stack trace (`at ...`). `--errors` keeps warnings and errors, and drops known harmless lines: a built-in list per app, plus `[logs] ignore = ["regex"]`. A pattern of the built-in list counts only where the message of the app begins, so a title or a path that the app repeats can't hide a problem. A pattern of the user counts anywhere.
+
+Grouping replaces numbers, hex strings, UUIDs and random IDs such as `[arE8MMo]`, then counts. The HTTP status and the version in a path (`/api/v2`) stay, so another status is another group.
 
 ## 8. Tests
 

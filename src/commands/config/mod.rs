@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
-use super::meta::{CHANGED, CommandMeta, Field, Output, PROBLEM, Scope, field};
+use super::meta::{CHANGED, CHANGED_IF_KNOWN, CommandMeta, Field, Output, PROBLEM, Scope, field};
 use super::{Limit, ManyServices};
 use crate::core::error::Result;
 use crate::core::output::{Outcome, line};
@@ -44,7 +44,7 @@ pub const METADATA: &[CommandMeta] = &[
         scope: Scope::Many(&APPS),
         output: Output::List {
             item: APPLY_ITEM,
-            also: &[SERVICES, WARNINGS, CHANGED],
+            also: &[SERVICES, WARNINGS, CHANGED_IF_KNOWN],
         },
         example: &["--dir", "settings", "--yes"],
     },
@@ -111,7 +111,7 @@ const APPLY_ITEM: &[Field] = &[
     RUNS_PROGRAM,
     REASON,
     ITEM_WARNINGS,
-    CHANGED,
+    CHANGED_IF_KNOWN,
     PROBLEM,
 ];
 

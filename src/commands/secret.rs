@@ -9,9 +9,7 @@ use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::files::ConfigLock;
 use crate::core::output::{Outcome, columns, list};
 use crate::core::runtime::Runtime;
-use crate::core::secret::{self, SecretRef, Store};
-
-const MAX_SECRET_BYTES: usize = 64 << 10;
+use crate::core::secret::{self, MAX_SECRET_BYTES, SecretRef, Store};
 
 pub const METADATA: &[CommandMeta] = &[
     CommandMeta {

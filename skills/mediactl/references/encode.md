@@ -24,6 +24,7 @@ mediactl encode resume
 - `pause` stops new jobs on all nodes. Jobs that run go on to their end. The guard never undoes it.
 - **To keep a node paused, use `encode pause`, not the page of Tdarr.** The guard can take a pause made in the page for its own.
 - **A paused node is often the work of the guard.** Look at `guard.hold` in `mediactl encode status` before you resume anything.
+- The result shows what Tdarr has after the change. A node with a `problem` is not as asked. `paused: null` means that it could not be read: look with `mediactl encode status`.
 - `resume` starts all nodes and ends the hold of the guard. While Plex transcodes, the guard can pause its node again within a minute.
 - When a node is not connected, `resume` keeps the hold on it and says so. Run it again when the node is back.
 

@@ -496,6 +496,33 @@ fn no_section_shows_the_secret_of_another_service() {
 }
 
 #[test]
+fn a_time_at_the_end_of_all_times_is_read_by_every_command() {
+    let radarr = recorded_arr("radarr", "latest");
+    let plex = support::plex::recorded("latest");
+    let tdarr = FakeTdarr::new("latest");
+    let home = Home::with_config(&format!(
+        "{}{}{}",
+        arr_config("radarr", &radarr.url),
+        support::plex::config(&plex.url),
+        tdarr_config(&tdarr)
+    ));
+    // The first and the last time that can be written.
+    for since in ["-009999-01-02T01:59:59Z", "9999-12-30T22:00:00Z"] {
+        for command in [
+            &["errors"][..],
+            &["history"],
+            &["encode", "errors"],
+            &["plex", "history"],
+            &["plex", "access"],
+        ] {
+            let since = format!("--since={since}");
+            let result = run(&home, &[command, &[since.as_str()][..]].concat());
+            assert!(matches!(result.code, 0 | 20), "{command:?} {}", result.err);
+        }
+    }
+}
+
+#[test]
 fn the_sections_are_read_side_by_side() {
     // Nobody gets an answer before each of the four sections has asked.
     let all = Barrier::new(4);

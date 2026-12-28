@@ -761,6 +761,24 @@ fn an_indexer_test_is_sent_once_and_not_without_indexers() {
     assert_eq!(writes(&fake), Vec::<String>::new());
 }
 
+/// Radarr did not get the test. Sonarr got it, and nobody knows what came of it.
+#[test]
+fn an_indexer_test_without_an_answer_is_not_hidden_by_the_other_service() {
+    let sonarr = Library::new("sonarr", "latest")
+        .start_with(|request| (request.method == "POST").then(Reply::dropped));
+    let run = home(&[("radarr", "http://127.0.0.1:1"), ("sonarr", &sonarr.url)]).run(&["indexers"]);
+    assert_eq!((run.code, run.kind().as_str()), (15, "unknown_outcome"));
+
+    let radarr = Library::new("radarr", "latest").start_with(|request| {
+        request
+            .path()
+            .ends_with("indexer")
+            .then(|| Reply::json(&json!([])))
+    });
+    let run = home(&[("radarr", &radarr.url), ("sonarr", &sonarr.url)]).run(&["indexers"]);
+    assert_eq!((run.code, &run.json["changed"]), (0, &Value::Null));
+}
+
 fn transmission_home(url: &str) -> Home {
     Home::with_config(&format!(
         "[services.transmission]\nurl = \"{url}/transmission/rpc\"\ntimeout_seconds = 1\nusername = \"admin\"\npassword = \"{TRANSMISSION_PASSWORD}\"\n"

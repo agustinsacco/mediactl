@@ -79,6 +79,14 @@ pub struct TdarrState {
     pub killer: Option<Arc<Killer>>,
     /// Answers for a path instead of the normal one.
     pub broken: Vec<(&'static str, Reply)>,
+    /// It changes the state, and this is its answer.
+    pub lost: Vec<(&'static str, Reply)>,
+    /// Says "OK" to a change of a node, and does nothing.
+    pub is_deaf: bool,
+    /// The same for the switch for all nodes.
+    pub is_switch_deaf: bool,
+    /// After the first change of a node, the list of nodes gets this answer.
+    pub nodes_after_change: Option<Reply>,
 }
 
 pub struct FakeTdarr {
@@ -127,6 +135,10 @@ impl FakeTdarr {
             statistics: fixture("tdarr", version, "statistics.json"),
             killer: None,
             broken: Vec::new(),
+            lost: Vec::new(),
+            is_deaf: false,
+            is_switch_deaf: false,
+            nodes_after_change: None,
         }));
         let shared = Arc::clone(&state);
         let app = FakeApp::start(move |request| {
@@ -230,6 +242,13 @@ fn merge(target: &mut Value, fields: &Value) {
 
 impl TdarrState {
     fn answer(&mut self, request: &Seen) -> Reply {
+        let answer = self.normal_answer(request);
+        let path = request.path().trim_start_matches("/api/v2/");
+        let lost = self.lost.iter().find(|(lost, _)| *lost == path);
+        lost.map_or(answer, |(_, reply)| reply.clone())
+    }
+
+    fn normal_answer(&mut self, request: &Seen) -> Reply {
         let path = request.path().trim_start_matches("/api/v2/").to_owned();
         if let Some((_, reply)) = self.broken.iter().find(|(broken, _)| *broken == path) {
             return reply.clone();
@@ -254,6 +273,12 @@ impl TdarrState {
             "update-node" => {
                 // An unknown node is no error, and an old Tdarr then has a new entry.
                 let id = data["nodeID"].as_str().unwrap();
+                if let Some(reply) = self.nodes_after_change.take() {
+                    self.broken.push(("get-nodes", reply));
+                }
+                if self.is_deaf {
+                    return Reply::text(200, "OK");
+                }
                 if self.version == "oldest" || self.nodes.get(id).is_some() {
                     merge(&mut self.nodes[id], &data["nodeUpdates"]);
                 }
@@ -337,7 +362,9 @@ impl TdarrState {
                 Reply::json(&self.settings)
             }
             ("SettingsGlobalJSONDB", "update") if id == "globalsettings" => {
-                merge(&mut self.settings, &data["obj"]);
+                if !self.is_switch_deaf {
+                    merge(&mut self.settings, &data["obj"]);
+                }
                 Reply::text(200, "")
             }
             ("StagedJSONDB", "getAll") => Reply::json(&self.staged.clone().into()),
@@ -377,6 +404,8 @@ pub struct PlexState {
     /// Instead of the sessions.
     pub broken: Option<Reply>,
     pub killer: Option<Arc<Killer>>,
+    /// A second library with this answer to a scan, before the recorded one.
+    pub first_library: Option<Reply>,
 }
 
 impl FakePlex {
@@ -385,6 +414,7 @@ impl FakePlex {
             transcodes: false,
             broken: None,
             killer: None,
+            first_library: None,
         }));
         let shared = Arc::clone(&state);
         let app = FakeApp::start(move |request| {
@@ -416,7 +446,16 @@ impl PlexState {
             ("/status/sessions", None) => {
                 Reply::json(&fixture("plex", version, "sessions-empty.json"))
             }
-            ("/library/sections", _) => Reply::json(&fixture("plex", version, "sections.json")),
+            ("/library/sections", _) => {
+                let mut sections = fixture("plex", version, "sections.json");
+                let list = sections["MediaContainer"]["Directory"].as_array_mut();
+                if self.first_library.is_some() {
+                    list.unwrap()
+                        .insert(0, json!({"key": "8", "title": "First"}));
+                }
+                Reply::json(&sections)
+            }
+            ("/library/sections/8/refresh", _) => self.first_library.clone().unwrap(),
             ("/library/sections/1/refresh", _) => Reply::text(200, ""),
             _ => Reply::text(404, ""),
         }

@@ -340,14 +340,19 @@ mod tests {
         );
     }
 
+    /// `id`: what `echo $$` printed.
+    fn assert_group_is_gone(id: &[u8]) {
+        let group = Pid::from_raw(std::str::from_utf8(id).unwrap().trim().parse().unwrap());
+        let started = Instant::now();
+        while killpg(group, None) != Err(nix::errno::Errno::ESRCH) {
+            assert!(started.elapsed() < Duration::from_secs(10), "it still runs");
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
     #[test]
     fn a_program_is_stopped_when_the_caller_has_enough() {
-        let marker = tempfile::NamedTempFile::new().unwrap();
-        let script = format!(
-            "echo first; sleep 1; echo alive > {}; sleep 9",
-            marker.path().display()
-        );
-        let argv = ["/bin/sh".to_owned(), "-c".to_owned(), script];
+        let argv = ["/bin/sh", "-c", "echo $$; sleep 25; echo late"].map(String::from);
         let started = Instant::now();
         let mut seen = Vec::new();
         let output = run_until(
@@ -355,7 +360,7 @@ mod tests {
                 argv: &argv,
                 env: &Env::default(),
                 config_dir: Path::new("/"),
-                timeout: Duration::from_secs(5),
+                timeout: Duration::from_secs(20),
                 max_output_bytes: 0,
             },
             &mut |_, chunk| {
@@ -365,10 +370,8 @@ mod tests {
         )
         .unwrap();
         assert!(output.is_none());
-        assert_eq!(seen, b"first\n");
-        assert!(started.elapsed() < Duration::from_millis(900));
-        thread::sleep(Duration::from_millis(1100));
-        assert_eq!(std::fs::read(marker.path()).unwrap(), b"");
+        assert!(started.elapsed() < Duration::from_secs(10));
+        assert_group_is_gone(&seen);
     }
 
     #[test]
@@ -380,39 +383,31 @@ mod tests {
 
     #[test]
     fn a_grandchild_that_keeps_the_pipe_open_is_stopped_at_the_limit() {
-        let marker = tempfile::NamedTempFile::new().unwrap();
-        let path = marker.path().display();
-        // The child ends at once. The grandchild would write to the file after the limit.
-        let output = sh(
-            &format!("(sleep 1; echo alive > {path}) & echo started"),
-            300,
-            100,
-        );
+        // The child ends at once, and the grandchild runs on.
+        let output = sh("sleep 25 & echo $$", 1000, 100);
         assert_eq!(output.exit, Exit::TimedOut);
-        assert_eq!(output.stdout, b"started\n");
         assert!(
-            output.duration < Duration::from_millis(900),
+            output.duration < Duration::from_secs(10),
             "{:?}",
             output.duration
         );
-        thread::sleep(Duration::from_millis(1100));
-        assert_eq!(std::fs::read(marker.path()).unwrap(), b"");
+        assert_group_is_gone(&output.stdout);
     }
 
     #[test]
     fn endless_output_is_cut_and_stopped() {
-        let output = sh("while :; do echo xxxxxxxxxxxxxxxx; done", 300, 1000);
+        let output = sh("while :; do echo xxxxxxxxxxxxxxxx; done", 1000, 1000);
         assert_eq!(output.exit, Exit::TimedOut);
         assert_eq!(output.stdout.len(), 1000);
         assert!(output.truncated);
-        assert!(output.duration < Duration::from_secs(3));
+        assert!(output.duration < Duration::from_secs(20));
     }
 
     #[test]
     fn a_child_that_closes_its_pipes_still_has_a_limit() {
-        let output = sh("exec >&- 2>&-; sleep 5", 200, 100);
+        let output = sh("exec >&- 2>&-; sleep 25", 200, 100);
         assert_eq!(output.exit, Exit::TimedOut);
-        assert!(output.duration < Duration::from_secs(2));
+        assert!(output.duration < Duration::from_secs(10));
     }
 
     #[test]

@@ -3,14 +3,16 @@
 mod docker;
 mod kubernetes;
 
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use nix::unistd::{AccessFlags, access};
+use regex::Regex;
 use serde_json::{Value, json};
 use url::Url;
 
-use crate::adapters::{Adapter, Fingerprint, adapter};
+use crate::adapters::{Adapter, Fingerprint, KeyFile, adapter};
 use crate::core::app::{App, Field};
 use crate::core::child::{self, ChildSpec, DISCOVERY_TIMEOUT};
 use crate::core::error::Result;
@@ -61,7 +63,7 @@ pub struct Found {
     pub local_keys: Vec<LocalKey>,
 }
 
-/// A key file of the app on this machine. It is never opened here.
+/// A key file of the app on this machine. Only its port is read here, never its key.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LocalKey {
     pub field: Field,
@@ -247,6 +249,12 @@ fn name_all(items: Vec<Checked>, home: Option<&Path>) -> Vec<Found> {
             count => format!("{app}-{}", count + 1),
         };
         let is_local = item.url.as_deref().is_some_and(is_loopback);
+        let local_keys = local_keys(
+            adapter(app),
+            item.url.as_deref(),
+            item.candidate.config_dir.as_deref(),
+            home.filter(|_| is_local),
+        );
         found.push(Found {
             name,
             app,
@@ -257,11 +265,7 @@ fn name_all(items: Vec<Checked>, home: Option<&Path>) -> Vec<Found> {
                 .as_ref()
                 .is_some_and(|fingerprint| fingerprint.needs_login),
             version: item.fingerprint.and_then(|fingerprint| fingerprint.version),
-            local_keys: local_keys(
-                adapter(app),
-                item.candidate.config_dir.as_deref(),
-                home.filter(|_| is_local),
-            ),
+            local_keys,
             source: item.candidate.source,
             also_at: item.also_at,
         });
@@ -278,13 +282,32 @@ pub fn is_loopback(url: &str) -> bool {
     }
 }
 
-/// Key files in the config directory of the app. Without one, and with `home`, the places of common installs.
+/// Whether the app of this file listens at `url`. A file that does not tell its port, or can't be read, fits.
+fn fits_port(file: &KeyFile, path: &Path, url: Option<&str>) -> bool {
+    let of_file = || {
+        let bytes = files::read_limited(File::open(path).ok()?, files::MAX_FILE_BYTES).ok()??;
+        let pattern = Regex::new(file.port_pattern?).ok()?;
+        let text = String::from_utf8_lossy(&bytes);
+        pattern
+            .captures(&text)?
+            .get(1)?
+            .as_str()
+            .parse::<u16>()
+            .ok()
+    };
+    let of_url = || Url::parse(url?).ok()?.port_or_known_default();
+    of_file().is_none_or(|port| of_url() == Some(port))
+}
+
+/// Key files in the config directory of the app. Without one, and with `home`, the places of common installs, for the
+/// app at `url`: nothing but the port in the file says that this app is the one that answers there.
 pub fn local_keys(
     adapter: &dyn Adapter,
+    url: Option<&str>,
     config_dir: Option<&Path>,
     home: Option<&Path>,
 ) -> Vec<LocalKey> {
-    let key = |file: &crate::adapters::KeyFile| {
+    let key = |file: &KeyFile| {
         let paths: Vec<PathBuf> = match (config_dir, home) {
             (Some(directory), _) => file
                 .relative
@@ -301,7 +324,11 @@ pub fn local_keys(
                 .collect(),
             (None, None) => Vec::new(),
         };
-        let path = paths.into_iter().find(|path| path.is_file())?;
+        // The port in a container is another one than the port that Docker publishes.
+        let fits = |path: &PathBuf| config_dir.is_some() || fits_port(file, path, url);
+        let path = paths
+            .into_iter()
+            .find(|path| path.is_file() && fits(path))?;
         Some(LocalKey {
             field: file.field,
             reference: SecretRef {

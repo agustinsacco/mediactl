@@ -176,6 +176,7 @@ The tests use recorded answers of the oldest and the latest version below. Older
 - The config can point at an environment variable, a file, or a password manager. `mediactl secret set` stores a value in a file that only you can read. That file is not encrypted.
 - mediactl does not take a secret as an argument, and hides the secrets that it knows in its output.
 - It sends a credential only to the address of its app. The one exception: `mediactl plex users` sends the Plex token to plex.tv, to ask for your shares. `--local` turns that off.
+- On a machine with other users, another program can take the port of an app that is stopped, and mediactl then sends the key of the app to it. `https` with a certificate that you trust prevents that.
 - It refuses a config that another user can change, because a config can run programs.
 - Use `https` or a trusted network. With `http`, others on the way can read the keys.
 - It sends nothing about you or your stack to anybody else.

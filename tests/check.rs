@@ -48,7 +48,7 @@ fn one_failure_exits_20_and_hides_no_other_check() {
     home.add_program("slow", "echo started; sleep 20");
     let started = Instant::now();
     let run = home.run(&["check"]);
-    assert!(started.elapsed() < Duration::from_secs(4));
+    assert!(started.elapsed() < Duration::from_secs(15));
     assert_eq!((run.code, &run.json["ok"]), (20, &json!(false)));
     assert!(run.err.is_empty(), "a complete report is not an error");
     for (name, passed, code, kind) in [

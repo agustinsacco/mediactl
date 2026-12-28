@@ -15,7 +15,6 @@ use crate::core::http::{Method, Request};
 
 /// The status of a file that waits for a worker.
 pub const QUEUED: &str = "Queued";
-const STATE_COMMAND: &str = "mediactl encode status";
 /// One page. A longer list is read again as a whole, because the meaning of `start` is not documented.
 const PAGE: usize = 1000;
 /// Tdarr counts sizes in GiB, whatever the names of its fields say. Checked against `file_size`.
@@ -25,8 +24,27 @@ const GIB: f64 = 1_073_741_824.0;
 pub struct EncodeNode {
     pub id: String,
     pub name: String,
-    pub is_paused: bool,
+    /// `None` when Tdarr does not tell it in a known form. Then the workers can be missing too.
+    pub is_paused: Option<bool>,
     pub workers: Vec<Worker>,
+}
+
+impl EncodeNode {
+    /// `None` for an entry that is no node: an old Tdarr makes one without a name for an update of a node that it does
+    /// not know. Checked.
+    fn from_entry(id: String, entry: Value) -> Option<Self> {
+        let name = entry["nodeName"].as_str().filter(|name| !name.is_empty())?;
+        let name = name.to_owned();
+        // One odd entry must not hide the other nodes.
+        let state: NodeState = serde_json::from_value(entry).unwrap_or_default();
+        let workers = state.workers.into_iter();
+        Some(Self {
+            id,
+            name,
+            is_paused: state.is_paused,
+            workers: workers.map(|(id, raw)| raw.into_worker(id)).collect(),
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -42,6 +60,13 @@ pub struct Worker {
     pub progress: Option<f64>,
     pub fps: Option<f64>,
     pub eta: Option<String>,
+}
+
+impl Worker {
+    /// A free worker is in the list too, without a file and a job.
+    pub const fn is_active(&self) -> bool {
+        self.file.is_some() || self.job.is_some()
+    }
 }
 
 /// What Tdarr needs to find the report of a job.
@@ -150,24 +175,11 @@ impl TdarrClient {
 
     /// The connected nodes, by name.
     pub fn encode_nodes(&self) -> Result<Vec<EncodeNode>> {
-        let raw: BTreeMap<String, RawNode> = self.read("get-nodes").json()?;
-        let mut nodes = raw
+        let entries: BTreeMap<String, Value> = self.read("get-nodes").json()?;
+        let mut nodes: Vec<EncodeNode> = entries
             .into_iter()
-            // An old Tdarr makes an entry without a name for an update of a node that it does not know. Checked.
-            .filter_map(|(id, node)| Some((id, node.name.clone()?, node)))
-            .map(|(id, name, node)| {
-                let is_paused = node
-                    .is_paused
-                    .ok_or_else(|| self.unexpected("did not tell whether a node is paused"))?;
-                let workers = node.workers.into_iter();
-                Ok(EncodeNode {
-                    id,
-                    name,
-                    is_paused,
-                    workers: workers.map(|(id, raw)| raw.into_worker(id)).collect(),
-                })
-            })
-            .collect::<Result<Vec<_>>>()?;
+            .filter_map(|(id, entry)| EncodeNode::from_entry(id, entry))
+            .collect();
         nodes.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
         Ok(nodes)
     }
@@ -479,6 +491,28 @@ impl TdarrClient {
         Ok(Some(answer.json::<Value>()?).filter(|document| !document.is_null()))
     }
 
+    /// The command that shows what became of a change.
+    pub fn state_command(&self) -> String {
+        format!("mediactl encode status --service {}", self.http.name())
+    }
+
+    /// For the look at Tdarr after a change. The change was sent, so a failure must not read as if nothing happened.
+    pub fn after_change<T>(&self, seen: Result<T>) -> Result<T> {
+        seen.map_err(|error| {
+            Error::new(
+                ErrorKind::UnknownOutcome,
+                format!(
+                    "The change was sent, and then Tdarr could not be read: {}",
+                    error.message
+                ),
+            )
+            .with_hint(format!(
+                "Look before you try again: {}",
+                self.state_command()
+            ))
+        })
+    }
+
     fn update(&self, collection: &str, id: &str, fields: &Value) -> Result<()> {
         self.change(
             "cruddb",
@@ -490,7 +524,7 @@ impl TdarrClient {
         let answer = self
             .write(Method::POST, path)
             .json_body(&json!({ "data": data }))
-            .state_command(STATE_COMMAND)
+            .state_command(self.state_command())
             .send()?;
         // Tdarr says "OK" or nothing. A login page with the status 200 must not count as done.
         if answer.text().trim_start().starts_with('<') {
@@ -515,10 +549,8 @@ fn job_query(filters: &Value, size: usize) -> Value {
     })
 }
 
-#[derive(Deserialize)]
-struct RawNode {
-    #[serde(rename = "nodeName")]
-    name: Option<String>,
+#[derive(Default, Deserialize)]
+struct NodeState {
     #[serde(rename = "nodePaused")]
     is_paused: Option<bool>,
     #[serde(default)]

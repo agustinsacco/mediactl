@@ -5,8 +5,6 @@ pub mod torrents;
 
 use std::cell::RefCell;
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD;
 use serde_json::{Map, Value, json};
 
 use super::{Adapter, Fingerprint, RawAnswer, RawCall, Report, facts, is_session_token};
@@ -16,7 +14,7 @@ use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::http::{HttpClient, Method, Request, Response};
 use crate::core::output::app_words;
 use crate::core::runtime::Runtime;
-use crate::core::secret::Secret;
+use crate::core::secret::{Secret, basic_login};
 
 const SESSION_HEADER: &str = "X-Transmission-Session-Id";
 const PATH_HINT: &str =
@@ -43,14 +41,7 @@ impl TransmissionClient {
         let user = runtime.secret(service, Field::Username)?;
         let password = runtime.secret(service, Field::Password)?;
         if user.is_some() || password.is_some() {
-            let part =
-                |secret: &Option<Secret>| secret.as_ref().map_or("", Secret::expose).to_owned();
-            let login = Secret::new(
-                &format!("{}:{}", part(&user), part(&password)),
-                &runtime.redactor,
-            );
-            let basic = Secret::new(&STANDARD.encode(login.expose()), &runtime.redactor);
-            let header = Secret::new(&format!("Basic {}", basic.expose()), &runtime.redactor);
+            let header = basic_login(user.as_ref(), password.as_ref(), &runtime.redactor);
             http = http.with_secret_header("Authorization", &header)?;
         }
         // 405: a server without session IDs refuses the GET itself.

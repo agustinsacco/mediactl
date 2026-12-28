@@ -215,7 +215,7 @@ pub fn tdarr(needs_key: bool) -> FakeApp {
         }
         match request.path() {
             "/api/v2/get-nodes" => Reply::json(&json!({
-                "a1": {"nodeName": "gpu", "nodePaused": false, "workers": {"w1": {}, "w2": {}}},
+                "a1": {"nodeName": "gpu", "nodePaused": false, "workers": {"w1": {"file": "/media/a.mkv"}, "w2": {"file": "/media/b.mkv"}, "w3": {}}},
                 "b2": {"nodeName": "cpu", "nodePaused": true, "workers": {}}
             })),
             _ => Reply::text(404, ""),

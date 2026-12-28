@@ -77,6 +77,13 @@ pub const PROBLEM: Field = field(
 );
 pub const CHANGED: Field = field("changed", "boolean", "Whether this run changed something");
 
+/// For a command whose result can say that a part of it is not known.
+pub const CHANGED_IF_KNOWN: Field = field(
+    "changed",
+    "boolean|null",
+    "Whether this run changed something. null: a change was sent, and nobody knows whether it happened",
+);
+
 /// How far a log goes back. Every result that comes from a log has these four.
 pub const TIME_ZONE_SOURCE: Field = field(
     "time_zone_source",

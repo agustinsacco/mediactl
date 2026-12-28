@@ -649,6 +649,29 @@ fn the_config_must_say_which_node() {
 }
 
 #[test]
+fn the_guard_needs_to_know_only_its_own_node() {
+    let lab = Lab::cancelling("latest");
+    lab.tdarr.state().nodes["other-id"]
+        .as_object_mut()
+        .unwrap()
+        .remove("nodePaused");
+    lab.set_transcoding(true);
+    assert_eq!(actions(&lab.pass()), ["pause", "cancel", "requeue"]);
+
+    let lab = Lab::cancelling("latest");
+    let id = lab.tdarr.node_id();
+    let mut state = lab.tdarr.state();
+    state.nodes[&id]
+        .as_object_mut()
+        .unwrap()
+        .remove("nodePaused");
+    drop(state);
+    lab.set_transcoding(true);
+    assert_eq!(lab.pass().kind(), "bad_response");
+    assert_eq!(lab.tdarr.changes(), Vec::<String>::new());
+}
+
+#[test]
 fn several_services_need_a_name_below_guard() {
     let lab = Lab::cancelling("latest");
     let more = "[services.plex-b]\nurl = \"http://192.0.2.1:32400\"\ntoken = \"some-token-0123\"\n";
@@ -752,6 +775,56 @@ fn plex_is_refreshed_after_new_encodes() {
         lab.pass();
         assert_eq!(count(), 1, "not too often");
     }
+}
+
+#[test]
+fn a_library_that_fails_keeps_no_other_from_its_refresh() {
+    for answer in [Reply::text(404, ""), Reply::text(503, "")] {
+        let lab = Lab::new(
+            "latest",
+            &format!("node = \"{NODE}\"\nrefresh_plex_seconds = 600"),
+        );
+        lab.pass();
+        lab.clock.advance(MINUTE * 10);
+        lab.tdarr.state().statistics[0]["totalTranscodeCount"] = json!(2.0);
+        lab.plex.state().first_library = Some(answer);
+        let run = lab.pass();
+        assert_eq!((run.code, run.kind().as_str()), (12, "partial"));
+        assert_eq!(actions(&run), ["refresh_plex"]);
+        let action = &run.json["actions"][0];
+        assert_eq!(
+            (&action["changed"], &run.json["changed"]),
+            (&json!(true), &json!(true))
+        );
+        assert!(action["problem"].is_object());
+        assert!(
+            lab.plex
+                .app
+                .lines()
+                .contains(&"GET /library/sections/1/refresh".to_owned())
+        );
+    }
+}
+
+#[test]
+fn an_action_without_a_clear_answer_is_not_known() {
+    let lab = Lab::cancelling("latest");
+    lab.set_transcoding(true);
+    lab.tdarr.state().broken = vec![("transcode-user-verdict", Reply::text(502, ""))];
+    let run = lab.pass();
+    assert_eq!((run.code, &run.json["changed"]), (12, &json!(true)));
+    let changed: Vec<&Value> = run.json["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|action| &action["changed"])
+        .collect();
+    assert_eq!(changed, [&json!(true), &json!(true), &Value::Null]);
+
+    lab.tdarr.let_cancelled_workers_report();
+    lab.clock.advance(MINUTE);
+    let run = lab.pass();
+    assert_eq!((run.code, run.kind().as_str()), (15, "unknown_outcome"));
 }
 
 #[test]

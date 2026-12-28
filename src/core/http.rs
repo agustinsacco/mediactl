@@ -188,7 +188,7 @@ impl HttpClient {
             accepted: Vec::new(),
             timeout: self.timeout,
             body_limit: DEFAULT_BODY_LIMIT,
-            state_command: "mediactl status".into(),
+            state_command: format!("mediactl status --service {}", self.name).into(),
             problem: None,
         }
     }
@@ -339,11 +339,7 @@ impl Request<'_> {
         FailureContext {
             name: self.client.name.clone(),
             origin: self.client.origin(),
-            is_mdns: self
-                .client
-                .base
-                .host_str()
-                .is_some_and(|host| host.rsplit('.').next() == Some("local")),
+            host: self.client.base.host_str().map(str::to_owned),
             access: self.access,
             timeout: self.timeout,
             body_limit: self.body_limit,

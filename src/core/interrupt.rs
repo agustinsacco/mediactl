@@ -1,5 +1,5 @@
-//! Ctrl-C, SIGTERM and a closed terminal (SIGHUP). mediactl ends at once, unless it has to stop a program that it started: that one has a process
-//! group of its own, so the terminal does not reach it, and nobody else would stop it.
+//! Ctrl-C, SIGTERM and a closed terminal (SIGHUP). mediactl ends at once, unless it has to stop a program that it
+//! started: that one has a process group of its own, so the terminal does not reach it, and nobody else would stop it.
 //!
 //! Signals belong to the whole process, and so does this state. Only `main` listens. In a test nothing ever arrives.
 
@@ -39,7 +39,8 @@ pub fn listen() -> io::Result<()> {
 fn ignores_hangup() -> bool {
     match std::fs::read_to_string("/proc/self/status") {
         Ok(status) => has_ignored(&status, SIGHUP),
-        // macOS does not show it. There, nohup takes the output away from the terminal.
+        // macOS shows it only through `sigaction`, which is unsafe. There, nohup takes the output away from the
+        // terminal. The design says what this means without nohup.
         Err(_) => !io::stdout().is_terminal() && !io::stderr().is_terminal(),
     }
 }

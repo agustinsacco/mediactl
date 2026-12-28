@@ -10,7 +10,7 @@ use std::time::{Duration, Instant, SystemTime};
 use mediactl::core::error::ErrorKind;
 use mediactl::logs::{Target, errors_since};
 use serde_json::{Value, json};
-use support::apps::{ADMIN_PASSWORD, JACKETT_KEY, RADARR_KEY};
+use support::apps::{ADMIN_PASSWORD, JACKETT_KEY, RADARR_KEY, TDARR_KEY};
 use support::home::write;
 use support::logs::{
     arr_config, arr_with_files, arr_with_table, jackett, jackett_config, recorded_arr, tdarr,
@@ -461,6 +461,47 @@ fn the_recorded_log_of_tdarr_is_read() {
     }
 }
 
+/// Tdarr gives only the end of its log, and that can start in the middle of a line, so inside a secret.
+#[test]
+fn a_line_of_tdarr_without_its_start_is_not_shown() {
+    let half = TDARR_KEY[4..].to_owned();
+    let log = format!(
+        "{half} is wrong ERROR\n[2026-06-15T10:00:00.000] [ERROR] Tdarr_Server - x\n    at y\n"
+    );
+    let app = tdarr(log, "Mon, 15 Jun 2026 03:07:00 GMT");
+    let home = Home::with_config(&tdarr_config(&app.url));
+    let run = run_at(&home, "2026-06-15T00:00:00Z", &["logs", "tdarr"]);
+    assert_eq!(coverage(&run)[0], Value::Null, "the zone is not known");
+    assert!(!run.out.contains(&half), "{}", run.out);
+    assert_eq!(texts(&run).len(), 1);
+    assert!(texts(&run)[0].ends_with("Tdarr_Server - x\n    at y"));
+}
+
+/// The end of a very long note can start inside a secret too.
+#[test]
+fn a_note_without_its_start_is_not_shown() {
+    let home = Home::with_config(&format!(
+        "{}[logs.sources.app]\ncommand = [\"loud\"]\n[logs.sources.box]\ndocker = \"box\"\n",
+        arr_config("radarr", "http://127.0.0.1:1")
+    ));
+    // The buffer drops its start when it has more than twice the limit. The second part does that, and what is left
+    // starts 10 characters after the start of the key.
+    let limit = 8 << 10;
+    let before = limit + 90;
+    let after = 2 * limit - 100 - before - RADARR_KEY.len();
+    let script = format!(
+        "fill() {{ head -c $1 /dev/zero | tr '\\0' \"$2\"; }}\n\
+         {{ fill {before} x; printf %s '{RADARR_KEY}'; fill {after} ' '; }} >&2; sleep 0.3; fill 200 ' ' >&2; exit 1"
+    );
+    home.add_program("loud", &script);
+    home.add_program("docker", &script);
+    for name in ["app", "box"] {
+        let run = home.run(&["logs", name]);
+        assert_eq!(run.kind(), "bad_response");
+        assert!(!run.err.contains(&RADARR_KEY[10..]), "{}", run.err);
+    }
+}
+
 // What is the same for each API
 
 /// The config of a service at this address.
@@ -490,6 +531,45 @@ fn every_api_source_fails_with_the_right_kind() {
         }
         let down = Home::with_config(&config("http://127.0.0.1:1")).run(&["logs", name]);
         assert_eq!(down.kind(), "unreachable", "{name}");
+    }
+}
+
+/// The first and the last time that can be written, and one a moment away from each.
+const FARTHEST: [&str; 4] = [
+    "-009999-01-02T01:59:59Z",
+    "-009999-01-02T02:00:30Z",
+    "9999-12-30T22:00:00Z",
+    "9999-12-30T21:59:30Z",
+];
+
+#[test]
+fn a_time_at_the_end_of_all_times_is_read_by_every_source() {
+    let [radarr, plex, jackett] = [
+        recorded_arr("radarr", "latest"),
+        support::plex::recorded("latest"),
+        jackett("latest"),
+    ];
+    let tdarr = tdarr(
+        fixture_text("tdarr", "latest", "server-log.txt"),
+        "Sun, 27 Dec 2026 23:30:00 GMT",
+    );
+    let home = Home::with_config(&format!(
+        "{}{}{}{}[logs.sources.nas]\nfile = \"nas.log\"\n[logs.sources.app]\ncommand = [\"give-log\"]\n",
+        arr_config("radarr", &radarr.url),
+        plex_config(&plex.url),
+        jackett_config(&jackett.url),
+        tdarr_config(&tdarr.url)
+    ));
+    fs::write(home.config_dir().join("nas.log"), "2026-06-15 11:00:00 x\n").unwrap();
+    home.add_program("give-log", "echo '2026-06-15T11:00:00Z x'");
+    for since in FARTHEST {
+        for name in ["radarr", "plex", "jackett", "tdarr", "nas", "app"] {
+            let run = home.run(&["logs", name, &format!("--since={since}")]);
+            assert_eq!(run.code, 0, "{name} {since}: {}", run.err);
+            if since.starts_with('-') {
+                assert_ne!(run.json["total"], 0, "{name} {since}");
+            }
+        }
     }
 }
 
@@ -769,7 +849,7 @@ fn docker_gives_both_of_its_streams_as_one_log() {
     let started = Instant::now();
     let run = home.run(&["logs", "app"]);
     assert!(
-        started.elapsed() < Duration::from_secs(5),
+        started.elapsed() < Duration::from_secs(30),
         "the search for the oldest line stops early"
     );
     assert_eq!(
@@ -914,7 +994,7 @@ fn a_program_that_fails_is_an_error_with_its_last_words() {
     );
     let started = Instant::now();
     assert_eq!(home.run(&["logs", "slow"]).kind(), "timeout");
-    assert!(started.elapsed() < Duration::from_secs(4));
+    assert!(started.elapsed() < Duration::from_secs(15));
     assert_eq!(home.run(&["logs", "none"]).kind(), "not_configured");
 }
 

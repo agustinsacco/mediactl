@@ -10,6 +10,7 @@ use super::super::{
     Action, Change, Exported, Files, Plan, STATE_COMMAND, Sent, Target, arr_profile,
 };
 use super::{AREAS, ArrLive, ArrSettings, CONNECTIONS, Entry, Item, REFERENCES, is_noise, path_of};
+use crate::adapters::arr::confirm;
 use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::http::Method;
 use crate::core::output::app_words;
@@ -233,7 +234,7 @@ impl ArrSettings {
         }
         let answer = request.send()?;
         if answer.status != 400 {
-            // An empty answer is a success too.
+            confirm(&answer)?;
             return Ok(Saved::Item(answer.json().unwrap_or_else(|_| body.clone())));
         }
         let problems: Value = answer.json().unwrap_or_default();

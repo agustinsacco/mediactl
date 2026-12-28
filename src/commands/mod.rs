@@ -46,7 +46,7 @@ use crate::adapters::arr::ArrClient;
 use crate::adapters::arr::library::QualityProfile;
 use crate::core::app::App;
 use crate::core::config::Service;
-use crate::core::error::{Error, Result};
+use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::output::{columns, line, list};
 use crate::core::runtime::Runtime;
 
@@ -107,17 +107,18 @@ impl<const DEFAULT: usize> Limit<DEFAULT> {
 }
 
 /// The result of a list that comes from several services, for a command with the scope `many`. `results` has one entry
-/// for each service. It fails with the first problem when no service answered.
+/// for each service. When no service answered, it fails as `first_unknown_or_first` says.
 pub fn many_list<T>(
     services: &[&Service],
     results: &[Result<T>],
     items: Vec<Value>,
     total: usize,
 ) -> Result<Value> {
-    if let Some(Err(first)) = results.first()
-        && results.iter().all(Result::is_err)
+    if results.iter().all(Result::is_err)
+        && let Some(error) =
+            first_unknown_or_first(results.iter().filter_map(|it| it.as_ref().err()))
     {
-        return Err(first.clone());
+        return Err(error.clone());
     }
     let mut data = list(items, total);
     data["services"] = services
@@ -126,6 +127,38 @@ pub fn many_list<T>(
         .map(|(service, result)| service_entry(service, result))
         .collect();
     Ok(data)
+}
+
+/// Whether a request changed something. `None`: it was sent, and nobody knows what became of it.
+pub fn has_changed<T>(result: &Result<T>) -> Option<bool> {
+    match result {
+        Ok(_) => Some(true),
+        Err(error) if error.kind == ErrorKind::UnknownOutcome => None,
+        Err(_) => Some(false),
+    }
+}
+
+/// `changed` of a whole result: `None` when no part is known to have changed, and one is not known.
+pub fn any_changed(parts: impl IntoIterator<Item = Option<bool>>) -> Option<bool> {
+    let mut is_open = false;
+    for part in parts {
+        match part {
+            Some(true) => return part,
+            Some(false) => {}
+            None => is_open = true,
+        }
+    }
+    (!is_open).then_some(false)
+}
+
+/// The error of a command of which every part failed. An `unreachable` says that nothing was sent, so it must not hide a
+/// part that may have happened.
+pub fn first_unknown_or_first<'e>(
+    errors: impl IntoIterator<Item = &'e Error>,
+) -> Option<&'e Error> {
+    let errors: Vec<&Error> = errors.into_iter().collect();
+    let is_unknown = |error: &&&Error| error.kind == ErrorKind::UnknownOutcome;
+    errors.iter().find(is_unknown).or(errors.first()).copied()
 }
 
 /// `problem` of an item: `null`, or the error.
@@ -218,7 +251,6 @@ fn profile_name(profiles: &[QualityProfile], id: u32) -> Option<&str> {
 mod tests {
     use super::*;
     use crate::core::config;
-    use crate::core::error::ErrorKind;
     use std::path::Path;
 
     #[test]
@@ -228,6 +260,24 @@ mod tests {
         for wrong in ["0", "-1", "x", ""] {
             assert!(parse_limit(wrong).is_err(), "{wrong}");
         }
+    }
+
+    #[test]
+    fn a_result_has_changed_when_one_part_has_and_is_open_when_one_is_not_known() {
+        for (parts, all) in [
+            (&[][..], Some(false)),
+            (&[Some(false), Some(false)], Some(false)),
+            (&[None, Some(true)], Some(true)),
+            (&[Some(true), None], Some(true)),
+            (&[None, Some(false)], None),
+            (&[Some(false), None, Some(false)], None),
+        ] {
+            assert_eq!(any_changed(parts.iter().copied()), all, "{parts:?}");
+        }
+        let failed = |kind| Err::<(), _>(Error::new(kind, "x"));
+        assert_eq!(has_changed(&Ok(())), Some(true));
+        assert_eq!(has_changed(&failed(ErrorKind::UnknownOutcome)), None);
+        assert_eq!(has_changed(&failed(ErrorKind::Rejected)), Some(false));
     }
 
     #[test]
@@ -253,5 +303,11 @@ mod tests {
         let none = [failed(ErrorKind::Auth), failed(ErrorKind::Timeout)];
         let error = many_list(&services, &none, Vec::new(), 0).unwrap_err();
         assert_eq!(error.kind, ErrorKind::Auth);
+        let open = [
+            failed(ErrorKind::Unreachable),
+            failed(ErrorKind::UnknownOutcome),
+        ];
+        let error = many_list(&services, &open, Vec::new(), 0).unwrap_err();
+        assert_eq!(error.kind, ErrorKind::UnknownOutcome);
     }
 }

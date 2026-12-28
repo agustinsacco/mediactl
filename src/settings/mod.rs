@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value};
 
-use self::value::{find_plain_secret, plain_secret};
+use self::value::{find_plain_secret, plain_secret, same};
 use crate::core::app::App;
 use crate::core::config::Service;
 use crate::core::error::{Error, ErrorKind, Result};
@@ -194,10 +194,13 @@ pub struct Plan {
     pub warnings: Vec<String>,
 }
 
-/// What became of a change that was sent.
+/// What became of a change that the app took, at least in part. An error means that nothing changed, except for
+/// `unknown_outcome`.
 #[derive(Debug)]
 pub enum Sent {
     Done,
+    /// The app took some settings of the item and not the others.
+    Partly(Error),
     /// The app could not reach what the item connects to, so it is saved, but switched off.
     Disabled(Error),
 }
@@ -276,6 +279,46 @@ fn split_by(
         .collect()
 }
 
+/// Compares what the app has after a write with what was sent. These apps say "success" and keep the old value of a
+/// setting that they do not take, and the others of the same request are set.
+fn read_back(
+    app: App,
+    wanted: &Map<String, Value>,
+    before: &Map<String, Value>,
+    now: &Map<String, Value>,
+) -> Result<Sent> {
+    let is_same = |one: Option<&Value>, other: Option<&Value>| match (one, other) {
+        (Some(one), Some(other)) => same(one, other),
+        (one, other) => one.is_none() && other.is_none(),
+    };
+    let refused: Vec<&str> = wanted
+        .iter()
+        .filter(|(name, value)| !is_same(now.get(*name), Some(*value)))
+        .map(|(name, _)| name.as_str())
+        .collect();
+    if refused.is_empty() {
+        return Ok(Sent::Done);
+    }
+    // An app can also make a third value of the one that it got.
+    let has_changed = refused.len() < wanted.len()
+        || wanted
+            .keys()
+            .any(|name| !is_same(before.get(name), now.get(name)));
+    let error = Error::new(
+        ErrorKind::Rejected,
+        format!(
+            "{} did not take the value of {}",
+            app.title(),
+            first_names(refused)
+        ),
+    );
+    if has_changed {
+        Ok(Sent::Partly(error))
+    } else {
+        Err(error)
+    }
+}
+
 /// For the look at the app after a write. The write was sent, so its failure must not read as if nothing happened.
 fn after_write<T>(result: Result<T>) -> Result<T> {
     result.map_err(|error| {
@@ -333,22 +376,27 @@ fn only_in_app<'t>(
     live: impl IntoIterator<Item = &'t str>,
     files: &[&str],
 ) -> Option<String> {
-    const MOST_NAMES: usize = 10;
     let mut names: Vec<&str> = live.into_iter().collect();
     names.retain(|name| !files.contains(name));
-    let more = names.len().saturating_sub(MOST_NAMES);
-    names.truncate(MOST_NAMES);
-    let more = if more == 0 {
-        String::new()
-    } else {
-        format!(" and {more} more")
-    };
     (!names.is_empty()).then(|| {
         format!(
-            "{area}: only in the app, and apply never deletes: {}{more}",
-            names.join(", ")
+            "{area}: only in the app, and apply never deletes: {}",
+            first_names(names)
         )
     })
+}
+
+/// `a, b and 3 more`
+fn first_names(mut names: Vec<&str>) -> String {
+    const MOST_NAMES: usize = 10;
+    let more = names.len().saturating_sub(MOST_NAMES);
+    names.truncate(MOST_NAMES);
+    let names = names.join(", ");
+    if more == 0 {
+        names
+    } else {
+        format!("{names} and {more} more")
+    }
 }
 
 /// The first text that is there twice.

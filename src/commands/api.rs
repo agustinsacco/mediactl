@@ -1,5 +1,4 @@
 use std::fs::File;
-use std::io::Read as _;
 
 use serde_json::{Value, json};
 
@@ -7,6 +6,7 @@ use super::meta::{CommandMeta, Output, Scope};
 use crate::adapters::{RawCall, adapter};
 use crate::core::app::App;
 use crate::core::error::{Error, Result};
+use crate::core::files::read_limited;
 use crate::core::http::Method;
 use crate::core::output::Outcome;
 use crate::core::redact::MASK;
@@ -97,14 +97,10 @@ fn read_body(data: &str, runtime: &Runtime) -> Result<Value> {
 fn read_file(path: &str) -> Result<String> {
     let problem = |reason: String| Error::usage(format!("Cannot read {path} ({reason})"));
     let file = File::open(path).map_err(|error| problem(error.kind().to_string()))?;
-    let mut text = String::new();
-    file.take(MAX_BODY_BYTES + 1)
-        .read_to_string(&mut text)
-        .map_err(|error| problem(error.kind().to_string()))?;
-    if text.len() as u64 > MAX_BODY_BYTES {
-        return Err(problem("the file is too large".to_owned()));
-    }
-    Ok(text)
+    let bytes = read_limited(file, MAX_BODY_BYTES)
+        .map_err(|error| problem(error.kind().to_string()))?
+        .ok_or_else(|| problem("the file is too large".to_owned()))?;
+    String::from_utf8(bytes).map_err(|_| problem("it is not a text file".to_owned()))
 }
 
 fn holds_mask(value: &Value) -> bool {
