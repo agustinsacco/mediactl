@@ -154,9 +154,8 @@ pub struct Groups {
 
 impl Groups {
     pub fn add(&mut self, line: &LogLine) {
-        let first = line.text.lines().next().unwrap_or_default();
         let level = line.level.unwrap_or(Level::Error);
-        self.count(level, message_of(first), line.time);
+        self.count(level, own_message(&line.text), line.time);
     }
 
     /// `message` must have no secret any more, because it is cut here.
@@ -269,6 +268,29 @@ mod tests {
             let keys: Vec<String> = lines.iter().map(|line| key(line)).collect();
             assert!(keys.iter().all(|other| *other == keys[0]), "{keys:?}");
         }
+    }
+
+    /// The log of a container has the time of Tdarr behind the one of Docker.
+    #[test]
+    fn a_job_id_behind_the_time_of_the_app_makes_no_new_group() {
+        let ignoring = "Ignoring result \"transcodeError\", no longer staged for this job";
+        let mut groups = Groups::default();
+        for (minute, id) in [(44, "5fpszHc"), (53, "lMnyVee"), (55, "P4azGAgUT")] {
+            let time = format!("2026-12-28T04:{minute}:14");
+            groups.add(&LogLine {
+                time: Some(format!("{time}Z").parse().unwrap()),
+                order: format!("{time}Z").parse().unwrap(),
+                level: Some(Level::Warning),
+                text: format!("[{time}.851] [WARN] Tdarr_Server - {id}:{ignoring}"),
+                is_cut: false,
+            });
+        }
+        let found: Vec<(u64, String)> = groups
+            .sorted()
+            .into_iter()
+            .map(|group| (group.count, group.message))
+            .collect();
+        assert_eq!(found, [(3, format!("Tdarr_Server - P4azGAgUT:{ignoring}"))]);
     }
 
     #[test]
