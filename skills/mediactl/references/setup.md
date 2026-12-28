@@ -46,6 +46,8 @@ For the last one, `discover` shows the files in `local_keys`. **Ask the user bef
 
 The fields are `api_key` (Radarr, Sonarr, Jackett, Tdarr), `token` (Plex), `username` and `password` (Transmission) and `admin_password` (Jackett, only for its version and its management API). FlareSolverr needs none. Tdarr and Transmission need theirs only when their login is on. `discover` then shows them as `required`.
 
+`mediactl secret list` shows where each secret comes from, and never a value. `mediactl secret rm radarr.api_key` removes a stored one, so ask first.
+
 ## 4. Test
 
 ```bash

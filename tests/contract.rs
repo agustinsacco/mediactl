@@ -396,6 +396,30 @@ fn the_skill_and_the_readme_name_only_real_commands_and_flags() {
 }
 
 #[test]
+fn the_skill_has_every_file_and_names_every_command() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let on_disk = fs::read_dir(root.join("skills/mediactl/references")).unwrap();
+    let documents = documents();
+    assert_eq!(on_disk.count() + 2, documents.len(), "SKILL.md and README");
+    let named: Vec<String> = documents
+        .iter()
+        .filter(|(file, _)| file.starts_with("skills/"))
+        .flat_map(|(_, text)| commands_in(text))
+        .collect();
+    for meta in cli::metadata() {
+        // An agent does not need them for its work.
+        if matches!(meta.name, "completions" | "skill install") {
+            continue;
+        }
+        let is_named = named.iter().any(|line| {
+            line.strip_prefix(meta.name)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+        });
+        assert!(is_named, "the skill does not say `mediactl {}`", meta.name);
+    }
+}
+
+#[test]
 #[should_panic(expected = "there is no command")]
 fn an_invented_command_is_noticed() {
     check_command("nope --json", "test");

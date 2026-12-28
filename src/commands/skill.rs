@@ -36,11 +36,28 @@ pub const METADATA: &[CommandMeta] = &[
     },
 ];
 
+/// SKILL.md, then the references in the order of the alphabet.
 const FILES: &[(&str, &str)] = &[
     ("SKILL.md", include_str!("../../skills/mediactl/SKILL.md")),
     (
         "references/config.md",
         include_str!("../../skills/mediactl/references/config.md"),
+    ),
+    (
+        "references/downloads.md",
+        include_str!("../../skills/mediactl/references/downloads.md"),
+    ),
+    (
+        "references/encode.md",
+        include_str!("../../skills/mediactl/references/encode.md"),
+    ),
+    (
+        "references/plex-and-logs.md",
+        include_str!("../../skills/mediactl/references/plex-and-logs.md"),
+    ),
+    (
+        "references/settings.md",
+        include_str!("../../skills/mediactl/references/settings.md"),
     ),
     (
         "references/setup.md",
