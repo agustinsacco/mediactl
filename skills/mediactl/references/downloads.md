@@ -78,3 +78,7 @@ mediactl queue import 1711814105 --service sonarr --yes --wait
 4. With `--wait`, `imported: true` means that the history of the app has it. `null` means not known: run the command in the hint before you try again.
 
 A torrent goes on seeding, because the files are linked or copied and never moved.
+
+## Transmission through `api`
+
+The answer is the content only: `.torrents[]`, not `.arguments.torrents[]`. Its names depend on the version: `hash_string` from 4.1 on, `hashString` before. A filter with the wrong name gives `null` and no error, so look at one item first.

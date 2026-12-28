@@ -84,6 +84,6 @@ mediactl api transmission session_stats                 # an RPC method, not a p
 ```
 
 - Answers can be large. Filter them, for example with `jq`.
-- The answer of Transmission is the content only: `.torrents[]`, not `.arguments.torrents[]`. Its names depend on the version: `hash_string` from 4.1 on, `hashString` before. A filter with the wrong name gives `null` and no error, so look at one item first.
+- The names in an answer of Transmission depend on its version. See [downloads.md](references/downloads.md).
 - Give a body that holds a credential on stdin with `--data -`, or as `--data @file`. Other users of the machine can see arguments.
 - An answer shows `<redacted>` in place of a secret. A body with that text is refused, because it would overwrite the real secret.
