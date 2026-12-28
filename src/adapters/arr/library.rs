@@ -164,7 +164,17 @@ impl ArrClient {
             .read("movie/lookup/tmdb")
             .query("tmdbId", tmdb_id)
             .json()
-            .map_err(|error| missing(error, &unknown, hint))?;
+            .map_err(|error| {
+                // Radarr answers 500 for an ID that TMDB does not know, so only its words tell.
+                if error
+                    .message
+                    .contains(&format!("tmdbId {tmdb_id} was not found"))
+                {
+                    not_found(&unknown, hint)
+                } else {
+                    missing(error, &unknown, hint)
+                }
+            })?;
         if found["tmdbId"] == tmdb_id {
             Ok(found)
         } else {

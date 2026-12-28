@@ -234,7 +234,11 @@ impl Library {
             .find(|entry| is_number(&entry["tmdbId"], tmdb_id))
         {
             Some(entry) => Reply::json(entry),
-            None => not_found(),
+            // Checked in both versions: not a 404.
+            None => Reply::json(&json!({
+                "message": format!("Movie with tmdbId {tmdb_id} was not found, it may have been removed from TMDb."),
+            }))
+            .status(500),
         }
     }
 
