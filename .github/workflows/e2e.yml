@@ -46,7 +46,7 @@ jobs:
       fail-fast: false
       matrix:
         version: [oldest, latest]
-        suite: [apps]
+        suite: [apps, encode]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:

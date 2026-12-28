@@ -25,8 +25,8 @@ export TEST RUNS FAILURES CONFIG STATE CACHE
 
 fail() {
   log "FAIL [$PART] $1"
-  { echo "[$PART] $1"; [ $# -lt 2 ] || cut -c1-1500 <<<"$2" | head -40 | sed 's/^/    /'; } >>"$FAILURES"
-  [ $# -lt 2 ] || cut -c1-1500 <<<"$2" | head -40 | sed 's/^/    /' >&2
+  { echo "[$PART] $1"; [ $# -lt 2 ] || head -40 <<<"$2" | cut -c1-2500 | sed 's/^/    /'; } >>"$FAILURES"
+  [ $# -lt 2 ] || head -40 <<<"$2" | cut -c1-2500 | sed 's/^/    /' >&2
 }
 
 # The name of the command, as in the schema. The longest one counts: "queue retry" is not "queue".

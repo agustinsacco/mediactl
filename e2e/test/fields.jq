@@ -1,6 +1,7 @@
 # What is wrong with one JSON result, by the declaration of its command in `mediactl schema`. Prints nothing when all is right.
 # Input: the result. $command: the entry of the schema.
-def fits($type): . as $value | $type | split("|")
+# Not named $type: an argument $x of a jq function also hides the filter x.
+def fits($declared): . as $value | $declared | split("|")
   | any(.[]; if . == "integer" then ($value | type == "number" and floor == .) else . == ($value | type) end);
 
 def faults($fields; $place): . as $object

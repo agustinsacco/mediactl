@@ -25,7 +25,7 @@ discovery() {
   check "every app answers" 'all(.items[]; .reachable)'
   check "each app is known by its container" 'all(.items[]; .logs == {docker: "mediactl-lab-\(.type)-1"})'
   check "Transmission wants its login" '.items[] | select(.type == "transmission") | all(.needs[]; .required)'
-  check "Plex tells its version" --arg image "$PLEX_IMAGE" '.items[] | select(.type == "plex") | .version as $version | $image | contains($version)'
+  check "Plex tells its version" '.items[] | select(.type == "plex") | .version as $version | $image | contains($version)' --arg image "$PLEX_IMAGE"
   for name in radarr sonarr jackett; do
     # shellcheck disable=SC2016 # a jq filter
     check "discover finds the key file of $name" '.items[] | select(.type == $name) | .local_keys | any(.field == "api_key" and .readable and (.path | startswith($work)))' \
@@ -100,6 +100,11 @@ secrets() {
   STDIN=$TEST/empty refuse input_required secret set radarr.api_key
 }
 
+# What this lab says about itself although nothing went wrong. Everything else is a fault, of the lab or of mediactl.
+known_messages='No indexers available with RSS sync enabled|New update is available|does not appear to exist inside the container'
+known_messages+='|No XML encryptor configured|Your version of Jackett .* is very old'
+known_messages+='|MyPlex: Error 401|FeatureManager: |unable to find agent match|JobManager: Could not find job|401 GET /api/v2/get-nodes'
+
 healthy_errors() {
   cat >>"$CONFIG" <<'TOML'
 
@@ -109,8 +114,9 @@ TOML
   invoke errors --since 24h
   [ "$CODE" = 0 ] || [ "$CODE" = 20 ] || fail "errors ended with $CODE" "$(last_output)"
   check "errors reads every section" 'all(.sections[]; .problem == null)'
-  # What a stack that nobody touched yet says about itself.
-  check "a healthy stack has no error" '.items == []'
+  check "every log has times" '[.sections[] | select(.section == "log" and .time_zone_source == null)] == []'
+  same "a healthy stack has no unknown error" "" \
+    "$(jq -r --arg known "$known_messages" '.items[] | select(.message | test($known) | not) | "\(.service) \(.kind) \(.last_at): \(.message)"' "$OUT")"
 }
 
 movies() {
@@ -302,6 +308,9 @@ plex() {
   curl -sS -o /dev/null "$PLEX/:/scrobble?key=1&identifier=com.plexapp.plugins.library&$PLAYER_CLIENT"
   has_history() { http plex GET /status/sessions/history/all | jq -e '.MediaContainer.size > 0'; }
   until_true 60 "Plex writes the play to its history" has_history
+  log "history: $(for query in '' '?sort=viewedAt:desc' '?viewedAt%3E=1' '?sort=viewedAt:desc&X-Plex-Container-Start=0&X-Plex-Container-Size=1000' "?viewedAt%3E=$(($(date +%s) - 600000))"; do
+    echo "$query: $(http plex GET "/status/sessions/history/all$query" | jq -c '.MediaContainer | [.size, (.Metadata[0]?.viewedAt)]')"
+  done)"
   look 0 plex history
   check "one play counts once" '.total == 1 and (.items[0].title | startswith("Lab Test Film")) and .items[0].rating_key == "1"'
   look 0 plex access --since 1h
