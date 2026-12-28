@@ -155,7 +155,27 @@ pub fn shown_text(text: &str, redactor: &Redactor) -> String {
 pub fn app_words(text: &str) -> String {
     const MOST_CHARACTERS: usize = 300;
     let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    words.chars().take(MOST_CHARACTERS).collect()
+    first_words(&words, MOST_CHARACTERS)
+}
+
+/// The start of a text, without half a word at its end: that can be half a secret, and nothing recognizes it.
+#[must_use]
+pub fn first_words(text: &str, most_characters: usize) -> String {
+    let Some((end, next)) = text.char_indices().nth(most_characters) else {
+        return text.to_owned();
+    };
+    let start = &text[..end];
+    let whole = if next.is_whitespace() {
+        start
+    } else {
+        start
+            .rfind(char::is_whitespace)
+            .map_or("", |space| &start[..space])
+    };
+    if whole.trim().is_empty() {
+        return format!("(a word of more than {most_characters} characters)");
+    }
+    whole.trim_end().to_owned()
 }
 
 /// Cuts every link in the words of an app down to its host. The path and the query of a torrent link can hold a passkey,
@@ -270,6 +290,21 @@ pub fn fact(key: &str, value: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Half a secret at the cut is not known to the redactor.
+    #[test]
+    fn a_long_text_is_cut_between_two_words() {
+        let redactor = Redactor::new();
+        redactor.add("s3cret-0123456789");
+        for before in 285..300 {
+            let text = format!("{} s3cret-0123456789 more", "x".repeat(before - 1));
+            let shown = redactor.text(&app_words(&text));
+            assert!(!shown.contains("s3c"), "{shown}");
+        }
+        let words = "word ".repeat(100);
+        assert_eq!(app_words(&words), "word ".repeat(60).trim_end());
+        assert!(app_words(&"s3cret".repeat(100)).starts_with('('));
+    }
 
     #[test]
     fn text_has_no_control_or_direction_characters() {

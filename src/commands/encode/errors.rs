@@ -14,7 +14,7 @@ use crate::adapters::tdarr::encode::{FileInError, JobRecord, JobRef};
 use crate::commands::{problem, problem_text};
 use crate::core::config::{EncodeCause, Service};
 use crate::core::error::{Error, ErrorKind, Result};
-use crate::core::output::{Outcome, app_words, line, list};
+use crate::core::output::{Outcome, app_words, first_words, line, list};
 use crate::core::runtime::{Runtime, in_parallel};
 use crate::core::time::parse_since;
 
@@ -374,7 +374,7 @@ fn important_lines(report: &str) -> (String, bool) {
     let first = matching.len().saturating_sub(MOST_REPORT_LINES);
     let shown: Vec<String> = matching[first..]
         .iter()
-        .map(|text| text.chars().take(MOST_LINE_CHARACTERS).collect())
+        .map(|text| first_words(text, MOST_LINE_CHARACTERS))
         .collect();
     let is_cut = shown.len() < all || shown.iter().zip(&matching[first..]).any(|(a, b)| a != b);
     (shown.join("\n"), is_cut)

@@ -1,5 +1,6 @@
 //! Where a log comes from: the app itself, a container, a cluster, the journal, a file, or a command of the user.
 
+use std::borrow::Cow;
 use std::fs::{self, File};
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::ops::ControlFlow;
@@ -414,12 +415,19 @@ impl Reading<'_, '_> {
 
     fn tdarr(&self, service: &Service, on_line: &mut OnLine<'_>) -> Result<Coverage> {
         let answer = TdarrClient::new(self.runtime, service)?.server_log()?;
+        // Tdarr gives the end of its log, and that can start in the middle of a line.
+        let first = answer.body.split(|byte| *byte == b'\n').next();
+        let log = if first.is_some_and(|line| first_stamp(line, self.now).is_none()) {
+            after_first_line(&answer.body)
+        } else {
+            &answer.body
+        };
         let clock = Clock::choose(
-            newest_local_stamp(&answer.body, self.now),
+            newest_local_stamp(log, self.now),
             self.target.time_zone(),
             answer.date(),
         );
-        Ok(self.bytes(&clock, &answer.body, on_line))
+        Ok(self.bytes(&clock, log, on_line))
     }
 
     fn bytes(&self, clock: &Clock, log: &[u8], on_line: &mut OnLine<'_>) -> Coverage {
@@ -496,13 +504,11 @@ impl Reading<'_, '_> {
     /// unless the service has a `timezone`.
     fn command(&self, argv: &[String], on_line: &mut OnLine<'_>) -> Result<Coverage> {
         let mut log = Vec::new();
-        let mut note = Vec::new();
+        let mut note = Note::default();
         let mut is_cut = false;
         let output = self.run(argv, &mut |stream, chunk| match stream {
             Stream::Stdout => is_cut |= append_tail(&mut log, chunk, MAX_COMMAND_BYTES),
-            Stream::Stderr => {
-                append_tail(&mut note, chunk, MAX_NOTE_BYTES);
-            }
+            Stream::Stderr => note.append(chunk),
         })?;
         self.require_success(argv, &output, &note)?;
         let log = last_lines(&log, is_cut, MAX_COMMAND_BYTES);
@@ -518,7 +524,7 @@ impl Reading<'_, '_> {
         let argv = argv(source, Some(self.since));
         let mut stdout = self.reader(&clock).with_time_on_each_line();
         let mut stderr = self.reader(&clock).with_time_on_each_line();
-        let mut note = Vec::new();
+        let mut note = Note::default();
         let mut count = 0_u64;
         let output = self.run(&argv, &mut |stream, chunk| {
             let mut counted = |line: LogLine| {
@@ -528,7 +534,7 @@ impl Reading<'_, '_> {
             match stream {
                 Stream::Stdout => stdout.feed(chunk, &mut counted),
                 Stream::Stderr => {
-                    append_tail(&mut note, chunk, MAX_NOTE_BYTES);
+                    note.append(chunk);
                     if has_stderr {
                         stderr.feed(chunk, &mut counted);
                     }
@@ -622,7 +628,7 @@ impl Reading<'_, '_> {
         })
     }
 
-    fn require_success(&self, argv: &[String], output: &ChildOutput, note: &[u8]) -> Result<()> {
+    fn require_success(&self, argv: &[String], output: &ChildOutput, note: &Note) -> Result<()> {
         let program = argv.first().map_or("", String::as_str);
         let name = self.target.name;
         let reason = match output.exit {
@@ -642,7 +648,8 @@ impl Reading<'_, '_> {
             Exit::Code(code) => format!("ended with exit code {code}"),
             Exit::Signal(signal) => format!("was stopped by signal {signal}"),
         };
-        let words = last_words(note)
+        let words = note
+            .last_words()
             .map(|words| format!(": {words}"))
             .unwrap_or_default();
         Err(Error::new(
@@ -652,8 +659,8 @@ impl Reading<'_, '_> {
     }
 
     /// journalctl succeeds when the user may not read the journal. Then "no lines" would look like "no errors".
-    fn require_journal_access(&self, source: &LogSourceKind, note: &[u8]) -> Result<()> {
-        let note = String::from_utf8_lossy(note);
+    fn require_journal_access(&self, source: &LogSourceKind, note: &Note) -> Result<()> {
+        let note = note.text();
         let is_refused = ["not seeing messages from", "insufficient permissions"]
             .iter()
             .any(|words| note.contains(words));
@@ -786,11 +793,27 @@ pub fn last_lines(buffer: &[u8], is_cut: bool, limit: usize) -> &[u8] {
     if is_cut { after_first_line(end) } else { end }
 }
 
-/// The last line that a program printed about itself.
-fn last_words(note: &[u8]) -> Option<String> {
-    let text = String::from_utf8_lossy(note);
-    let last = text.lines().rev().find(|line| !line.trim().is_empty())?;
-    Some(app_words(last))
+/// The end of what a program printed about itself.
+#[derive(Default)]
+struct Note {
+    bytes: Vec<u8>,
+    is_cut: bool,
+}
+
+impl Note {
+    fn append(&mut self, chunk: &[u8]) {
+        self.is_cut |= append_tail(&mut self.bytes, chunk, MAX_NOTE_BYTES);
+    }
+
+    fn text(&self) -> Cow<'_, str> {
+        String::from_utf8_lossy(last_lines(&self.bytes, self.is_cut, MAX_NOTE_BYTES))
+    }
+
+    fn last_words(&self) -> Option<String> {
+        let text = self.text();
+        let last = text.lines().rev().find(|line| !line.trim().is_empty())?;
+        Some(app_words(last))
+    }
 }
 
 #[cfg(test)]

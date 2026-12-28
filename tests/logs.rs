@@ -10,7 +10,7 @@ use std::time::{Duration, Instant, SystemTime};
 use mediactl::core::error::ErrorKind;
 use mediactl::logs::{Target, errors_since};
 use serde_json::{Value, json};
-use support::apps::{ADMIN_PASSWORD, JACKETT_KEY, RADARR_KEY};
+use support::apps::{ADMIN_PASSWORD, JACKETT_KEY, RADARR_KEY, TDARR_KEY};
 use support::home::write;
 use support::logs::{
     arr_config, arr_with_files, arr_with_table, jackett, jackett_config, recorded_arr, tdarr,
@@ -458,6 +458,47 @@ fn the_recorded_log_of_tdarr_is_read() {
             .into_iter()
             .any(|text| text.contains("TypeError") && text.contains("\n    at "));
         assert_eq!(trace, version == "oldest");
+    }
+}
+
+/// Tdarr gives only the end of its log, and that can start in the middle of a line, so inside a secret.
+#[test]
+fn a_line_of_tdarr_without_its_start_is_not_shown() {
+    let half = TDARR_KEY[4..].to_owned();
+    let log = format!(
+        "{half} is wrong ERROR\n[2026-06-15T10:00:00.000] [ERROR] Tdarr_Server - x\n    at y\n"
+    );
+    let app = tdarr(log, "Mon, 15 Jun 2026 03:07:00 GMT");
+    let home = Home::with_config(&tdarr_config(&app.url));
+    let run = run_at(&home, "2026-06-15T00:00:00Z", &["logs", "tdarr"]);
+    assert_eq!(coverage(&run)[0], Value::Null, "the zone is not known");
+    assert!(!run.out.contains(&half), "{}", run.out);
+    assert_eq!(texts(&run).len(), 1);
+    assert!(texts(&run)[0].ends_with("Tdarr_Server - x\n    at y"));
+}
+
+/// The end of a very long note can start inside a secret too.
+#[test]
+fn a_note_without_its_start_is_not_shown() {
+    let home = Home::with_config(&format!(
+        "{}[logs.sources.app]\ncommand = [\"loud\"]\n[logs.sources.box]\ndocker = \"box\"\n",
+        arr_config("radarr", "http://127.0.0.1:1")
+    ));
+    // The buffer drops its start when it has more than twice the limit. The second part does that, and what is left
+    // starts 10 characters after the start of the key.
+    let limit = 8 << 10;
+    let before = limit + 90;
+    let after = 2 * limit - 100 - before - RADARR_KEY.len();
+    let script = format!(
+        "fill() {{ head -c $1 /dev/zero | tr '\\0' \"$2\"; }}\n\
+         {{ fill {before} x; printf %s '{RADARR_KEY}'; fill {after} ' '; }} >&2; sleep 0.3; fill 200 ' ' >&2; exit 1"
+    );
+    home.add_program("loud", &script);
+    home.add_program("docker", &script);
+    for name in ["app", "box"] {
+        let run = home.run(&["logs", name]);
+        assert_eq!(run.kind(), "bad_response");
+        assert!(!run.err.contains(&RADARR_KEY[10..]), "{}", run.err);
     }
 }
 
