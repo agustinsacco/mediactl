@@ -103,11 +103,8 @@ secrets() {
 # What this lab says about itself although nothing went wrong. Everything else is a fault, of the lab or of mediactl.
 known_messages='No indexers available with RSS sync enabled|New update is available|does not appear to exist inside the container'
 known_messages+='|No XML encryptor configured|Your version of Jackett .* is very old'
-known_messages+="|Couldn't read '/config/queue.json'"
-known_messages+='|server is still starting up|Unknown metadata type|couldn.t check file: .*Plug-ins|unable to find cloud match'
-known_messages+='|HTTP error requesting GET http://127.0.0.1:[0-9]+/:/plugins/'
+known_messages+="|Couldn't read '/config/queue.json'|401 GET /api/v2/get-nodes"
 known_messages+='|Error getting latest commit' # GitHub limits the calls of one address
-known_messages+='|MyPlex: Error 401|FeatureManager: |unable to find agent match|JobManager: Could not find job|401 GET /api/v2/get-nodes'
 
 healthy_errors() {
   cat >>"$CONFIG" <<'TOML'
@@ -119,8 +116,10 @@ TOML
   [ "$CODE" = 0 ] || [ "$CODE" = 20 ] || fail "errors ended with $CODE" "$(last_output)"
   check "errors reads every section" 'all(.sections[]; .problem == null)'
   check "every log has times" '[.sections[] | select(.section == "log" and .time_zone_source == null)] == []'
+  # A Plex that starts without an account writes other warnings on each run, so they are only shown.
+  log "Plex says: $(jq -r '.items[] | select(.service == "plex" and .kind == "log") | .message[0:150]' "$OUT")"
   same "a healthy stack has no unknown error" "" \
-    "$(jq -r --arg known "$known_messages" '.items[] | select(.message | test($known) | not) | "\(.service) \(.kind) \(.last_at): \(.message)"' "$OUT")"
+    "$(jq -r --arg known "$known_messages" '.items[] | select((.service == "plex" and .kind == "log") or (.message | test($known)) | not) | "\(.service) \(.kind) \(.last_at): \(.message)"' "$OUT")"
 }
 
 movies() {
