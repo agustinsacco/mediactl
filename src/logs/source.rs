@@ -337,7 +337,10 @@ impl Reading<'_, '_> {
         );
         let is_known = clock.zone_source().is_some();
         // A minute more, because the time of a file has no exact order with the time in its last line.
-        let too_old = self.since - SignedDuration::from_mins(1);
+        let too_old = self
+            .since
+            .checked_sub(SignedDuration::from_mins(1))
+            .unwrap_or(Timestamp::MIN);
         let is_wanted = |time: Timestamp| !is_known || time >= too_old;
         let mut reader = self.reader(&clock);
         let mut before = Before::Nothing;

@@ -534,6 +534,45 @@ fn every_api_source_fails_with_the_right_kind() {
     }
 }
 
+/// The first and the last time that can be written, and one a moment away from each.
+const FARTHEST: [&str; 4] = [
+    "-009999-01-02T01:59:59Z",
+    "-009999-01-02T02:00:30Z",
+    "9999-12-30T22:00:00Z",
+    "9999-12-30T21:59:30Z",
+];
+
+#[test]
+fn a_time_at_the_end_of_all_times_is_read_by_every_source() {
+    let [radarr, plex, jackett] = [
+        recorded_arr("radarr", "latest"),
+        support::plex::recorded("latest"),
+        jackett("latest"),
+    ];
+    let tdarr = tdarr(
+        fixture_text("tdarr", "latest", "server-log.txt"),
+        "Sun, 27 Dec 2026 23:30:00 GMT",
+    );
+    let home = Home::with_config(&format!(
+        "{}{}{}{}[logs.sources.nas]\nfile = \"nas.log\"\n[logs.sources.app]\ncommand = [\"give-log\"]\n",
+        arr_config("radarr", &radarr.url),
+        plex_config(&plex.url),
+        jackett_config(&jackett.url),
+        tdarr_config(&tdarr.url)
+    ));
+    fs::write(home.config_dir().join("nas.log"), "2026-06-15 11:00:00 x\n").unwrap();
+    home.add_program("give-log", "echo '2026-06-15T11:00:00Z x'");
+    for since in FARTHEST {
+        for name in ["radarr", "plex", "jackett", "tdarr", "nas", "app"] {
+            let run = home.run(&["logs", name, &format!("--since={since}")]);
+            assert_eq!(run.code, 0, "{name} {since}: {}", run.err);
+            if since.starts_with('-') {
+                assert_ne!(run.json["total"], 0, "{name} {since}");
+            }
+        }
+    }
+}
+
 #[test]
 fn an_empty_log_is_not_an_error() {
     let empty = arr_with_files(Vec::new());
