@@ -79,7 +79,7 @@ impl ReleaseCache {
         files::create_private_dir(&directory)?;
         fs::set_permissions(&directory, fs::Permissions::from_mode(0o700))
             .and_then(|()| delete_expired(&directory, now))
-            .map_err(|error| cannot("clean", &directory, &error))?;
+            .map_err(|error| files::cannot("clean", &directory, &error))?;
         Ok(Self {
             directory,
             expires_at: now + LIFETIME,
@@ -131,14 +131,6 @@ pub fn expired() -> Error {
 
 fn directory(runtime: &Runtime) -> Result<PathBuf> {
     Ok(runtime.env.cache_dir()?.join("releases"))
-}
-
-fn cannot(action: &str, path: &Path, error: &io::Error) -> Error {
-    Error::not_configured(format!(
-        "Cannot {action} {} ({})",
-        path.display(),
-        error.kind()
-    ))
 }
 
 fn delete_expired(directory: &Path, now: Timestamp) -> io::Result<()> {

@@ -3,12 +3,11 @@ use serde_json::{Value, json};
 
 use super::meta::{CHANGED, CommandMeta, Field, Output, PROBLEM, Scope, field};
 use super::releases::{self, Grab};
-use super::{Limit, OneService, problem_text, profile_name, titled};
+use super::{Limit, OneService, connect_arr, problem_text, profile_name, titled};
 use crate::adapters::arr::ArrClient;
 use crate::adapters::arr::library::{Addition, Show};
 use crate::adapters::arr::releases::SearchFor;
 use crate::core::app::App;
-use crate::core::config::Service;
 use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::output::{Outcome, columns, human_bytes, list};
 use crate::core::runtime::Runtime;
@@ -348,21 +347,14 @@ struct Monitor {
 
 pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
     match &args.command {
-        ShowCommand::Find(args) => find(args, &connect(&args.scope, runtime)?.1),
+        ShowCommand::Find(args) => find(args, &connect_arr(APPS, &args.scope, runtime)?.1),
         ShowCommand::Add(args) => add(args, runtime),
-        ShowCommand::Search(args) => search(args, &connect(&args.scope, runtime)?.1),
-        ShowCommand::List(args) => show_list(args, &connect(&args.scope, runtime)?.1),
+        ShowCommand::Search(args) => search(args, &connect_arr(APPS, &args.scope, runtime)?.1),
+        ShowCommand::List(args) => show_list(args, &connect_arr(APPS, &args.scope, runtime)?.1),
         ShowCommand::Releases(args) => list_releases(args, runtime),
         ShowCommand::Grab(args) => releases::grab(args, App::Sonarr, runtime),
-        ShowCommand::Monitor(args) => monitor(args, &connect(&args.scope, runtime)?.1),
+        ShowCommand::Monitor(args) => monitor(args, &connect_arr(APPS, &args.scope, runtime)?.1),
     }
-}
-
-fn connect<'r>(scope: &OneService, runtime: &'r Runtime) -> Result<(&'r Service, ArrClient)> {
-    let service = runtime
-        .config()?
-        .select_one(APPS, scope.service.as_deref())?;
-    Ok((service, ArrClient::new(runtime, service)?))
 }
 
 fn find(args: &Find, client: &ArrClient) -> Result<Outcome> {
@@ -414,7 +406,7 @@ fn found_item(show: &Show) -> Value {
 }
 
 fn add(args: &Add, runtime: &Runtime) -> Result<Outcome> {
-    let (service, client) = connect(&args.scope, runtime)?;
+    let (service, client) = connect_arr(APPS, &args.scope, runtime)?;
     if let Some(show) = client.show_by_tvdb(args.tvdb_id)? {
         return keep(&client, &show);
     }
@@ -585,7 +577,7 @@ fn listed_item(show: &Show, profile: Option<&str>) -> Value {
 }
 
 fn list_releases(args: &Releases, runtime: &Runtime) -> Result<Outcome> {
-    let (_, client) = connect(&args.scope, runtime)?;
+    let (_, client) = connect_arr(APPS, &args.scope, runtime)?;
     let show = client.show(args.id)?;
     let season = show.season(args.season)?.season_number;
     let target = match args.episode {

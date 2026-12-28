@@ -226,7 +226,7 @@ fn is_absent(error: &io::Error) -> bool {
     )
 }
 
-fn cannot(action: &str, path: &Path, error: &io::Error) -> Error {
+pub fn cannot(action: &str, path: &Path, error: &io::Error) -> Error {
     Error::not_configured(format!(
         "Cannot {action} {} ({})",
         path.display(),

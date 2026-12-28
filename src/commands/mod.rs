@@ -42,10 +42,13 @@ pub mod skill;
 
 use serde_json::{Value, json};
 
+use crate::adapters::arr::ArrClient;
 use crate::adapters::arr::library::QualityProfile;
+use crate::core::app::App;
 use crate::core::config::Service;
 use crate::core::error::{Error, Result};
 use crate::core::output::{columns, line, list};
+use crate::core::runtime::Runtime;
 
 /// `--service` of a command with the scope `one`.
 #[derive(Debug, Clone, clap::Args)]
@@ -61,6 +64,18 @@ pub struct ManyServices {
     /// Only this service. Repeat for more
     #[arg(long = "service", value_name = "NAME")]
     pub services: Vec<String>,
+}
+
+/// The one Radarr or Sonarr that a command works with.
+fn connect_arr<'r>(
+    apps: &[App],
+    scope: &OneService,
+    runtime: &'r Runtime,
+) -> Result<(&'r Service, ArrClient)> {
+    let service = runtime
+        .config()?
+        .select_one(apps, scope.service.as_deref())?;
+    Ok((service, ArrClient::new(runtime, service)?))
 }
 
 /// The help of every `--since`.
