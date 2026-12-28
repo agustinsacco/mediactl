@@ -1,11 +1,15 @@
 //! `queue retry`: gives up a bad download and searches for another one.
 
-use serde_json::json;
+use std::collections::HashSet;
+
+use serde_json::{Value, json};
 
 use super::super::meta::{CHANGED, Field, PROBLEM, field};
 use super::super::{OneService, problem_text};
-use super::APPS;
+use super::{APPS, wait};
 use crate::adapters::arr::ArrClient;
+use crate::adapters::arr::commands::CommandState;
+use crate::adapters::arr::history::{Event, Title};
 use crate::adapters::arr::queue::Download;
 use crate::core::config::Service;
 use crate::core::error::{Error, ErrorKind, Result};
@@ -36,6 +40,17 @@ pub const RETRIED: &[Field] = &[
         "boolean|null",
         "Whether the app searches for another one. null when that is not known",
     ),
+    field(
+        "search_result",
+        "string|null",
+        "Only with --wait. nothing_found: the search ended, and the app took no release. unknown: it did not end in 5 minutes, or could not be followed",
+    )
+    .one_of(SEARCH_RESULTS),
+    field(
+        "new_releases",
+        "array|null",
+        "Only with --wait: title, quality and indexer of what the app downloads now",
+    ),
     PROBLEM,
 ];
 
@@ -43,6 +58,9 @@ pub const RETRIED: &[Field] = &[
 pub struct Args {
     /// The ID of the item, from `queue`
     id: u32,
+    /// Wait for the search, at most 5 minutes, and show the new release
+    #[arg(long)]
+    wait: bool,
     #[command(flatten)]
     scope: OneService,
 }
@@ -53,6 +71,7 @@ enum NextSearch {
     Season {
         show_id: u32,
         season: u32,
+        episode_ids: Vec<u32>,
     },
     Episodes {
         show_id: u32,
@@ -83,7 +102,11 @@ impl NextSearch {
         if let (Some(season), true) = (download.season, download.episode_ids.len() > 1)
             && client.season_episodes(show_id, season)?.len() == download.episode_ids.len()
         {
-            return Ok(Self::Season { show_id, season });
+            return Ok(Self::Season {
+                show_id,
+                season,
+                episode_ids: download.episode_ids.clone(),
+            });
         }
         Ok(Self::Episodes {
             show_id,
@@ -99,8 +122,28 @@ impl NextSearch {
     fn start(&self, client: &ArrClient) -> Result<u32> {
         match self {
             Self::Movie(id) => client.search_movie(*id),
-            Self::Season { show_id, season } => client.search_season(*show_id, *season),
+            Self::Season {
+                show_id, season, ..
+            } => client.search_season(*show_id, *season),
             Self::Episodes { ids, .. } => client.search_episodes(ids),
+        }
+    }
+
+    fn title(&self) -> Title {
+        match self {
+            Self::Movie(id) => Title::Movie(*id),
+            Self::Season { show_id, .. } | Self::Episodes { show_id, .. } => Title::Show(*show_id),
+        }
+    }
+
+    /// A show can get a release for another episode at the same time.
+    fn is_about(&self, event: &Event) -> bool {
+        match self {
+            Self::Episodes { ids, .. } => event.episode_id.is_some_and(|id| ids.contains(&id)),
+            Self::Season { episode_ids, .. } => {
+                event.episode_id.is_some_and(|id| episode_ids.contains(&id))
+            }
+            Self::Movie(_) => true,
         }
     }
 
@@ -108,7 +151,9 @@ impl NextSearch {
     fn command(&self, service: &str) -> String {
         match self {
             Self::Movie(id) => format!("mediactl movie search {id} --service {service}"),
-            Self::Season { show_id, season } => {
+            Self::Season {
+                show_id, season, ..
+            } => {
                 format!("mediactl show search {show_id} {season} --service {service}")
             }
             Self::Episodes {
@@ -129,36 +174,24 @@ impl NextSearch {
 }
 
 pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
-    let service = runtime
-        .config()?
-        .select_one(APPS, args.scope.service.as_deref())?;
-    let client = ArrClient::new(runtime, service)?;
-    let gone = || {
-        Error::new(
-            ErrorKind::NotFound,
-            format!("The queue of {} has no item {}", service.name, args.id),
-        )
-        .with_hint(format!(
-            "Look it up: mediactl queue --service {}",
-            service.name
-        ))
-    };
-    let download = client
-        .queue()?
-        .into_iter()
-        .find(|download| download.ids.contains(&args.id))
-        .ok_or_else(gone)?;
+    let (service, client) = super::super::connect_arr(APPS, &args.scope, runtime)?;
+    let download = super::find(&client, args.id)?;
     let next = NextSearch::plan(&client, &download)?;
     let newest = |client: &ArrClient| -> Result<u32> {
         let entries = client.newest_blocked()?;
         Ok(entries.iter().map(|entry| entry.id).max().unwrap_or(0))
     };
     let before = newest(&client)?;
+    let newest_event = if args.wait {
+        Some(client.newest_event(next.title())?)
+    } else {
+        None
+    };
 
     client
         .remove_and_block(args.id)
         .map_err(|error| match error.kind {
-            ErrorKind::NotFound => gone(),
+            ErrorKind::NotFound => super::gone(&client, args.id),
             // The app was told not to search by itself, so nobody does when the removal worked.
             ErrorKind::UnknownOutcome => error.with_hint(format!(
                 "Look before you try again: mediactl queue --service {}, and if item {} is gone, start the search: {}",
@@ -175,9 +208,98 @@ pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
             .any(|entry| entry.id > before && entry.is_for(&download))
     });
     let search = next.start(&client);
+    let found = match (newest_event, &search) {
+        (Some(before), Ok(command)) => Some(Found::wait(runtime, &client, *command, &next, before)),
+        _ => None,
+    };
     Ok(retried(
-        service, args.id, &download, &blocked, &search, &next,
+        service,
+        args.id,
+        &download,
+        &blocked,
+        &search,
+        &next,
+        found.as_ref(),
     ))
+}
+
+/// What came of the search.
+struct Found {
+    result: &'static str,
+    releases: Vec<Event>,
+    problem: Result<()>,
+}
+
+const SEARCH_RESULTS: &[&str] = &["grabbed", "nothing_found", "failed", "unknown"];
+
+impl Found {
+    /// `before` is the newest event from before the removal.
+    fn wait(
+        runtime: &Runtime,
+        client: &ArrClient,
+        command: u32,
+        next: &NextSearch,
+        before: u32,
+    ) -> Self {
+        runtime.note("Waiting for the search, at most 5 minutes");
+        let ended = wait::for_command(runtime, client, command);
+        let releases = client.history_of(next.title()).map(|events| {
+            // A season pack has an event for each episode.
+            let mut seen = HashSet::new();
+            events
+                .into_iter()
+                .filter(|event| event.id > before && event.kind == Some("grabbed"))
+                .filter(|event| next.is_about(event))
+                .filter(|event| {
+                    let id = event.download_id.clone();
+                    id.is_none_or(|id| seen.insert(id))
+                })
+                .collect::<Vec<Event>>()
+        });
+        let name = client.name();
+        let unknown = |why: &str| {
+            Err(Error::new(
+                ErrorKind::UnknownOutcome,
+                format!("What the search finds is not known: {why}"),
+            )
+            .with_hint(format!(
+                "See it with: mediactl history --service {name} --type grabbed --since 1h"
+            )))
+        };
+        let (result, problem) = match (&releases, &ended) {
+            (Ok(releases), _) if !releases.is_empty() => ("grabbed", Ok(())),
+            (_, Ok(CommandState::Failed(words))) => (
+                "failed",
+                Err(Error::new(
+                    ErrorKind::BadResponse,
+                    format!("The search failed: {words}"),
+                )
+                .with_hint(format!("Start it again: {}", next.command(name)))),
+            ),
+            (Ok(_), Ok(CommandState::Completed)) => ("nothing_found", Ok(())),
+            (_, Ok(CommandState::Open)) => ("unknown", unknown("it did not end in 5 minutes")),
+            (Err(error), _) | (_, Err(error)) => ("unknown", unknown(&error.message)),
+        };
+        Self {
+            result,
+            releases: releases.unwrap_or_default(),
+            problem,
+        }
+    }
+
+    fn text(&self) -> String {
+        let releases = self.releases.iter().map(|event| {
+            format!(
+                "\nnew release  {}  quality={}  indexer={}",
+                line(event.title.as_deref().unwrap_or("-")),
+                event.quality.as_deref().unwrap_or("-"),
+                event.indexer.as_deref().unwrap_or("-"),
+            )
+        });
+        let nothing = (self.result == "nothing_found")
+            .then(|| "\nnothing found that the app would take".to_owned());
+        releases.chain(nothing).collect()
+    }
 }
 
 fn retried(
@@ -187,6 +309,7 @@ fn retried(
     blocked: &Result<bool>,
     search: &Result<u32>,
     next: &NextSearch,
+    found: Option<&Found>,
 ) -> Outcome {
     let search_started = super::super::has_changed(search);
     let problem = match (search, blocked) {
@@ -206,7 +329,7 @@ fn retried(
             "Watch what comes: mediactl queue --service {}",
             service.name
         ))),
-        (Ok(_), Ok(true)) => Ok(()),
+        (Ok(_), Ok(true)) => found.map_or(Ok(()), |found| found.problem.clone()),
     };
     let data = json!({
         "service": service.name,
@@ -216,6 +339,15 @@ fn retried(
         "removed": true,
         "blocklisted": blocked.as_ref().ok(),
         "search_started": search_started,
+        "search_result": found.map(|found| found.result),
+        "new_releases": found.map(|found| {
+            let releases = found.releases.iter();
+            releases
+                .map(|event| {
+                    json!({ "title": event.title, "quality": event.quality, "indexer": event.indexer })
+                })
+                .collect::<Vec<Value>>()
+        }),
         "problem": super::super::problem(&problem),
     });
     let shown = |known: Option<bool>| known.map_or("unknown".to_owned(), |yes| yes.to_string());
@@ -224,7 +356,7 @@ fn retried(
         shown(blocked.as_ref().ok().copied()),
         shown(search_started),
         line(download.title.as_deref().unwrap_or("-"))
-    );
+    ) + &found.map(Found::text).unwrap_or_default();
     let Err(error) = problem else {
         return Outcome::new(data, text);
     };

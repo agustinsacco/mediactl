@@ -322,7 +322,9 @@ stuck_downloads() {
     id=$(queue_item $name -STALLED)
     title=$(arr $name 'queue?pageSize=100' | jq -r --argjson id "$id" '.records[] | select(.id == $id) | .title')
     hash=$(arr $name 'queue?pageSize=100' | jq -r --argjson id "$id" '.records[] | select(.id == $id) | .downloadId | ascii_downcase')
-    run 0 queue retry "$id" --service $name
+    run 0 queue retry "$id" --service $name --wait
+    check "it says what came of the search" '(.search_result == "grabbed" and (.new_releases | length > 0)) or (.search_result == "nothing_found" and .new_releases == [])'
+    arr $name 'history?pageSize=1&sortKey=date&sortDirection=descending' | app "the history of $name says the same" '(.records[0].eventType == "grabbed") == $grabbed' --argjson grabbed "$(jq '.search_result == "grabbed"' "$OUT")"
     check "queue retry does all of it in $name" '.changed and .removed and .blocklisted and .search_started and .problem == null'
     torrents | app "the torrent is gone from Transmission" 'all(.arguments.torrents[]; .hashString != $hash)' --arg hash "$hash"
     arr $name 'blocklist?pageSize=20' | app "the release is on the blocklist of $name" 'any(.records[]; .sourceTitle == $title)' --arg title "${title%.mkv}"
@@ -498,6 +500,14 @@ api_and_skill() {
   run 0 api sonarr command -d '{"name": "RssSync"}'
   check "--data makes it a POST" '.name == "RssSync"'
   run 0 api transmission session-stats
+  check "the answer of Transmission has no wrapper" 'has("arguments") or has("result") | not'
+  # 4.1 takes both names and answers with the new one. An old one knows only its own.
+  run 0 api transmission torrent_get -d '{"fields": ["hashString"]}'
+  if [ "$E2E_VERSION" = oldest ]; then
+    check "the names are the old ones" '.torrents | length > 0 and all(.[]; .hashString | type == "string")'
+  else
+    check "the names are the new ones" '.torrents | length > 0 and all(.[]; (.hash_string | type == "string") and .hashString == null)'
+  fi
   run 0 api tdarr status
   run 0 api plex :/prefs
   check "api calls Plex" '.MediaContainer.size > 0'
@@ -563,6 +573,32 @@ one_app_down() {
   check "it is up again" '.ok'
 }
 
+# The short file is refused as a sample, so it stays in the queue until somebody decides. This ends the queue, so it is
+# the last part.
+blocked_imports() {
+  local name id file hash
+  for name in radarr sonarr; do
+    until_true 150 "$name calls the short file stuck" is_stuck $name -SHORT
+    id=$(queue_item $name -SHORT)
+    hash=$(arr $name 'queue?pageSize=100' | jq -r --argjson id "$id" '.records[] | select(.id == $id) | .downloadId | ascii_downcase')
+    refuse input_required queue import "$id" --service $name
+    check "the preview of $name has the file and its target" '.command_id == null and (.files | length == 1) and (.files[0] | .media_id != null and .replaces_file == false and .imported == null)'
+    check "and why it is refused" '.files[0] | .rejections != [] and .refusals == ["the app rejects it"]'
+    file=$(jq '.files[0].id' "$OUT")
+    refuse conflict queue import "$id" --service $name --yes
+    refuse not_found queue import "$id" --service $name --yes --file 1
+    arr $name "history?pageSize=100" | app "nothing was imported by the refused calls" 'all(.records[]; .eventType != "downloadFolderImported" or (.data.droppedPath | contains("-SHORT") | not))'
+    run 0 queue import "$id" --service $name --yes --wait --file "$file"
+    check "queue import saw the import in $name" '.changed and .files[0].imported and .problem == null'
+    arr $name "history?pageSize=100" | app "$name imported the file" 'any(.records[]; .eventType == "downloadFolderImported" and (.data.droppedPath | contains("-SHORT")))'
+    torrents | app "the torrent still seeds" '.arguments.torrents[] | select(.hashString == $hash) | .percentDone == 1' --arg hash "$hash"
+    gone_from_queue() { refresh_queue "$name"; ! queue_item "$name" -SHORT >/dev/null; }
+    until_true 60 "$name has it no more in its queue" gone_from_queue
+  done
+  look 0 torrents
+  check "no torrent misses its files" 'all(.items[]; .error == null)'
+}
+
 part "discover" discovery
 part "init" first_setup
 part "keys of the apps" keys_of_the_apps
@@ -583,3 +619,4 @@ part "checks and errors" checks_and_errors
 part "api, schema, skill" api_and_skill
 part "wrong keys" wrong_keys
 part "one app down" one_app_down
+part "blocked imports" blocked_imports

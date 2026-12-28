@@ -29,7 +29,7 @@ One CLI for a media stack. A user may have only some of the apps, or two of one 
 |---|---|---|
 | What is wrong? | `mediactl errors`, `mediactl status`, `mediactl doctor` | below |
 | Find, add and download a movie or a show | `mediactl movie find`, `mediactl show find` | [downloads](references/downloads.md) |
-| Stuck or failed downloads | `mediactl queue`, `mediactl history`, `mediactl torrents`, `mediactl indexers` | [downloads](references/downloads.md) |
+| Stuck, stalled or failed downloads, a blocked import | `mediactl queue`, `mediactl queue import`, `mediactl history`, `mediactl torrents`, `mediactl indexers` | [downloads](references/downloads.md) |
 | Who watches, who has access, scan a library | `mediactl plex sessions`, `mediactl plex access` | [Plex and logs](references/plex-and-logs.md) |
 | Read a log, run the user's own checks | `mediactl logs`, `mediactl check` | [Plex and logs](references/plex-and-logs.md) |
 | Encodes: progress, failures, pause, guard | `mediactl encode status`, `mediactl encode errors` | [encode](references/encode.md) |
@@ -84,5 +84,6 @@ mediactl api transmission session_stats                 # an RPC method, not a p
 ```
 
 - Answers can be large. Filter them, for example with `jq`.
+- The answer of Transmission is the content only: `.torrents[]`, not `.arguments.torrents[]`. Its names depend on the version: `hash_string` from 4.1 on, `hashString` before. A filter with the wrong name gives `null` and no error, so look at one item first.
 - Give a body that holds a credential on stdin with `--data -`, or as `--data @file`. Other users of the machine can see arguments.
 - An answer shows `<redacted>` in place of a secret. A body with that text is refused, because it would overwrite the real secret.

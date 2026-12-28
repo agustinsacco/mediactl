@@ -61,3 +61,20 @@ mediactl queue retry 1711814105 --service sonarr
 - Exit code 15: look at the queue first. If the item is gone, start the search in the hint, because the app was told not to search by itself.
 - `not_found` for an item that is in the queue: the app does not know what it is. The user must remove or import it in the app.
 - If the queue "changed each time it was read", try again in a minute.
+- `--wait` waits for the search, at most 5 minutes, so set the time limit of your shell call to more than that. `search_result` is `grabbed` (see `new_releases`), `nothing_found`, `failed` or `unknown`. For `unknown`, run the command in the hint, and do not retry again.
+
+## A finished download is not imported
+
+`activity: import_blocked` means that the app needs a decision. `activity_reason` says why.
+
+```bash
+mediactl queue import 1711814105 --service sonarr
+mediactl queue import 1711814105 --service sonarr --yes --wait
+```
+
+1. The first call is a preview. It exits 11 and changes nothing. Show the user each file with its target, and ask. The target can be wrong: a pack of two movies can have both files at the first movie. **Compare the name of each file with its target.**
+2. `refusals` says why a file is not imported. `--file <id>` imports only the files that you name. They are imported also when the app rejects them or when they replace a file, so tell the user about `rejections` and `replaces_file` first.
+3. A wrong target can't be changed here. The user imports that file in the app itself.
+4. With `--wait`, `imported: true` means that the history of the app has it. `null` means not known: run the command in the hint before you try again.
+
+A torrent goes on seeding, because the files are linked or copied and never moved.

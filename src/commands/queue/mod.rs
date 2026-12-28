@@ -1,5 +1,7 @@
 mod activity;
+mod import;
 mod retry;
+mod wait;
 
 use serde_json::{Map, Value, json};
 
@@ -10,7 +12,7 @@ use crate::adapters::arr::ArrClient;
 use crate::adapters::arr::queue::Download;
 use crate::core::app::App;
 use crate::core::config::Service;
-use crate::core::error::{Error, Result};
+use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::output::{Outcome, columns, human_seconds, line};
 use crate::core::runtime::{Runtime, in_parallel};
 
@@ -42,6 +44,14 @@ pub const METADATA: &[CommandMeta] = &[
         mutating: true,
         scope: Scope::One(APPS),
         output: Output::Object(retry::RETRIED),
+        example: &["1711814105", "--service", "sonarr"],
+    },
+    CommandMeta {
+        name: "queue import",
+        description: "Import a finished download that the app does not import by itself. Without --yes it shows each file with its target, changes nothing, and exits 11. Torrents go on seeding: the app copies or links the files",
+        mutating: true,
+        scope: Scope::One(APPS),
+        output: Output::Object(import::IMPORTED),
         example: &["1711814105", "--service", "sonarr"],
     },
 ];
@@ -133,18 +143,47 @@ pub struct Args {
 #[derive(Debug, clap::Subcommand)]
 enum QueueCommand {
     Retry(retry::Args),
+    Import(import::Args),
 }
 
 pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
     match &args.command {
         // Ignoring them could remove a download of another service.
-        Some(_) if args.limit.limit != DEFAULT_LIMIT || !args.scope.services.is_empty() => {
-            Err(Error::usage("The options must come after retry")
-                .with_hint("Example: mediactl queue retry 12 --service radarr"))
+        Some(command) if args.limit.limit != DEFAULT_LIMIT || !args.scope.services.is_empty() => {
+            let name = match command {
+                QueueCommand::Retry(_) => "retry",
+                QueueCommand::Import(_) => "import",
+            };
+            Err(
+                Error::usage(format!("The options must come after {name}")).with_hint(format!(
+                    "Example: mediactl queue {name} 12 --service radarr"
+                )),
+            )
         }
         Some(QueueCommand::Retry(args)) => retry::run(args, runtime),
+        Some(QueueCommand::Import(args)) => import::run(args, runtime),
         None => show(args, runtime),
     }
+}
+
+/// The download with this item. Any item of a season pack names it.
+fn find(client: &ArrClient, id: u32) -> Result<Download> {
+    client
+        .queue()?
+        .into_iter()
+        .find(|download| download.ids.contains(&id))
+        .ok_or_else(|| gone(client, id))
+}
+
+fn gone(client: &ArrClient, id: u32) -> Error {
+    Error::new(
+        ErrorKind::NotFound,
+        format!("The queue of {} has no item {id}", client.name()),
+    )
+    .with_hint(format!(
+        "Look it up: mediactl queue --service {}",
+        client.name()
+    ))
 }
 
 fn show(args: &Args, runtime: &Runtime) -> Result<Outcome> {
