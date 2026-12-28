@@ -22,7 +22,7 @@ pub const OUTPUT: &[Field] = &[
     field(
         "nodes",
         "array",
-        "Each connected node: node, id, paused (null when Tdarr does not tell), and workers with worker, type, file, job (for `encode job`, once Tdarr has its report), progress (0 to 1), fps, eta (Tdarr's own text, not a duration)",
+        "Each connected node: node, id, paused (null when Tdarr does not tell), and workers with worker, type, file, job (for `encode job`, once Tdarr has its report), progress (0 to 1), fps, eta (Tdarr's own text, not a duration), and unread_workers (how many are not in workers, because they can't be read)",
     ),
     field(
         "libraries",
@@ -121,6 +121,7 @@ fn node_value(node: &EncodeNode) -> Value {
         "id": node.id,
         "paused": node.is_paused,
         "workers": node.workers.iter().map(worker_value).collect::<Vec<_>>(),
+        "unread_workers": node.unread_workers,
     })
 }
 
@@ -147,6 +148,7 @@ fn node_text(node: &EncodeNode) -> String {
         line(&node.name),
         node.workers.len()
     )];
+    lines.extend(node.unread().map(|unread| format!("  ! {unread}")));
     for worker in &node.workers {
         let percent = worker
             .progress

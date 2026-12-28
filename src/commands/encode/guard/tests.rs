@@ -227,6 +227,7 @@ impl Sim {
                 name: if *id == OURS { OUR_NAME } else { OTHER_NAME }.to_owned(),
                 is_paused: Some(node.paused_by.is_some()),
                 workers: node.jobs.iter().map(worker).collect(),
+                unread_workers: 0,
             })
             .collect()
     }

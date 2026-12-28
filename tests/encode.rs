@@ -405,11 +405,10 @@ fn a_node_with_an_odd_entry_is_shown_as_not_known_everywhere() {
                 (json!([]), Value::Null)
             };
             assert_eq!(service["facts"]["paused_nodes"], paused_nodes, "{odd}");
-            assert_eq!(
-                service["warnings"].to_string().contains("odd-node"),
-                !is_known,
-                "{service}"
-            );
+            // Its pause or its workers can't be read.
+            let warnings = service["warnings"].as_array().unwrap();
+            assert_eq!(warnings.len(), 1, "{service}");
+            assert!(warnings[0].as_str().unwrap().contains("odd-node"));
             assert_eq!(run(&home, &["doctor"]).service("tdarr")["ok"], true);
 
             let encode = run(&home, &["encode", "status"]);
@@ -431,35 +430,62 @@ fn a_node_with_an_odd_entry_is_shown_as_not_known_everywhere() {
     }
 }
 
+/// Workers that can't be read. The last one has a job, but nobody can tell which.
+fn odd_workers() -> [Value; 3] {
+    [
+        json!({"file": "/media/a.mkv", "percentage": "half"}),
+        json!(5),
+        json!({"file": "/media/a.mkv", "job": {"jobId": 7, "type": "transcode"}}),
+    ]
+}
+
 #[test]
-fn an_odd_worker_hides_neither_the_pause_of_its_node_nor_the_other_workers() {
+fn an_odd_worker_is_counted_and_hides_nothing_else() {
     for version in VERSIONS {
         let tdarr = FakeTdarr::new(version);
         let id = tdarr.node_id();
         let home = home(&tdarr);
-        let workers = |home: &Home| {
-            let encode = run(home, &["encode", "status"]).json;
-            let nodes = encode["nodes"].as_array().unwrap().iter();
-            let node = nodes.into_iter().find(|node| node["id"] == id).unwrap();
+        let workers = |unread: u64| {
+            let encode = run(&home, &["encode", "status"]).json;
+            let nodes = encode["nodes"].as_array().unwrap();
+            for node in nodes {
+                let expected = if node["id"] == id { unread } else { 0 };
+                assert_eq!(node["unread_workers"], expected, "{version} {node}");
+            }
+            let node = nodes.iter().find(|node| node["id"] == id).unwrap();
             assert_eq!(node["paused"], true, "{version}");
             node["workers"].clone()
         };
+        let text = || run(&home, &["encode", "status", "-o", "text"]).out;
+        let status = || run(&home, &["status"]).service("tdarr").clone();
+        let warning = |words: &str| json!([format!("The node {NODE} has {words}")]);
+
         tdarr.state().nodes[&id]["nodePaused"] = true.into();
-        let before = workers(&home);
-        let facts = run(&home, &["status"]).service("tdarr")["facts"].clone();
+        let before = workers(0);
+        let facts = status()["facts"].clone();
         assert_eq!(facts["paused_nodes"], json!([NODE]));
+        assert_eq!(status()["warnings"], json!([]));
         assert_ne!(before, json!([]), "{version}");
-        {
-            let mut state = tdarr.state();
-            let workers = &mut state.nodes[&id]["workers"];
-            workers["odd-a"] = json!({"file": "/media/a.mkv", "percentage": "half"});
-            workers["odd-b"] = json!(5);
+        assert!(!text().contains("can't be read"));
+
+        for (number, odd) in odd_workers().into_iter().enumerate() {
+            tdarr.state().nodes[&id]["workers"][format!("odd-{number}")] = odd;
         }
-        assert_eq!(workers(&home), before, "{version}");
-        let status = run(&home, &["status"]);
-        let service = status.service("tdarr");
-        assert_eq!(service["facts"], facts, "{version}");
-        assert_eq!(service["warnings"], json!([]), "{version}");
+        assert_eq!(workers(3), before, "{version}");
+        assert!(text().contains("\n  ! 3 workers that can't be read\n"));
+        assert_eq!(status()["facts"], facts, "{version}");
+        assert_eq!(
+            status()["warnings"],
+            warning("3 workers that can't be read. Their jobs are missing here")
+        );
+
+        // No list of workers at all: nobody knows how many there are, but it is not "none".
+        tdarr.state().nodes[&id]["workers"] = json!(5);
+        assert_eq!(workers(1), json!([]));
+        assert_eq!(
+            status()["warnings"],
+            warning("1 worker that can't be read. Its job is missing here")
+        );
     }
 }
 

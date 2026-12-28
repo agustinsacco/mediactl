@@ -672,6 +672,39 @@ fn the_guard_needs_to_know_only_its_own_node() {
     assert_eq!(lab.tdarr.changes(), Vec::<String>::new());
 }
 
+/// It would act on fewer workers than there are: the job of the odd one would go on, and nothing would say so.
+#[test]
+fn the_guard_does_nothing_while_it_cannot_read_a_worker_of_its_node() {
+    for version in VERSIONS {
+        for odd in [
+            json!({"file": "/media/a.mkv", "percentage": "half"}),
+            json!(5),
+            json!({"file": "/media/a.mkv", "job": {"jobId": 7, "type": "transcode"}}),
+        ] {
+            let lab = Lab::cancelling(version);
+            let id = lab.tdarr.node_id();
+            lab.tdarr.state().nodes[&id]["workers"]["odd"] = odd.clone();
+            lab.set_transcoding(true);
+            let run = lab.pass();
+            assert_eq!(run.kind(), "bad_response", "{version} {odd}");
+            let message = run.error()["message"].to_string();
+            assert!(
+                message.contains(NODE) && message.contains("1 worker that can't be read"),
+                "{message}"
+            );
+            assert_eq!(lab.tdarr.changes(), Vec::<String>::new());
+
+            // It goes on when the worker can be read again. One of another node does not matter.
+            let mut state = lab.tdarr.state();
+            let workers = state.nodes[&id]["workers"].as_object_mut().unwrap();
+            workers.remove("odd");
+            state.nodes["other-id"]["workers"] = json!({ "odd": odd });
+            drop(state);
+            assert_eq!(actions(&lab.pass()), ["pause", "cancel", "requeue"]);
+        }
+    }
+}
+
 #[test]
 fn several_services_need_a_name_below_guard() {
     let lab = Lab::cancelling("latest");

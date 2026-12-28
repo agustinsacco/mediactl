@@ -27,6 +27,8 @@ pub struct EncodeNode {
     /// `None` when Tdarr does not tell it, or not as a boolean.
     pub is_paused: Option<bool>,
     pub workers: Vec<Worker>,
+    /// How many are not in `workers`, because they can't be read.
+    pub unread_workers: usize,
 }
 
 impl EncodeNode {
@@ -34,20 +36,38 @@ impl EncodeNode {
     /// not know. Checked.
     fn from_entry(id: String, entry: &Value) -> Option<Self> {
         let name = entry["nodeName"].as_str().filter(|name| !name.is_empty())?;
-        // One odd part must not hide the others: a worker that can't be read is left out.
-        let workers = entry["workers"].as_object().into_iter().flatten();
+        let (workers, unread_workers) = workers(&entry["workers"]);
         Some(Self {
+            id,
             name: name.to_owned(),
             is_paused: entry["nodePaused"].as_bool(),
-            workers: workers
-                .filter_map(|(id, worker)| {
-                    let raw = RawWorker::deserialize(worker).ok()?;
-                    Some(raw.into_worker(id.clone()))
-                })
-                .collect(),
-            id,
+            workers,
+            unread_workers,
         })
     }
+
+    /// `2 workers that can't be read`, when there are any.
+    pub fn unread(&self) -> Option<String> {
+        match self.unread_workers {
+            0 => None,
+            1 => Some("1 worker that can't be read".to_owned()),
+            count => Some(format!("{count} workers that can't be read")),
+        }
+    }
+}
+
+/// One odd worker must not hide the others, so it is left out and counted. A node without the field has none. Anything
+/// else that is no list counts as one, because it does not say "none".
+fn workers(entry: &Value) -> (Vec<Worker>, usize) {
+    let Some(entries) = entry.as_object() else {
+        return (Vec::new(), usize::from(!entry.is_null()));
+    };
+    let workers: Vec<Worker> = entries
+        .iter()
+        .filter_map(|(id, worker)| RawWorker::deserialize(worker).ok()?.into_worker(id.clone()))
+        .collect();
+    let unread = entries.len() - workers.len();
+    (workers, unread)
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -566,21 +586,24 @@ struct RawWorker {
 }
 
 impl RawWorker {
-    fn into_worker(self, id: String) -> Worker {
+    /// `None` when it has a job that can't be read. Without its job it would look free.
+    fn into_worker(self, id: String) -> Option<Worker> {
+        // An idle worker can have an empty one.
+        let is_job = |job: &Value| job.as_object().is_none_or(|fields| !fields.is_empty());
+        let job = self.job.filter(is_job).map(serde_json::from_value);
         let original = self.original_library_file;
-        Worker {
+        Some(Worker {
             id,
             kind: self.worker_type.unwrap_or_default(),
             file: self.file.filter(|file| !file.is_empty()),
             original_file: original.and_then(|file| file["_id"].as_str().map(str::to_owned)),
-            // An idle worker can have an empty one.
-            job: self.job.and_then(|job| serde_json::from_value(job).ok()),
+            job: job.transpose().ok()?,
             progress: self
                 .percentage
                 .map(|percent| (percent / 100.0).clamp(0.0, 1.0)),
             fps: self.fps,
             eta: self.eta.and_then(|eta| eta.as_str().map(str::to_owned)),
-        }
+        })
     }
 }
 
