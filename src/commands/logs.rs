@@ -103,7 +103,7 @@ pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
         text.push("No lines".to_owned());
     } else if lines.len() < total {
         text.push(format!(
-            "! The newest {} of {total} lines. Use --limit for more",
+            "! The newest {} of {total} lines. Add --limit for more",
             lines.len()
         ));
     }

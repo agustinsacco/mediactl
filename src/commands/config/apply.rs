@@ -153,7 +153,10 @@ pub fn diff(place: &Place, limit: &Limit<DEFAULT_LIMIT>, runtime: &Runtime) -> R
         .map(|(service, change)| change_text(service, change))
         .collect();
     if changes.len() < total {
-        lines.push(format!("{} more. Use --limit", total - changes.len()));
+        lines.push(format!(
+            "{} more. Add --limit for more",
+            total - changes.len()
+        ));
     }
     if total == 0 && failed.is_empty() {
         lines.push("No difference".to_owned());

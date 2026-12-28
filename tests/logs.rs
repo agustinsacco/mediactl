@@ -677,7 +677,7 @@ fn grep_and_limit_keep_the_newest_matching_lines() {
         .out;
     assert_eq!(
         text,
-        "2026-06-15T11:46:00.000Z  -        line 46 even\n2026-06-15T11:48:00.000Z  -        line 48 even\n! The newest 2 of 25 lines. Use --limit for more\n"
+        "2026-06-15T11:46:00.000Z  -        line 46 even\n2026-06-15T11:48:00.000Z  -        line 48 even\n! The newest 2 of 25 lines. Add --limit for more\n"
     );
 }
 

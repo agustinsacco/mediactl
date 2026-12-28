@@ -103,7 +103,7 @@ fn shown(items: &[Value], total: usize) -> String {
         .collect();
     let cut = if items.len() < total {
         format!(
-            "\n! The newest {} of {total} plays. Use --limit for more",
+            "\n! The newest {} of {total} plays. Add --limit for more",
             items.len()
         )
     } else {

@@ -296,7 +296,7 @@ fn a_long_history_is_read_page_by_page() {
         .run(&["plex", "history", "--limit", "2", "-o", "text"])
         .out;
     assert!(
-        text.ends_with("! The newest 2 of 2500 plays. Use --limit for more\n"),
+        text.ends_with("! The newest 2 of 2500 plays. Add --limit for more\n"),
         "{text}"
     );
 
