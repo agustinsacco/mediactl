@@ -171,6 +171,8 @@ struct Tally {
     forwarded: HashMap<String, Forwarded>,
     /// By thread: the address that was counted when the thread named the user, until its request is known.
     counted: HashMap<String, Forwarded>,
+    /// The thread that logged the request of mediactl for this log. What it says next is about that request too.
+    own_thread: Option<String>,
 }
 
 #[derive(Default)]
@@ -334,7 +336,11 @@ impl Tally {
         let Some(message) = Message::parse(&line.text) else {
             return;
         };
+        let is_of_own_thread = self.own_thread.as_ref() == Some(&message.key);
         if let Some(request) = Request::parse(message.text) {
+            if is_of_own_thread {
+                self.own_thread = None;
+            }
             self.request(&message.key, &request, line);
         } else if let Some(parts) = COMPLETED.captures(message.text) {
             // Its line is not always there, for example when the log starts in the middle of a request.
@@ -346,6 +352,8 @@ impl Tally {
                     .or_else(|| address_of(&parts[1]));
                 *self.denied.entry((address, status)).or_default() += 1;
             }
+        } else if is_of_own_thread {
+            // The address and the user of mediactl itself.
         } else if let Some(parts) = AUTHENTICATED.captures(message.text) {
             let user = Some(parts[1].trim().to_owned());
             self.count_forwarded(&message.key, user);
@@ -390,6 +398,7 @@ impl Tally {
             self.forwarded.remove(&message.key),
             self.counted.remove(&message.key),
         ];
+        self.own_thread = Some(message.key);
         for forwarded in by_thread.into_iter().chain([by_number]).flatten() {
             if forwarded.is_counted {
                 self.discount(&forwarded);
@@ -811,6 +820,9 @@ mod tests {
             (&[forwarded, user], &[]),
             (&[numbered], &[numbered_user]),
             (&[numbered, numbered_user], &[]),
+            // The line of the proxy can also come last.
+            (&[], &[forwarded, user]),
+            (&[user], &[forwarded, user]),
         ] {
             let mut tally = Tally::default();
             for text in before {

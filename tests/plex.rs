@@ -561,6 +561,8 @@ fn reading_the_log_is_no_use_of_the_server() {
 Jun 15, 2026 12:00:00.000 [2] DEBUG - X-Forwarded-For: 203.0.113.5
 Jun 15, 2026 12:00:00.000 [2] DEBUG - Request: [192.0.2.1:9 (WAN)] GET {OWN_REQUEST} (2 live) #b Token (Bob)
 Jun 15, 2026 12:00:00.001 [2] DEBUG - [Req#b] Auth: authenticated user 7 as Bob
+Jun 15, 2026 12:00:00.001 [3] DEBUG - [Req#b] X-Forwarded-For: 203.0.113.5
+Jun 15, 2026 12:00:00.001 [3] DEBUG - [Req#b] Auth: authenticated user 7 as Bob
 Jun 15, 2026 12:00:00.002 [2] DEBUG - [Req#b] Diagnostics: Building logfile zip
 "
     );
@@ -569,6 +571,24 @@ Jun 15, 2026 12:00:00.002 [2] DEBUG - [Req#b] Diagnostics: Building logfile zip
     assert_eq!(run.json["time_zone_source"], "derived", "{}", run.err);
     assert_eq!(run.json["total"], 1, "{}", run.out);
     assert_eq!(run.json["items"][0]["user"], "Ann");
+    // The same number belonged to another request before.
+    let log = format!(
+        "Jun 15, 2026 11:30:00.000 [1] ERROR - [Req#b] real\n{log}Jun 15, 2026 12:00:00.002 [3] ERROR - [Req#b1] real too\n"
+    );
+    let app = with_log(&log, "Mon, 15 Jun 2026 12:00:00 GMT");
+    let run = Home::with_config(&config(&app.url)).run(&["logs", "plex"]);
+    let texts: Vec<&str> = run.json["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["text"].as_str().unwrap())
+        .collect();
+    assert!(!run.out.contains("Building logfile"), "{texts:?}");
+    assert!(texts.contains(&"[1] ERROR - [Req#b] real"), "{texts:?}");
+    assert!(
+        texts.contains(&"[3] ERROR - [Req#b1] real too"),
+        "{texts:?}"
+    );
 }
 
 #[test]

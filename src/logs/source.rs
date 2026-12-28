@@ -361,8 +361,17 @@ impl Reading<'_, '_> {
             written,
         );
         let mut reader = self.reader(&clock);
+        let mut own_request: Option<String> = None;
         let mut on_line = |line: LogLine| {
-            let is_from_mediactl = line.text.contains(&mark);
+            let has_mark = line.text.contains(&mark);
+            if has_mark {
+                own_request = request_prefix(&line.text);
+            }
+            // Further lines about it have its number, and no newer request has it yet.
+            let is_from_mediactl = has_mark
+                || own_request
+                    .as_ref()
+                    .is_some_and(|prefix| line.text.contains(prefix));
             on_line(line, is_from_mediactl);
         };
         bundle.read(&mut |bytes| reader.feed(bytes, &mut on_line))?;
@@ -698,6 +707,15 @@ fn newest_local_stamp(log: &[u8], now: Timestamp) -> Option<Stamp> {
 }
 
 /// The time of the last line that has one and that is wanted.
+/// How further lines about a request start, ` - [Req#1a] `, from its line `Request: [...] GET /x (2 live) #1a`.
+fn request_prefix(line: &str) -> Option<String> {
+    let (_, number) = line.split_once(" live) #")?;
+    let end = number
+        .find(|character: char| !character.is_ascii_hexdigit())
+        .unwrap_or(number.len());
+    (end > 0).then(|| format!(" - [Req#{}] ", &number[..end]))
+}
+
 fn newest_line(
     log: &[u8],
     now: Timestamp,

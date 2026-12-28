@@ -421,9 +421,21 @@ fn match_unnamed(
         if !is_unnamed(item) {
             continue;
         }
-        match left.iter().position(|entry| is_same(item, entry)) {
-            Some(place) => identity.clone_from(&left.remove(place).identity),
-            None => open.push((identity, item)),
+        let fitting: Vec<usize> = (0..left.len())
+            .filter(|place| is_same(item, left[*place]))
+            .collect();
+        // Copies of one profile in the app are the same for the file. Others that fit are not: the item can leave out
+        // what makes them differ.
+        let is_clear = |first: usize| {
+            fitting
+                .iter()
+                .all(|place| left[*place].shown == left[first].shown)
+        };
+        match fitting.first() {
+            Some(first) if is_clear(*first) => {
+                identity.clone_from(&left.remove(*first).identity);
+            }
+            _ => open.push((identity, item)),
         }
     }
     if let ([(identity, item)], [entry]) = (open.as_mut_slice(), left.as_slice()) {

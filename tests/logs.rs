@@ -234,7 +234,11 @@ fn the_recorded_bundle_of_plex_is_read() {
         let lines = fixture_text("plex", version, "log-lines.txt")
             .lines()
             .count();
-        assert_eq!(run.json["total"], lines - 1, "all but our own request");
+        assert_eq!(
+            run.json["total"],
+            lines - 2,
+            "all but the two about our own request"
+        );
         assert!(
             !run.out.contains("not the server"),
             "another log is in the bundle"

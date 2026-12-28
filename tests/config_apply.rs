@@ -536,6 +536,8 @@ fn a_changed_profile_without_a_name_is_skipped_when_it_could_be_another_one() {
         // One in the file, two in the app.
         (json!([profile("CAM", true)]), 1),
         (json!([profile("ZZZ", false)]), 1),
+        // It fits both, because it does not say in what they differ.
+        (json!([{"enabled": false}]), 1),
         // Two on each side.
         (json!([profile("CAM", true), profile("DVD", true)]), 2),
         // Two in the file, and one of the app is left.

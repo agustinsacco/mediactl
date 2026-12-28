@@ -293,6 +293,26 @@ mod tests {
     }
 
     #[test]
+    fn an_indented_line_of_a_container_belongs_to_the_line_above_for_10_ms() {
+        let texts = |milliseconds: u32| -> Vec<String> {
+            let log = format!(
+                "2026-06-15T11:59:00.100Z ERROR x\n2026-06-15T11:59:00.{}Z   more\n",
+                100 + milliseconds
+            );
+            let clock = Clock::Zoned { local: None };
+            let redactor = Redactor::new();
+            let (since, now) = (Timestamp::UNIX_EPOCH, NOW.parse().unwrap());
+            let mut lines = Vec::new();
+            let mut reader = Reader::new(&clock, since, now, &redactor).with_time_on_each_line();
+            reader.feed(log.as_bytes(), &mut |line| lines.push(line.text));
+            reader.finish(&mut |line| lines.push(line.text));
+            lines
+        };
+        assert_eq!(texts(10), ["ERROR x\n  more"]);
+        assert_eq!(texts(11), ["ERROR x", "  more"]);
+    }
+
+    #[test]
     fn the_rest_of_a_secret_at_the_cut_is_not_shown() {
         let redactor = Redactor::new();
         redactor.add("s3cret-0123456789");
