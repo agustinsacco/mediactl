@@ -1,5 +1,6 @@
 //! Counts lines that say the same. Numbers and IDs differ from one time to the next, so they don't count.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
@@ -93,29 +94,39 @@ fn key(message: &str) -> String {
         changing(concat!(
             r"(?P<stays>(?i:\b(?:HTTP|status|code|error)[ :=]+[1-5][0-9]{2}\b)|\b[1-5][0-9]{2} [A-Z]{3,7} /|/v[0-9]+\b)",
             r"|(?i:\bReq#[0-9a-f]+|\b0x[0-9a-f]+|\b[0-9a-f]*[0-9][0-9a-f]{7,}\b|\b[0-9a-f]{7,}[0-9][0-9a-f]*\b)",
-            r"|\[(?P<tag>[A-Za-z0-9]{7,14})\]",
-            r"|\b(?P<word>[A-Za-z0-9]{7,14})\b",
             r"|[0-9]+",
         ))
     });
-    static NUMBER: LazyLock<Regex> = LazyLock::new(|| changing("[0-9]+"));
     let short: String = message.chars().take(4 * KEY_CHARACTERS).collect();
     let same = UUID.replace_all(&short, "N");
+    let same = without_random_ids(&same);
     let same = CHANGING.replace_all(&same, |found: &Captures<'_>| {
-        let whole = &found[0];
-        let is_id = |name: &str, is_random: fn(&str) -> bool| {
-            found.name(name).map(|word| is_random(word.as_str()))
-        };
-        if found.name("stays").is_some() {
-            return whole.to_owned();
-        }
-        match is_id("tag", is_random_tag).or_else(|| is_id("word", is_random_word)) {
-            Some(false) => NUMBER.replace_all(whole, "N").into_owned(),
-            Some(true) if whole.starts_with('[') => "[N]".to_owned(),
-            Some(true) | None => "N".to_owned(),
-        }
+        found
+            .name("stays")
+            .map_or("N", |stays| stays.as_str())
+            .to_owned()
     });
     same.chars().take(KEY_CHARACTERS).collect()
+}
+
+/// A random ID looks like the name of a film, a node or a directory. So it counts only in the places where Tdarr writes
+/// one: `[arE8MMo]`, `Job A2YIDou` and `Tdarr_Server - lMnyVee:Ignoring result`.
+fn without_random_ids(message: &str) -> Cow<'_, str> {
+    static PLACES: LazyLock<Regex> = LazyLock::new(|| {
+        changing(concat!(
+            r"\[(?P<tag>[A-Za-z0-9]{7,14})\]",
+            r"|^Tdarr_\w+ - (?P<first>[A-Za-z0-9]{7,14}):",
+            r"|\bJob (?P<job>[A-Za-z0-9]{7,14})\b",
+        ))
+    });
+    PLACES.replace_all(message, |found: &Captures<'_>| {
+        let whole = &found[0];
+        let in_place = found.name("tag").or_else(|| found.name("first"));
+        let id = in_place
+            .filter(|word| is_random(word.as_str()))
+            .or_else(|| found.name("job").filter(|word| is_mixed(word.as_str())));
+        id.map_or_else(|| whole.to_owned(), |id| whole.replace(id.as_str(), "N"))
+    })
 }
 
 fn changing(pattern: &str) -> Regex {
@@ -123,17 +134,17 @@ fn changing(pattern: &str) -> Regex {
     Regex::new(pattern).expect("a constant pattern compiles")
 }
 
-/// `A2YIDou`: capital letters, small ones and a digit.
-fn is_random_word(word: &str) -> bool {
-    let has = |is_wanted: fn(&char) -> bool| word.chars().any(|character| is_wanted(&character));
-    has(char::is_ascii_uppercase) && has(char::is_ascii_lowercase) && has(char::is_ascii_digit)
-}
-
-/// `[arE8MMo]`, and also `[LaKVHyD]`, but not `[HTTPServer]` or `[PlexTV]`.
-fn is_random_tag(tag: &str) -> bool {
+/// `arE8MMo`, and also `LaKVHyD`, but not `HTTPServer` or `PlexTV`.
+fn is_random(word: &str) -> bool {
     static WORDS: LazyLock<Regex> =
         LazyLock::new(|| changing("^(?:[A-Z]*[a-z]{2,})+(?:[A-Z]{2,})?[0-9]*$|^[A-Z]+[0-9]*$"));
-    !WORDS.is_match(tag)
+    !WORDS.is_match(word)
+}
+
+/// `A2YIDou`: capital letters, small ones and a digit. A sentence can go on behind `Job`, so this asks for more.
+fn is_mixed(word: &str) -> bool {
+    let has = |is_wanted: fn(&char) -> bool| word.chars().any(|character| is_wanted(&character));
+    has(char::is_ascii_uppercase) && has(char::is_ascii_lowercase) && has(char::is_ascii_digit)
 }
 
 #[derive(Default)]
@@ -247,6 +258,12 @@ mod tests {
                 "Deleted file \"/tmp/PlexMediaServer-911/logs.zip0dab1a3c-ded0-4046-8abc-bc8dc3617d4b\" after connection reset",
             ],
             &["Job A2YIDou failed", "Job pWLpsQ5VP failed"],
+            &[
+                "Tdarr_Server - 5fpszHc:Ignoring result, no longer staged for this job",
+                "Tdarr_Server - lMnyVee:Ignoring result, no longer staged for this job",
+                "Tdarr_Server - P4azGAgUT:Ignoring result, no longer staged for this job",
+            ],
+            &["Job d0d97642848 failed", "Job 1d0f7642848 failed"],
         ] {
             let keys: Vec<String> = lines.iter().map(|line| key(line)).collect();
             assert!(keys.iter().all(|other| *other == keys[0]), "{keys:?}");
@@ -274,6 +291,23 @@ mod tests {
             ("[PlexTranscoder] gone", "[PlexScanner] gone"),
             ("[HTTPServer] gone", "[HTTPClient] gone"),
             ("[WARNING] gone", "[UNKNOWN] gone"),
+            ("Can't read /media/Films4K/a", "Can't read /media/Shows4K/a"),
+            (
+                "Can't read /media/x/Dune2021",
+                "Can't read /media/x/Alien1979",
+            ),
+            (
+                "Can't read \"/a/Heat1995.mkv\"",
+                "Can't read \"/a/Jaws1975b.mkv\"",
+            ),
+            ("GET /Items2/Users1a gone", "GET /Items2/Movies1a gone"),
+            ("Indexer Tracker1a is down", "Indexer Backup1a is down"),
+            ("Node GpuBox1 is gone", "Node CpuBox1 is gone"),
+            ("Dune2021 is missing", "Alien1979 is missing"),
+            (
+                "Tdarr_Server - TypeError: gone",
+                "Tdarr_Server - RangeError: gone",
+            ),
         ] {
             assert_ne!(key(one), key(other));
         }
