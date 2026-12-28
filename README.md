@@ -123,7 +123,7 @@ radarr  update  config-naming config-naming  standardMovieFormat
 
 ### Everything else
 
-`mediactl api radarr 'movie?tmdbId=603'` calls any endpoint of an app, with the credential added. Every command has `--help`, and `mediactl completions <shell>` prints a completion script. For bash: `source <(mediactl completions bash)`.
+`mediactl api radarr 'movie?tmdbId=603'` calls any endpoint of an app, with the credential added. With `--read-only` it sends only calls that are known to change nothing. Every command has `--help`, and `mediactl completions <shell>` prints a completion script. For bash: `source <(mediactl completions bash)`.
 
 ## AI agents and scripts
 

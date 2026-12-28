@@ -519,6 +519,11 @@ read_only_calls() {
         alttitle | credit | extrafile | moviefile | history/movie) query="?movieId=$movie" ;;
         rename) [ $name = radarr ] && query="?movieId=$movie" || query="?seriesId=$show" ;;
       esac
+      # Radarr got these two after 5.0.3.
+      if [ "$E2E_VERSION $name ${path%/*}" = 'oldest radarr wanted' ]; then
+        refuse not_found api radarr "$path" --read-only || true
+        continue
+      fi
       path=${path/\{name\}/all}
       run 0 api $name "${path/|indexers/}$query" --read-only || true
     done < <(error hint | sed 's/^The list: //; s/, /\n/g')

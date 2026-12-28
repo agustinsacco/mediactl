@@ -27,6 +27,7 @@ What the apps really do, checked against real containers. The lab in `e2e/` prod
 
 - No key and a wrong key give the same answer: 401 with an **empty body** (both, `no-key.txt`, `wrong-key.txt`).
 - `GET /ping` works without a key and answers `{"status": "OK"}` (both).
+- `GET /api/v3/wanted/missing` and `wanted/cutoff` are 404 in Radarr oldest, which does not have them yet. The others do.
 - `GET /` without a session redirects with 302 to `/login`. Radarr oldest writes `ReturnUrl`, the others `returnUrl` (`login-redirect.txt`).
 - An unknown API path is 404 with an empty body. An unknown ID is 404 with `{"message": "NotFound"}` (both).
 
