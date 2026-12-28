@@ -441,6 +441,9 @@ tdarr_west_of_utc() {
   printf 'version = 1\n[services.tdarr]\nurl = "http://127.0.0.1:18265"\n' >"$TEST/west/mediactl/config.toml"
   chmod 600 "$TEST/west/mediactl/config.toml"
   until_true 120 "the Tdarr in the west answers" curl -fsS http://127.0.0.1:18265/api/v2/status
+  # Without this, a container that ignores TZ would pass as a server in UTC.
+  curl -fsS -X POST "${json_type[@]}" --data '{}' http://127.0.0.1:18265/api/v2/get-time-now |
+    app "Tdarr tells its local time, 4 or 5 hours behind" '. / 1000 - now | (. + 18000 | fabs < 60) or (. + 14400 | fabs < 60)'
   WITH_ENV=(XDG_CONFIG_HOME="$TEST/west")
   run 0 logs tdarr --since 2h --limit 1000
   check "its zone is derived, and each time is right" ".total > 0 and .time_zone_source == \"derived\" and .since_applied and ($is_recent)"
