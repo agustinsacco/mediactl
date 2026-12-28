@@ -38,17 +38,68 @@ video() { # FILE: codec and number of packets, read by ffprobe
   compose run --rm -T --entrypoint ffprobe ffmpeg -v error -count_packets \
     -select_streams v:0 -show_entries stream=codec_name,nb_read_packets -of json /make/probe.mkv </dev/null | jq -r '.streams[0] | "\(.codec_name) \(.nb_read_packets)"'
 }
-# The oldest version sometimes does not find the plugins of a flow, and then never starts the file. See docs/app-notes.md.
-start_encode() { # FILE
-  local try item
+# The plugins of a flow can be missing on the server of the oldest version. Then it never starts the file, however often
+# the file is queued. See docs/app-notes.md. Only the line that Tdarr writes about it proves this fault.
+FLOW_PLUGINS=$WORK/tdarr/server/Tdarr/Plugins/FlowPlugins/CommunityFlowPlugins
+timestamp() { date -u +%Y-%m-%dT%H:%M:%S.%NZ; }
+tdarr_log_since() { docker logs --since "$2" "$(container "$1")" 2>&1; } # SERVICE TIME
+has_logged() { tdarr_log_since "$1" "$2" | grep -c "$3" >/dev/null; } # SERVICE TIME TEXT. grep reads to the end: a closed pipe is a failure
+misses_flow_plugins() { has_logged tdarr "$1" 'Plugin does not exist:.*/CommunityFlowPlugins///'; } # TIME
+starts_or_misses_plugins() { encodes "$1" || misses_flow_plugins "$2"; }
+
+# Downloads the plugins again, also when Tdarr thinks that it has the newest ones. The node gets them last.
+download_flow_plugins() {
+  local since
+  since=$(timestamp)
+  post update-plugins '{"force": true}' >/dev/null
+  wait_for 180 "the server has the plugins again" has_logged tdarr "$since" 'zipPluginsFolder took' &&
+    wait_for 60 "the node has the plugins again" has_logged tdarr-node "$since" 'Finished downloading plugins from server'
+}
+restart_tdarr() { # FILE
+  local since
+  # Else the node could start the file before it is paused again.
+  crud FileJSONDB update "$1" '{"TranscodeDecisionMaker": "Not required"}' >/dev/null
+  since=$(timestamp)
+  compose restart tdarr >/dev/null 2>&1
+  wait_for 180 "the server has looked for new plugins" has_logged tdarr "$since" 'zipPluginsFolder took' || return 1
+  wait_for 180 "the node is connected again" lab_node || return 1
+  person_pauses_node true
+  if [ "$(lab_node | jq .workerLimits.transcodecpu)" = 0 ]; then
+    post alter-worker-limit "{\"nodeID\": \"$(lab_node | jq -r .id)\", \"process\": \"increase\", \"workerType\": \"transcodecpu\"}" >/dev/null
+  fi
+}
+bring_flow_plugins_back() { # TRY FILE
+  log "KNOWN FAULT OF TDARR, not of mediactl: it does not find the plugins of the flow. inputFile on its disk: $(find "$FLOW_PLUGINS" -path '*/inputFile/1.0.0/index.js' 2>&1 | paste -sd ' ')"
+  case $1 in
+    1) download_flow_plugins ;;
+    2) restart_tdarr "$2" ;;
+  esac
+}
+
+# Runs before the guard does anything in a part, so the guard gets neither help nor blame from it.
+start_encode() { # FILE TIME: since when the file can be queued
+  local file=$1 since=$2 try item
   for try in 1 2 3; do
-    wait_for 90 "Tdarr encodes $1, try $try" encodes "$1" && return 0
+    wait_for 90 "Tdarr encodes $file, or says why not, try $try" starts_or_misses_plugins "$file" "$since" || true
+    if encodes "$file" >/dev/null; then
+      log "Tdarr encodes $file, try $try"
+      return 0
+    fi
     person_pauses_node true
-    for item in $(staged_of "$1" | jq -r '.[]._id | @base64'); do crud StagedJSONDB removeOne "$(base64 -d <<<"$item")" >/dev/null; done
-    queue_file "$1"
+    if misses_flow_plugins "$since"; then
+      bring_flow_plugins_back "$try" "$file" || log "that did not work"
+    fi
+    for item in $(staged_of "$file" | jq -r '.[]._id | @base64'); do crud StagedJSONDB removeOne "$(base64 -d <<<"$item")" >/dev/null; done
+    since=$(timestamp)
+    queue_file "$file"
     person_pauses_node false
   done
-  fail "Tdarr does not start $1" "$(lab_node; file_status "$1"; staged_of "$1" | cut -c1-600)"
+  fail "Tdarr does not start $file" "$(
+    lab_node | jq -c '{nodePaused, workerLimits, workers: (.workers | keys)}'
+    file_status "$file"
+    staged_of "$file" | cut -c1-600
+    docker logs --tail 30 "$(container tdarr)" 2>&1 | cut -c1-250
+  )"
   return 1
 }
 
@@ -105,10 +156,24 @@ pause_and_resume() {
   run 0 encode resume
 }
 
+# The newest report of the failed encode, from Tdarr itself. Its name is footprint()version()type()job()start.txt.
+failed_report() {
+  local footprint name
+  footprint=$(crud FileJSONDB getById "$FAILED_ENCODE" | jq -r .footprintId)
+  name=$(post list-footprintId-reports "{\"footprintId\": \"$footprint\"}" | jq -r 'max_by(split("()")[4]) // ""')
+  post read-job-file "$(jq -nc --arg name "$name" '$name | split("()") as $part | {footprintId: $part[0], jobId: $part[3], jobFileId: $name}')" | jq -r .text
+}
+report_has_its_end() { failed_report | grep -c ' Job end' >/dev/null; }
+
 failed_encodes() {
   local id
   until_true 180 "Tdarr fails with broken.mkv" has_status "$FAILED_ENCODE" 'Transcode error'
   until_true 180 "Tdarr encodes quick.mkv" has_status /media/tdarr/quick.mkv 'Transcode success|Not required'
+  # The file has its status some seconds before the report has its last lines, and the cause is in those.
+  if ! wait_for 90 "Tdarr has written the report to its end" report_has_its_end; then
+    fail "the report of Tdarr has no end" "$(failed_report | tail -n 5)"
+    return 1
+  fi
   look 0 encode errors
   check "encode errors has the broken file with its cause" '.items[0] | .file == $file and .file_in_error and .cause != null and .id != null' --arg file "$FAILED_ENCODE"
   id=$(jq -r '.items[0].id' "$OUT")
@@ -141,17 +206,18 @@ library_counts() { run 0 encode status && jq -e "[.libraries[] | select(.library
 
 # From an encode that runs to a file that is encoded to its end, with a transcode in Plex between them.
 begin_round() { # NAME: sets file, packets and session
-  local name=long-$1
+  local name=long-$1 since
   plex_scanned_at >"$TEST/scanned_at"
   file=/media/tdarr/$name.mkv
   session=lab-$1
   : >"$TEST/actions.txt"
   until_true 60 "Tdarr is idle" is_idle
+  since=$(timestamp)
   person_pauses_node false
   new_file "$name"
   packets=$(video "$WORK/media/tdarr/$name.mkv")
   same "the new file is not encoded yet" "h264" "${packets% *}"
-  start_encode "$file"
+  start_encode "$file" "$since"
 }
 check_queued_again() {
   same "the file is queued again" Queued "$(file_status "$file")"

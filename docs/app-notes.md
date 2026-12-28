@@ -272,7 +272,7 @@ The question was: does a cancelled worker report its error after the file was qu
 
 **What works in every case:** cancel, wait until the worker is gone, then look at the staged item. If its status is `transcodeCancelled`, reset it. If there is none and the file is `Transcode error`, set the status to `Queued`.
 
-**A flow can fail to start in oldest.** In one of four runs the server logged "Plugin does not exist: .../CommunityFlowPlugins///inputFile/1.0.0/index.js", with an empty folder name, and the queued file did not start within two minutes. The plugin was there, and the same flow worked in the other runs. The cause was not found. `encode status` cannot show this: the file is only `Queued`.
+**A flow can fail to start in oldest.** In some runs the server logged "Plugin does not exist: .../CommunityFlowPlugins///inputFile/1.0.0/index.js", with an empty folder name, and never started the queued file. To queue it again gave the same line each time, for ten minutes. The server looks through the folders on its disk for each job and keeps no list, so an empty name means that `FlowPlugins/CommunityFlowPlugins/*/inputFile/1.0.0/index.js` was missing or not readable at that moment. Why it was missing was not found. A restart downloads the plugins again only when `gotCommit.txt` in the plugin folder is not the newest commit. `POST update-plugins` `{"force": true}` always does. **Not checked:** that this brings the flow back; it is what the code of 2.17.01 does. `encode status` cannot show this: the file is only `Queued`.
 
 ### Reading state
 
@@ -283,6 +283,7 @@ The question was: does a cancelled worker report its error after the file was qu
 - **The counts lag behind.** Seconds after a scan or a failed encode, the statistics still had the old numbers in both versions. The status of the file was right at once.
 - `stats/get-space-saved` gives 403 in latest with a valid key, and does not exist in oldest. The reason for the 403 was not found.
 - Job report: `POST list-footprintId-reports` gives names in the form `footprint()version()type()job()start.txt`. `POST read-job-file` with `footprintId`, `jobId` and `jobFileId` (the whole name) gives `text`. An unknown report is **200 with an empty text**.
+- **A report can be behind the status of its file.** In oldest, a file was `Transcode error` while its report still ended at "[Step W03] Analysing file - running plugins", more than two seconds later. The lines with the error and "Job end" come together after that. Until then a client finds no cause.
 - `cruddb` with an unknown ID gives 200 with an empty body. An unknown collection gives `[]` in oldest and 400 in latest.
 
 ### Time
