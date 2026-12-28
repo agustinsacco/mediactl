@@ -324,12 +324,14 @@ file_facts() {
 }
 
 several_movies() {
-  local id sintel many
+  local id sintel many before
   id=$(movie_id 10378) sintel=$(movie_id 45745)
   mapfile -t many < <(seq 1 21)
   refuse usage movie search "${many[@]}"
+  movie_searches() { arr radarr command | jq '[.[] | select(.name == "MoviesSearch") | .id]'; }
+  before=$(movie_searches)
   refuse not_found movie search "$sintel" 999998 999999
-  arr radarr command | app "one unknown ID starts nothing" 'all(.[]; .body.movieIds? // [] | index($id) == null)' --argjson id "$sintel"
+  same "one unknown ID starts nothing" "$before" "$(movie_searches)"
   run 0 movie search "$id" "$sintel"
   check "one search, and a result for each movie" '.changed and .id == null and ([.movies[].id] == [$id, $other])' --argjson id "$id" --argjson other "$sintel"
   arr radarr "command/$(jq .command_id "$OUT")" | app "Radarr has one command for both" '.body.movieIds == [$id, $other]' --argjson id "$id" --argjson other "$sintel"
@@ -347,7 +349,7 @@ grab_over_a_file() {
     local lower same
     lower=$(ref_of -LOWER) same=$(ref_of -SAME)
     run 0 "$([ $name = radarr ] && echo movie || echo show)" grab "$lower"
-    is_refused() { refresh_queue $name; arr $name 'queue?pageSize=100' | jq -e 'any(.records[]; (.title | contains("-LOWER")) and any(.statusMessages[].messages[]; test("Not an upgrade")))'; }
+    is_refused() { refresh_queue "$name"; arr "$name" 'queue?pageSize=100' | jq -e 'any(.records[]; (.title | contains("-LOWER")) and any(.statusMessages[].messages[]; test("Not an upgrade")))'; }
     until_true 180 "$name refuses to import a lower quality" is_refused
     same "$name keeps its file" "$(jq .id <<<"$old")" "$(file_now $name | jq .id)"
     item=$(queue_item $name -LOWER)
@@ -415,7 +417,7 @@ replace_a_file() {
     if [ $name = radarr ]; then arr radarr "movie/$(movie_id 10378)"; else first_episode; fi |
       app "$name stops monitoring it" '.monitored | not'
     # The search counts as asked for by a person, so it does not skip what is not monitored.
-    has_new_grab() { [ "$(grabs $name)" -gt "$grabbed" ]; }
+    has_new_grab() { [ "$(grabs "$name")" -gt "$grabbed" ]; }
     until_true 90 "the search of $name finds a release, although it is not monitored" has_new_grab
     arr "$name" 'history?pageSize=200&sortKey=date&sortDirection=descending' |
       app "$name does not take the same release again" 'first(.records[] | select(.eventType == "grabbed")) | .sourceTitle | contains("-NEXT")'
