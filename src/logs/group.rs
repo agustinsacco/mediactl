@@ -10,7 +10,7 @@ use regex::{Captures, Regex};
 use super::line::{Level, message_of, split_stamp};
 use super::reader::LogLine;
 use crate::core::app::App;
-use crate::core::output::app_words;
+use crate::core::output::redacted_words;
 
 /// A log can have more different messages than anybody reads. The rest is counted together.
 const MAX_GROUPS: usize = 1000;
@@ -159,9 +159,10 @@ impl Groups {
         self.count(level, message_of(first), line.time);
     }
 
+    /// `message` must have no secret any more, because it is cut here.
     pub fn count(&mut self, level: Level, message: &str, time: Option<Timestamp>) {
         let mut key = key(message);
-        let mut message = app_words(message);
+        let mut message = redacted_words(message);
         if self.groups.len() >= MAX_GROUPS && !self.groups.contains_key(&key) {
             key = String::new();
             "(other messages)".clone_into(&mut message);

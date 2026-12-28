@@ -522,6 +522,60 @@ fn a_time_at_the_end_of_all_times_is_read_by_every_command() {
     }
 }
 
+/// The secrets of a log line are hidden first, and then it is cut. So a line without a space keeps its start, and a
+/// secret at the cut is gone and not only half of it.
+#[test]
+fn a_long_log_line_without_a_space_is_shown_without_any_part_of_a_secret() {
+    const MOST: usize = 300;
+    // One letter for each line, because lines with the same start are one group.
+    let lines: Vec<(char, String)> = ('g'..='z')
+        .zip((MOST - 38..).step_by(2))
+        .map(|(letter, before)| {
+            let start = letter.to_string().repeat(before);
+            (letter, format!("{start}{RADARR_KEY}{}", "/x".repeat(200)))
+        })
+        .collect();
+    let records: Vec<Value> = lines
+        .iter()
+        .map(|(_, line)| {
+            json!({"time": "2026-12-27T23:00:00Z", "level": "error", "logger": "Import", "message": line, "id": 1})
+        })
+        .collect();
+    let radarr = FakeApp::start(move |request| match request.path() {
+        "/api/v3/log" => table_page(&records, request),
+        _ => quiet(request),
+    });
+    let config = arr_config("radarr", &radarr.url) + "[logs.sources.nas]\nfile = \"nas.log\"\n";
+    let home = Home::with_config(&config);
+    let log: Vec<String> = lines
+        .iter()
+        .map(|(_, line)| format!("2026-12-27T23:00:00Z ERROR: {line}"))
+        .collect();
+    std::fs::write(home.config_dir().join("nas.log"), log.join("\n")).unwrap();
+
+    let result = run(&home, &["errors", "--limit", "100"]);
+    let shown = found(&result);
+    for part in RADARR_KEY.as_bytes().windows(4) {
+        let part = std::str::from_utf8(part).unwrap();
+        assert!(
+            !shown.iter().any(|item| item.3.contains(part)),
+            "{part}: {}",
+            result.out
+        );
+    }
+    assert_eq!(shown.len(), 2 * lines.len(), "{}", result.out);
+    for (letter, _) in &lines {
+        for (service, start) in [("radarr", "Import: "), ("nas", "")] {
+            let start = format!("{start}{}", letter.to_string().repeat(200));
+            let is_it = |item: &&(String, String, u64, String)| {
+                item.1 == service && item.3.starts_with(&start)
+            };
+            let message = &shown.iter().find(is_it).expect(&start).3;
+            assert_eq!(message.chars().count(), MOST, "{message}");
+        }
+    }
+}
+
 #[test]
 fn the_sections_are_read_side_by_side() {
     // Nobody gets an answer before each of the four sections has asked.

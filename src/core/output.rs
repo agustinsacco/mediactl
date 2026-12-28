@@ -150,12 +150,25 @@ pub fn shown_text(text: &str, redactor: &Redactor) -> String {
     redactor.text(&printable(text))
 }
 
-/// The words of an app for a message: one line, and not longer than a message should be.
+/// How long the words of an app in a message can be.
+const MOST_CHARACTERS: usize = 300;
+
+/// The words of an app for a message: one line, and not longer than a message should be. The text can still hold a
+/// secret.
 #[must_use]
 pub fn app_words(text: &str) -> String {
-    const MOST_CHARACTERS: usize = 300;
-    let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    first_words(&words, MOST_CHARACTERS)
+    first_words(&one_line(text), MOST_CHARACTERS)
+}
+
+/// Like `app_words`, for a text that already went through the redactor. No secret is left that the cut could halve, so
+/// a long word keeps its start.
+#[must_use]
+pub fn redacted_words(text: &str) -> String {
+    one_line(text).chars().take(MOST_CHARACTERS).collect()
+}
+
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// The start of a text, without half a word at its end: that can be half a secret, and nothing recognizes it.
