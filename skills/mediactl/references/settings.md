@@ -27,7 +27,7 @@ Exit code 12 means that some items are not as the files say. Each has a `reason`
 | `secret_needed` | The user adds the item or the secret in the app. If the item points to one of the user's own services under another address, add that address to `also_known_as` of the service |
 | `stored_credentials` | The user changes this in Jackett, because it holds a login |
 | `runs_program` | Ask the user, then add `--allow-scripts` |
-| `test_failed` | The item is saved, but switched off. Fix the cause, then apply again |
+| `test_failed` | The item is saved, but switched off. Fix the cause, then apply again. For an indexer of Radarr, the user restarts Radarr before that, because Radarr can remember the failed test |
 | `ambiguous` | The profile has no name and fits more than one. The user gives it a name in the app |
 | `unsupported_change`, `unknown_item`, `different_type` | The user changes it in the app |
 | `stopped` | An earlier change had no clear answer. Run `mediactl config diff` before you apply again |
@@ -37,3 +37,13 @@ Exit code 12 means that some items are not as the files say. Each has a `reason`
 After `unknown_outcome`, also run `mediactl config diff` before another apply.
 
 Jackett needs `admin_password` when it has a password. It is the last one, because it may restart.
+
+## Settings for a new, empty stack
+
+Radarr and Sonarr test their indexers when they are saved, so the indexers must be in Jackett first:
+
+1. `mediactl config apply --dir settings --service jackett --yes`
+2. The user adds the indexers that need a login in Jackett.
+3. `mediactl config apply --dir settings --yes` for the rest.
+
+If Radarr was first and has indexers with `test_failed`: restore Jackett, let the user restart Radarr, then apply again.

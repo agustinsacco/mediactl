@@ -1080,6 +1080,12 @@ fn an_item_whose_test_fails_is_saved_switched_off_and_reported() {
                     .unwrap()
                     .contains("Invalid API Key")
             );
+            // Only Radarr keeps the result of a failed test until it restarts.
+            assert_eq!(
+                item["warnings"].to_string().contains("restart Radarr"),
+                app == "radarr",
+                "{app} {version}"
+            );
             let state = fake.state();
             let saved = state.item("indexer", "Lab");
             for switch in [

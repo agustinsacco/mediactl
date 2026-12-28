@@ -198,7 +198,7 @@ pub fn run(args: &ApplyArgs, runtime: &Runtime) -> Result<Outcome> {
         results.push(
             planned
                 .app
-                .map(|(target, plan)| done.send_all(runtime, &planned.service.name, target, plan)),
+                .map(|(target, plan)| done.send_all(runtime, planned.service, target, plan)),
         );
     }
     let total = done.items.len();
@@ -254,7 +254,7 @@ impl Done {
     fn send_all(
         &mut self,
         runtime: &Runtime,
-        service: &str,
+        service: &Service,
         mut target: Box<dyn Target>,
         plan: Plan,
     ) {
@@ -275,6 +275,12 @@ impl Done {
                         change.warnings.push(
                             "It is saved, but switched off, because its test failed".to_owned(),
                         );
+                        // Checked in both versions: it keeps the empty list of categories in memory.
+                        if service.app == App::Radarr && change.area == "indexer" {
+                            change.warnings.push(
+                                "Radarr can remember the failed test of an indexer. Fix the cause, restart Radarr, then apply again".to_owned(),
+                            );
+                        }
                         Err(error)
                     }
                     Err(error) => {
@@ -283,7 +289,7 @@ impl Done {
                     }
                 };
             }
-            self.add(service, &change, changed, &result);
+            self.add(&service.name, &change, changed, &result);
         }
     }
 
