@@ -279,18 +279,20 @@ impl Library {
             ("POST", ["indexer", "testall"]) => {
                 self.recorded("indexer-testall-after-changed-put.json")
             }
-            ("POST", ["command"]) => {
-                let mut answer = recorded_json(self.app, self.version, "command-search.json");
-                answer["name"] = request.json()["name"].clone();
-                if state.own_searches > 0 {
-                    state.own_searches -= 1;
-                    answer["id"] = 99.into();
-                    answer["trigger"] = "unspecified".into();
-                }
-                Reply::json(&answer).status(201)
-            }
+            ("POST", ["command"]) => self.start_command(&mut state, request),
             (method, parts) => self.file_reply(&mut state, method, parts),
         }
+    }
+
+    fn start_command(&self, state: &mut State, request: &Seen) -> Reply {
+        let mut answer = recorded_json(self.app, self.version, "command-search.json");
+        answer["name"] = request.json()["name"].clone();
+        if state.own_searches > 0 {
+            state.own_searches -= 1;
+            answer["id"] = 99.into();
+            answer["trigger"] = "unspecified".into();
+        }
+        Reply::json(&answer).status(201)
     }
 
     /// What the app says about media files, and the deletion of one.
