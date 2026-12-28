@@ -19,7 +19,8 @@ const KEY_CHARACTERS: usize = 160;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ErrorGroup {
     pub level: Level,
-    /// The newest line of the group: its first line, without the time and the level.
+    /// The newest line of the group: its first line, without the time and the level. When the time is not known, it
+    /// keeps the one that the app wrote.
     pub message: String,
     pub count: u64,
     pub last_at: Option<Timestamp>,
@@ -155,12 +156,21 @@ pub struct Groups {
 impl Groups {
     pub fn add(&mut self, line: &LogLine) {
         let level = line.level.unwrap_or(Level::Error);
-        self.count(level, own_message(&line.text), line.time);
+        let own = own_message(&line.text);
+        let shown = if line.time.is_some() {
+            own
+        } else {
+            message_of(line.text.lines().next().unwrap_or_default())
+        };
+        self.count_as(key(own), level, shown, line.time);
     }
 
     /// `message` must have no secret any more, because it is cut here.
     pub fn count(&mut self, level: Level, message: &str, time: Option<Timestamp>) {
-        let mut key = key(message);
+        self.count_as(key(message), level, message, time);
+    }
+
+    fn count_as(&mut self, mut key: String, level: Level, message: &str, time: Option<Timestamp>) {
         let mut message = redacted_words(message);
         if self.groups.len() >= MAX_GROUPS && !self.groups.contains_key(&key) {
             key = String::new();
@@ -194,6 +204,9 @@ impl Groups {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::redact::Redactor;
+    use crate::logs::reader::Reader;
+    use crate::logs::zone::Clock;
 
     fn grouped(messages: &[(&str, &str)]) -> Vec<(u64, String, String)> {
         let mut groups = Groups::default();
@@ -291,6 +304,28 @@ mod tests {
             .map(|group| (group.count, group.message))
             .collect();
         assert_eq!(found, [(3, format!("Tdarr_Server - P4azGAgUT:{ignoring}"))]);
+    }
+
+    /// Nobody knows the moment of such a line, so the message keeps the local time that the app wrote.
+    #[test]
+    fn a_line_of_an_unknown_zone_keeps_its_own_time_in_the_message() {
+        let clock = Clock::UnknownZone;
+        let now = "2026-12-28T12:00:00Z".parse().unwrap();
+        let redactor = Redactor::new();
+        let mut groups = Groups::default();
+        let mut reader = Reader::new(&clock, Timestamp::MIN, now, &redactor);
+        let log = "[2026-12-28T04:44:14.851] [WARN] Tdarr_Server - 5fpszHc:Ignoring result\n\
+                   [2026-12-28T04:53:14.063] [WARN] Tdarr_Server - lMnyVee:Ignoring result\n";
+        reader.feed(log.as_bytes(), &mut |line| groups.add(&line));
+        reader.finish(&mut |line| groups.add(&line));
+        let expected = ErrorGroup {
+            level: Level::Warning,
+            message: "[2026-12-28T04:53:14.063] [WARN] Tdarr_Server - lMnyVee:Ignoring result"
+                .to_owned(),
+            count: 2,
+            last_at: None,
+        };
+        assert_eq!(groups.sorted(), [expected]);
     }
 
     #[test]
