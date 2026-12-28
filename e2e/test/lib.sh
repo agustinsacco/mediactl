@@ -21,6 +21,8 @@ CONFIG=$USER_HOME/.config/mediactl/config.toml
 STATE=$USER_HOME/.local/state/mediactl
 CACHE=$USER_HOME/.cache/mediactl
 MEDIACTL=$USER_HOME/.local/bin/mediactl
+# The last one is of the stack that runs now.
+SECRET_FILES=("$WORK/secrets.env")
 export TEST RUNS FAILURES CONFIG STATE CACHE
 
 fail() {
@@ -170,7 +172,7 @@ container() { compose ps -q "$1"; }
 # Every secret of the lab against every output of every run. Then the list of what failed.
 finish() {
   PART="the end"
-  python3 "$E2E_DIR/test/leaks.py" "$TEST" "$WORK/secrets.env" "$USER_HOME/.config/mediactl/secrets.json" ||
+  python3 "$E2E_DIR/test/leaks.py" "$TEST" "$USER_HOME/.config/mediactl/secrets.json" "${SECRET_FILES[@]}" ||
     fail "a secret of the lab is in an output"
   log "$(find "$RUNS" -name '*.cmd' | wc -l) runs of mediactl, $(sort -u "$TEST/commands.txt" | wc -l) different commands"
   [ -s "$FAILURES" ] || { log "every check passed"; return 0; }

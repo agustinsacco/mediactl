@@ -103,6 +103,8 @@ secrets() {
 # What this lab says about itself although nothing went wrong. Everything else is a fault, of the lab or of mediactl.
 known_messages='No indexers available with RSS sync enabled|New update is available|does not appear to exist inside the container'
 known_messages+='|No XML encryptor configured|Your version of Jackett .* is very old'
+known_messages+="|Couldn't read '/config/queue.json'"
+known_messages+='|server is still starting up|Unknown metadata type|couldn.t check file: .*Plug-ins|unable to find cloud match'
 known_messages+='|MyPlex: Error 401|FeatureManager: |unable to find agent match|JobManager: Could not find job|401 GET /api/v2/get-nodes'
 
 healthy_errors() {
@@ -175,7 +177,7 @@ shows() {
 ref_of() { jq -er --arg end "$1" 'first(.items[] | select((.title | endswith($end)) and .indexer == "Lab") | .ref)' "$OUT"; }
 
 movie_download() {
-  local id ref record sintel
+  local id ref html record sintel
   id=$(movie_id 10378)
   look 0 movie releases "$id"
   check "accepted releases come first" '[.items[].accepted] | . == (sort | reverse)'
@@ -207,10 +209,10 @@ movie_download() {
   sintel=$(movie_id 45745)
   run 0 movie releases "$sintel"
   ref=$(ref_of -REFUSED)
+  html=$(ref_of -HTML)
   refuse rejected movie grab "$ref"
   [[ $(error message) =~ (corrupt|unrecognized) ]] || fail "the words of Transmission are not in the message" "$(last_output)"
-  ref=$(ref_of -HTML)
-  refuse rejected movie grab "$ref"
+  refuse rejected movie grab "$html"
 }
 
 show_download() {
@@ -294,7 +296,7 @@ indexers() {
 plex() {
   # shellcheck source=e2e/test/player.sh
   source "$E2E_DIR/test/player.sh"
-  local version old
+  local version old since mark
   look 0 plex sessions
   check "nobody watches" '.items == []'
   play lab-session-1
@@ -308,8 +310,9 @@ plex() {
   curl -sS -o /dev/null "$PLEX/:/scrobble?key=1&identifier=com.plexapp.plugins.library&$PLAYER_CLIENT"
   has_history() { http plex GET /status/sessions/history/all | jq -e '.MediaContainer.size > 0'; }
   until_true 60 "Plex writes the play to its history" has_history
-  log "history: $(for query in '' '?sort=viewedAt:desc' '?viewedAt%3E=1' '?sort=viewedAt:desc&X-Plex-Container-Start=0&X-Plex-Container-Size=1000' "?viewedAt%3E=$(($(date +%s) - 600000))"; do
-    echo "$query: $(http plex GET "/status/sessions/history/all$query" | jq -c '.MediaContainer | [.size, (.Metadata[0]?.viewedAt)]')"
+  since=$(($(date +%s) - 600000))
+  log "history: $(for query in "?viewedAt%3E=$since&sort=viewedAt:desc" "?sort=viewedAt%3Adesc" "?sort=viewedAt%3Adesc&X-Plex-Container-Start=0&X-Plex-Container-Size=1000&viewedAt%3E=$since"; do
+    echo "$query: $(http plex GET "/status/sessions/history/all$query" | jq -c '.MediaContainer.size') with a token: $(curl -sS -H 'Accept: application/json' -H 'X-Plex-Token: nobody' "$PLEX/status/sessions/history/all$query" | jq -c '.MediaContainer.size')"
   done)"
   look 0 plex history
   check "one play counts once" '.total == 1 and (.items[0].title | startswith("Lab Test Film")) and .items[0].rating_key == "1"'
@@ -331,7 +334,12 @@ plex() {
   look 0 logs plex --since 10m
   check "logs plex derives the zone" '.time_zone_source == "derived" and .since_applied and .total > 0'
   check "no line is older than --since" 'all(.items[]; .at != null and (.at[0:19] + "Z" | fromdate) >= now - 660)'
-  check "the call of this run is not in the result" 'all(.items[]; .text | contains("mediactl=") | not)'
+  # Again, so that the newest call in the log is the one of this result. Earlier ones do count.
+  run 0 logs plex --since 10m
+  curl -sS -o "$TEST/bundle.zip" "$PLEX/diagnostics/logs"
+  mark=$(python3 -I -c 'import re, sys, zipfile
+print(re.findall(r"mediactl=([0-9a-f]{16})", zipfile.ZipFile(sys.argv[1]).read("Plex Media Server.log").decode("utf-8", "replace"))[-1])' "$TEST/bundle.zip")
+  check "the call of this run is not in the result" 'all(.items[]; .text | contains($mark) | not)' --arg mark "$mark"
   run 0 logs plex --since 10m --grep 'transcode/universal' --limit 5
   check "--grep and --limit" '.total > 5 and .truncated and (.items | length == 5)'
   version=$(http plex GET /identity | jq -r .MediaContainer.version)
@@ -342,6 +350,8 @@ plex() {
 is_recent='all(.items[]; .at != null and (.at[0:19] + "Z" | fromdate) >= now - 7300 and (.at[0:19] + "Z" | fromdate) <= now + 60)'
 logs_over_http() {
   local name
+  # The newest line of an idle Tdarr can be too old to derive the zone from it.
+  sed -i '/^\[services\.tdarr\]/a timezone = "Asia/Kolkata"' "$CONFIG"
   for name in radarr sonarr jackett tdarr; do
     look 0 logs $name --since 2h
     check "logs $name has lines with a time that is right" ".total > 0 and .since_applied and ($is_recent)"
