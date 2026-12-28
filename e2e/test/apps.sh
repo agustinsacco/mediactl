@@ -387,10 +387,30 @@ print(re.findall(r"mediactl=([0-9a-f]{16})", zipfile.ZipFile(sys.argv[1]).read("
 }
 
 is_recent='all(.items[]; .at != null and (.at[0:19] + "Z" | fromdate) >= now - 7300 and (.at[0:19] + "Z" | fromdate) <= now + 60)'
+# Each line of the last result against the time that Docker gave the same line. Only messages that are there once count.
+same_times_as_docker() { # SERVICE LOGGER
+  local answer
+  docker logs --timestamps "$(container "$1")" >"$TEST/docker-times.txt" 2>&1
+  answer=$(python3 -I -c 'import collections, datetime, json, re, sys
+seconds = lambda text: datetime.datetime.fromisoformat(text[:19] + "+00:00").timestamp()
+marker = sys.argv[3] + " - "
+docker = collections.defaultdict(list)
+for line in open(sys.argv[1], errors="replace"):
+    line = re.sub(r"\x1b\[\d*m", "", line)
+    if marker in line: docker[line.split(marker, 1)[1].strip()].append(seconds(line))
+same, wrong = 0, []
+for item in json.load(open(sys.argv[2]))["items"]:
+    found = docker[item["text"].split("\n")[0].partition(marker)[2].strip()]
+    if len(found) != 1: continue
+    if item["at"] and abs(seconds(item["at"]) - found[0]) <= 60: same += 1
+    else: wrong.append([item["at"], found[0], item["text"][:80]])
+print(json.dumps({"same": same, "wrong": wrong[:5]}))' "$TEST/docker-times.txt" "$OUT" "$2")
+  log "$1, compared with the times of Docker: $answer"
+  app "$1: every line has the time that Docker gives it" '.same >= 3 and .wrong == []' <<<"$answer"
+}
+
 logs_over_http() {
   local name
-  # The newest line of an idle Tdarr can be too old to derive the zone from it.
-  sed -i '/^\[services\.tdarr\]/a timezone = "Asia/Kolkata"' "$CONFIG"
   for name in radarr sonarr jackett tdarr; do
     look 0 logs $name --since 2h
     check "logs $name has lines with a time that is right" ".total > 0 and .since_applied and ($is_recent)"
@@ -400,6 +420,11 @@ logs_over_http() {
   check "the zone of Radarr is derived" '.time_zone_source == "derived"'
   run 0 logs jackett --since 2h
   check "Jackett writes its own zone" '.time_zone_source == "source"'
+  # mediactl takes the zone from this. The true time instead of the local one would look like a server in UTC.
+  http tdarr POST /api/v2/get-time-now '{}' | app "Tdarr tells its local time, 5:30 ahead" '. / 1000 - now - 19800 | fabs < 60'
+  run 0 logs tdarr --since 2h --limit 1000
+  check "the zone of Tdarr is derived" '.time_zone_source == "derived"'
+  same_times_as_docker tdarr Tdarr_Server
 }
 
 logs_over_docker() {

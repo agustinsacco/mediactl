@@ -1,5 +1,6 @@
 //! Fake Radarr, Sonarr, Jackett and Tdarr that give their recorded logs.
 
+use jiff::{SignedDuration, Timestamp};
 use serde_json::{Value, json};
 
 use super::apps::{ADMIN_PASSWORD, JACKETT_KEY, RADARR_KEY, TDARR_KEY};
@@ -130,14 +131,24 @@ pub fn tdarr_config(url: &str) -> String {
     format!("[services.tdarr]\nurl = \"{url}\"\napi_key = \"{TDARR_KEY}\"\n")
 }
 
-pub fn tdarr(log: String, date: &'static str) -> FakeApp {
+/// What `get-time-now` answers at this moment in India, as the lab does: the local time in milliseconds, as if it were
+/// UTC.
+pub fn time_in_india(now: Timestamp) -> Reply {
+    let local = now + SignedDuration::from_mins(330);
+    Reply::json(&local.as_millisecond().into())
+}
+
+/// A Tdarr whose clock stands still. `time_now` is its answer to `get-time-now`.
+pub fn tdarr(log: String, now: Timestamp, time_now: Reply) -> FakeApp {
+    let date = now.strftime("%a, %d %b %Y %H:%M:%S GMT").to_string();
     FakeApp::start(move |request| {
         if request.header("x-api-key") != Some(TDARR_KEY) {
             return Reply::json(&json!({"status": 401, "message": "No auth token provided"}))
                 .status(401);
         }
-        match request.path() {
-            "/api/v2/get-server-log" => Reply::text(200, &log).header("Date", date),
+        match (request.method.as_str(), request.path()) {
+            ("GET", "/api/v2/get-server-log") => Reply::text(200, &log).header("Date", &date),
+            ("POST", "/api/v2/get-time-now") => time_now.clone().header("Date", &date),
             _ => Reply::text(404, ""),
         }
     })

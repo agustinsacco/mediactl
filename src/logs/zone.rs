@@ -19,7 +19,7 @@ pub enum ZoneSource {
     Source,
     /// `timezone` of the service.
     Config,
-    /// The newest line, against the time at which it was written.
+    /// A local time of the app, against the moment that it stands for.
     Derived,
 }
 
@@ -61,6 +61,31 @@ impl Clock {
         configured: Option<&TimeZone>,
         written: Option<Timestamp>,
     ) -> Self {
+        Self::choose_with(newest, configured, |local| derive(local, written?))
+    }
+
+    /// For an app that tells its local time and the moment of its answer. `ask` is called only when the zone depends on
+    /// it. The age of the newest line does not matter, but a zone that puts it in the future is wrong.
+    #[must_use]
+    pub fn choose_by_app(
+        newest: Option<Stamp>,
+        configured: Option<&TimeZone>,
+        ask: impl FnOnce() -> Option<(DateTime, Timestamp)>,
+    ) -> Self {
+        Self::choose_with(newest, configured, |newest| {
+            let (local, now) = ask()?;
+            let zone = derive(local, now)?;
+            let written = zone.to_timestamp(newest).ok()?;
+            let is_past = written.as_second() - now.as_second() <= TOLERANCE_SECONDS;
+            is_past.then_some(zone)
+        })
+    }
+
+    fn choose_with(
+        newest: Option<Stamp>,
+        configured: Option<&TimeZone>,
+        derived: impl FnOnce(DateTime) -> Option<TimeZone>,
+    ) -> Self {
         let local = match newest {
             None => return Self::Timeless,
             Some(Stamp::Zoned(_)) => {
@@ -76,7 +101,7 @@ impl Clock {
                 source: ZoneSource::Config,
             };
         }
-        match written.and_then(|written| derive(local, written)) {
+        match derived(local) {
             Some(zone) => Self::Local {
                 zone,
                 source: ZoneSource::Derived,
@@ -117,9 +142,9 @@ impl Clock {
     }
 }
 
-/// The zone in which `local` is the moment `written`.
-fn derive(local: DateTime, written: Timestamp) -> Option<TimeZone> {
-    let ahead = as_utc(local).as_second() - written.as_second();
+/// The zone in which `local` is this `moment`.
+fn derive(local: DateTime, moment: Timestamp) -> Option<TimeZone> {
+    let ahead = as_utc(local).as_second() - moment.as_second();
     let steps = (ahead + STEP_SECONDS / 2).div_euclid(STEP_SECONDS);
     let offset = steps * STEP_SECONDS;
     let [west, east] = FARTHEST_SECONDS;

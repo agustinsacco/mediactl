@@ -140,7 +140,7 @@ impl Coverage {
         }
         let mut notes = Vec::new();
         if self.zone_source == Some(ZoneSource::Derived) {
-            notes.push("! The time zone is derived from the newest line. Times from before a change of daylight saving time are one hour off. Set timezone on the service".to_owned());
+            notes.push("! The time zone is derived. Times from before a change of daylight saving time are one hour off. Set timezone on the service".to_owned());
         }
         match (self.reaches_since, self.oldest_at) {
             (Some(true), _) => {}
@@ -466,7 +466,8 @@ impl Reading<'_, '_> {
     }
 
     fn tdarr(&self, service: &Service, on_line: &mut OnLine<'_>) -> Result<Coverage> {
-        let answer = TdarrClient::new(self.runtime, service)?.server_log()?;
+        let client = TdarrClient::new(self.runtime, service)?;
+        let answer = client.server_log()?;
         // Tdarr gives the end of its log, and that can start in the middle of a line.
         let first = answer.body.split(|byte| *byte == b'\n').next();
         let log = if first.is_some_and(|line| first_stamp(line, self.now).is_none()) {
@@ -474,10 +475,11 @@ impl Reading<'_, '_> {
         } else {
             &answer.body
         };
-        let clock = Clock::choose(
+        // An idle Tdarr writes about one line an hour, so the date of the answer tells nothing about the newest line.
+        let clock = Clock::choose_by_app(
             newest_local_stamp(log, self.now),
             self.target.time_zone(),
-            answer.date(),
+            || client.local_time(),
         );
         Ok(self.bytes(&clock, log, on_line))
     }

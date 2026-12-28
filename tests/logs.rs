@@ -7,6 +7,7 @@ use std::fs;
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
+use jiff::{SignedDuration, Timestamp};
 use mediactl::core::error::ErrorKind;
 use mediactl::logs::{Target, errors_since};
 use serde_json::{Value, json};
@@ -14,12 +15,11 @@ use support::apps::{ADMIN_PASSWORD, JACKETT_KEY, RADARR_KEY, TDARR_KEY};
 use support::home::write;
 use support::logs::{
     arr_config, arr_with_files, arr_with_table, jackett, jackett_config, recorded_arr, tdarr,
-    tdarr_config,
+    tdarr_config, time_in_india,
 };
 use support::plex::{
     EARLY_LINE, LINES_BETWEEN, LateBundles, OWN_REQUEST, VERSIONS, bundle, config as plex_config,
-    fixture, fixture_text, http_date, patient_config, recorded, with_late_lines, with_log,
-    with_mark,
+    fixture, fixture_text, patient_config, recorded, with_late_lines, with_log, with_mark,
 };
 use support::spaced::{SPACED_SECRET, around_the_cut, assert_no_part};
 use support::{Clock, FakeApp, Home, Input, Reply, Run};
@@ -433,14 +433,114 @@ fn the_recorded_log_of_jackett_has_its_zone() {
     );
 }
 
+/// The recorded log, read so long after its newest line. Nothing happened in between.
+fn recorded_tdarr(
+    version: &str,
+    idle_minutes: i64,
+    time_now: impl FnOnce(Timestamp) -> Reply,
+) -> FakeApp {
+    let recorded = fixture("tdarr", version, "facts.json")["utc_now"].clone();
+    let recorded: Timestamp = recorded.as_str().unwrap().parse().unwrap();
+    let now = recorded + SignedDuration::from_mins(idle_minutes);
+    let log = fixture_text("tdarr", version, "server-log.txt");
+    tdarr(log, now, time_now(now))
+}
+
+fn tdarr_logs(app: &FakeApp, more: &str) -> Run {
+    let home = Home::with_config(&(tdarr_config(&app.url) + more));
+    run_at(
+        &home,
+        "2026-12-28T01:00:00Z",
+        &["logs", "tdarr", "--since", "24h"],
+    )
+}
+
+/// The time of the last line in each recording. The lab was in India, 5:30 ahead of UTC.
+const NEWEST_OF_TDARR: [(&str, &str); 2] = [
+    ("oldest", "2026-12-27T23:22:32.504Z"),
+    ("latest", "2026-12-27T23:24:03.467Z"),
+];
+
+#[test]
+fn an_idle_tdarr_has_the_right_times() {
+    for (version, newest) in NEWEST_OF_TDARR {
+        // At a multiple of 15 minutes, the age of the line looks like a part of the zone.
+        for idle_minutes in [0, 15, 45, 60, 67, 600] {
+            let app = recorded_tdarr(version, idle_minutes, time_in_india);
+            let run = tdarr_logs(&app, "");
+            assert_eq!(coverage(&run)[0], "derived", "{version} {idle_minutes}");
+            assert_eq!(
+                times(&run).last(),
+                Some(&newest),
+                "{version} {idle_minutes}"
+            );
+        }
+    }
+}
+
+#[test]
+fn without_the_clock_of_tdarr_its_zone_is_not_known() {
+    let answers = [
+        Reply::text(404, ""),
+        Reply::text(401, ""),
+        Reply::text(500, ""),
+        Reply::dropped(),
+        Reply::html(),
+        Reply::text(200, ""),
+        Reply::text(200, "now"),
+        Reply::json(&json!("1798435766836")),
+        Reply::json(&json!({"time": 1_798_435_766_836_i64})),
+        Reply::json(&json!(null)),
+        Reply::json(&json!(-1)),
+        Reply::json(&json!(0)),
+        Reply::json(&json!(i64::MIN)),
+        Reply::json(&json!(i64::MAX)),
+        Reply::json(&json!(1e300)),
+    ];
+    for (version, _) in NEWEST_OF_TDARR {
+        for answer in &answers {
+            // With a newest line of this moment, the old guess would find a zone.
+            let app = recorded_tdarr(version, 0, |_| answer.clone());
+            let run = tdarr_logs(&app, "");
+            let [zone, applied, ..] = coverage(&run);
+            assert_eq!((zone, applied), (json!(null), json!(false)), "{answer:?}");
+            assert_ne!(run.json["total"], 0, "{answer:?}");
+        }
+    }
+}
+
+/// A clock that gives the true time would look like a server in UTC.
+#[test]
+fn a_zone_that_puts_the_newest_line_of_tdarr_in_the_future_is_wrong() {
+    let true_time = |now: Timestamp| Reply::json(&now.as_millisecond().into());
+    for (version, _) in NEWEST_OF_TDARR {
+        let run = tdarr_logs(&recorded_tdarr(version, 0, true_time), "");
+        let [zone, applied, ..] = coverage(&run);
+        assert_eq!((zone, applied), (json!(null), json!(false)), "{version}");
+    }
+}
+
+#[test]
+fn tdarr_is_asked_for_its_time_only_when_that_helps() {
+    let read_log = "GET /api/v2/get-server-log".to_owned();
+    for (version, newest) in NEWEST_OF_TDARR {
+        let app = recorded_tdarr(version, 60, time_in_india);
+        tdarr_logs(&app, "");
+        let ask = "POST /api/v2/get-time-now {}".to_owned();
+        assert_eq!(app.lines(), [read_log.clone(), ask]);
+
+        let app = recorded_tdarr(version, 60, time_in_india);
+        let run = tdarr_logs(&app, "timezone = \"Asia/Kolkata\"\n");
+        assert_eq!(coverage(&run)[0], "config");
+        assert_eq!(times(&run).last(), Some(&newest));
+        assert_eq!(app.lines(), std::slice::from_ref(&read_log));
+    }
+}
+
 #[test]
 fn the_recorded_log_of_tdarr_is_read() {
     for version in VERSIONS {
-        let date = http_date(&fixture("tdarr", version, "facts.json")["utc_now"]);
-        let app = tdarr(
-            fixture_text("tdarr", version, "server-log.txt"),
-            date.leak(),
-        );
+        let app = recorded_tdarr(version, 0, time_in_india);
         let home = Home::with_config(&tdarr_config(&app.url));
         let run = run_at(
             &home,
@@ -470,7 +570,8 @@ fn a_line_of_tdarr_without_its_start_is_not_shown() {
     let log = format!(
         "{half} is wrong ERROR\n[2026-06-15T10:00:00.000] [ERROR] Tdarr_Server - x\n    at y\n"
     );
-    let app = tdarr(log, "Mon, 15 Jun 2026 03:07:00 GMT");
+    let now = "2026-06-15T03:07:00Z".parse().unwrap();
+    let app = tdarr(log, now, Reply::text(404, ""));
     let home = Home::with_config(&tdarr_config(&app.url));
     let run = run_at(&home, "2026-06-15T00:00:00Z", &["logs", "tdarr"]);
     assert_eq!(coverage(&run)[0], Value::Null, "the zone is not known");
@@ -566,10 +667,7 @@ fn a_time_at_the_end_of_all_times_is_read_by_every_source() {
         support::plex::recorded("latest"),
         jackett("latest"),
     ];
-    let tdarr = tdarr(
-        fixture_text("tdarr", "latest", "server-log.txt"),
-        "Sun, 27 Dec 2026 23:30:00 GMT",
-    );
+    let tdarr = recorded_tdarr("latest", 0, time_in_india);
     let home = Home::with_config(&format!(
         "{}{}{}{}[logs.sources.nas]\nfile = \"nas.log\"\n[logs.sources.app]\ncommand = [\"give-log\"]\n",
         arr_config("radarr", &radarr.url),
@@ -598,7 +696,8 @@ fn an_empty_log_is_not_an_error() {
     assert_eq!((run.code, &run.json["items"]), (0, &json!([])));
     let text = home.run(&["logs", "radarr", "-o", "text"]).out;
     assert!(text.starts_with("No lines\n"), "{text}");
-    let app = tdarr(String::new(), NOON);
+    let now = "2026-06-15T12:00:00Z".parse().unwrap();
+    let app = tdarr(String::new(), now, time_in_india(now));
     let run = Home::with_config(&tdarr_config(&app.url)).run(&["logs", "tdarr"]);
     assert_eq!((run.code, &run.json["total"]), (0, &json!(0)));
 }

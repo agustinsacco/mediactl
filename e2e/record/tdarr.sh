@@ -184,6 +184,7 @@ POST cancel-worker-item {"data": {"nodeID": "none", "workerID": "none", "cause":
 POST update-node {"data": {"nodeID": "none", "nodeUpdates": {}}}
 LIST
 )"
+rec tdarr time-now.json POST /api/v2/get-time-now "${json_type[@]}" --data '{}'
 rec tdarr server-log.txt GET /api/v2/get-server-log
 tail -n 40 "$RAW/tdarr/server-log.txt" >"$WORK/tail.txt" && mv "$WORK/tail.txt" "$RAW/tdarr/server-log.txt"
 fact tdarr utc_now "\"$(date -u +%FT%TZ)\""

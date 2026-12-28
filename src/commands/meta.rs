@@ -88,7 +88,7 @@ pub const CHANGED_IF_KNOWN: Field = field(
 pub const TIME_ZONE_SOURCE: Field = field(
     "time_zone_source",
     "string|null",
-    "Where the zone of the log times comes from. derived: from the newest line, so lines from before a change of daylight saving time are one hour off. null: not known",
+    "Where the zone of the log times comes from. derived: worked out from a local time of the app, so lines from before a change of daylight saving time are one hour off. null: not known",
 )
 .one_of(&["source", "config", "derived"]);
 pub const SINCE_APPLIED: Field = field(

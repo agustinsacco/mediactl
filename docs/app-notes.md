@@ -290,7 +290,8 @@ The question was: does a cancelled worker report its error after the file was qu
 
 - Numbers such as `start` and `lastTranscodeDate` are Unix milliseconds.
 - **Lines in a job report end their time with `Z`, but it is local time** (both). A job that started at 21:54:58 UTC has lines that say `03:25:01Z`. Do not trust the `Z`.
-- The server log is local time with no zone.
+- The server log is local time with no zone. An idle server writes about one line an hour, so the age of its newest line can be anything.
+- `POST get-time-now` with `{}` gives the **local time as a number of milliseconds**, not the time since 1970: a server at UTC-5 was exactly 5 hours behind. Seen on a real 3.14. The code of 2.17.01 does the same: it takes `getTimezoneOffset()` from `getTime()`. The `Date` header of the answer is in UTC, so the difference is the offset of the server. In latest with a login it needs the key.
 
 ### Secrets
 
