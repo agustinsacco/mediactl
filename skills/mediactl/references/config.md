@@ -61,6 +61,7 @@ The config and its directory must not be writable by other users. A config that 
 | `logs = { docker = "transmission" }` | Where the log is. Also `{ kubernetes = { namespace = "media", target = "deploy/plex" } }`, `{ journald = "plexmediaserver" }`, `{ file = "/var/log/app.log" }` or `{ command = ["program", "argument"] }` |
 | `also_known_as = ["http://jackett:9117"]` | The address that other apps use for this service. `config apply` needs it to fill in a secret |
 | `plex_tv = false` | Plex: never ask plex.tv |
+| `stalled_after_seconds = 172800` | Transmission: how long a torrent tries without any data before it counts as stalled. The default is 24 hours |
 | `timeout_seconds = 60` | For a slow app. The default is 30 |
 
 ## Optional parts

@@ -205,6 +205,7 @@ command = ["ssh", "nas", "cat /proc/mdstat"]
 | `.timeout_seconds` | 30 |
 | `.timezone` | `Area/City` of the app, for logs in local time |
 | `.plex_tv` | `true`; Plex only |
+| `.stalled_after_seconds` | 86400, at most 30 days; Transmission only, see `torrents` |
 | `.logs` | one log source, see Logs |
 | `.defaults.profile`, `.defaults.root_folder` | Radarr and Sonarr only |
 | `guard.*` | `tdarr`, `plex`, `node`, `quiet_seconds` 300, `interval_seconds` 60, `cancel_running` false, `cpu_command`, `max_cpu_percent`, `resume_cpu_percent`, `refresh_plex_seconds` (off) |
@@ -240,7 +241,7 @@ Service names match `^[a-z][a-z0-9-]{0,40}$`. The environment name is `MEDIACTL_
 | `errors [--since 24h] [--service S] [--limit N]` | Everything that went wrong, grouped and counted, see below |
 | `queue [--service S] [--limit N]` | Radarr and Sonarr queues with progress, ETA and messages, stuck items first. It reads every page and includes items that the app can't match. A season pack is one item. When the queue changes between two pages it is read again, at most three times in all; after that the service has a `problem`, because items could be missing |
 | `queue retry <id> --service S` M | Remove from the client with its data, blocklist, search again. The result has `removed`, `blocklisted` and `search_started`; `null` means that it is not known. When a step after the removal fails, the exit is `partial`. An item that the app can't match is `not_found`, and nothing is changed. When the removal gets no answer, the hint names the queue and the search to start if the item is gone |
-| `torrents` | Progress, state, rates, peers, ratio, error |
+| `torrents` | Progress, state, rates, peers, ratio, error, and in `stalled` why a torrent is stalled, see below |
 | `indexers [--service S]` M | Runs the app's own test of every indexer. It is `mutating` because the app records the result. A disabled indexer is not tested: `passed` is `null` |
 | `history [--service S] [--since 7d] [--type T] [--limit N]` | `grabbed`, `imported`, `failed`, `deleted`, `renamed`, `ignored` |
 | `logs <service\|source> [--since 1h] [--grep RE] [--errors] [--limit 200]` | From the configured or built-in source. Says so when the source can't reach back to `--since` |
@@ -252,13 +253,15 @@ Service names match `^[a-z][a-z0-9-]{0,40}$`. The environment name is `MEDIACTL_
 |---|---|
 | `health` | What Radarr and Sonarr say about themselves, without notices, and the warnings that `status` shows for the others |
 | `queue` | Stuck downloads |
-| `torrent` | Torrents with an error, grouped by the error |
+| `torrent` | Torrents with an error, grouped by the error, and each stalled torrent |
 | `check` | Failed checks. `errors` runs them |
-| `download` | Failed downloads since `--since`. A season pack counts once |
+| `download` | Failed downloads since `--since`. A season pack counts once. One that was given up with a request ("Manually marked as failed"), as `queue retry` does, is no failure. `history` keeps it |
 | `encode` | Files in error and failed jobs since `--since`, grouped by cause. A job that was only cancelled, and whose file is not in error, is no failure. The reports of the first 40 are read, and the rest is one item with their number |
 | `guard` | Warnings of the guard since `--since` |
 | `log` | Warnings and errors since `--since` in every log source, without known harmless lines |
 
+- **A torrent is stalled** when Transmission tries to download it and got no data for `stalled_after_seconds` (24 hours, so that a seeder that is online only in the evening is no alarm). The time starts at the last data or at the last start, whichever is later. Transmission sets the start when a slot gets free, so waiting for a slot never counts. A restart of Transmission sets it too, so for a torrent that never had any data the time of all its runs counts. When Transmission does not tell one of these times, the torrent is not called stalled.
+- `errors` shows stalled torrents in `torrent` and not in `queue`, so that it logs in to Transmission once: an old Transmission locks everybody out after 100 failed logins. It also finds torrents there that no app has in its queue.
 - `health`, `queue` and `torrent` are wrong now, whatever `--since` is, and their `last_at` is `null`.
 - `sections` lists everything that was read: `{section, service, problem}` and the four fields of a log. A section that can't be read is a `problem` there and never silence.
 - `ok` is true, and the exit is 0, only when nothing was found and every section was read. A log that does not reach back to `--since` is not a problem: `reaches_since` and the text say it.

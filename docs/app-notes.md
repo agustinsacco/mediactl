@@ -88,6 +88,7 @@ What the apps really do, checked against real containers. The lab in `e2e/` prod
 - Not seen in a run, from source: the status `error`, and the states `importing`, `imported`, `failedPending`, `failed`, `ignored`. Newer Radarr versions also have `importBlocked`, which 5.0.3 does not know.
 - `DELETE /queue/<id>?removeFromClient=true&blocklist=true`: 200 with an **empty body**, a `downloadFailed` event ("Manually marked as failed") and a blocklist entry (both).
 - The same with both options `false`: 200, and a `downloadIgnored` event.
+- **"Manually marked as failed" always comes from a request to the API** (source, all four versions): the removal with `blocklist=true`, and `POST /history/failed/<id>`. A failure that the app finds itself says "Failed download detected", "Encrypted download detected", or the words of the download client.
 
 ### History
 
@@ -129,6 +130,15 @@ An unknown command name gives 500 "Sequence contains no matching element" (both)
 | `torrent-get` without fields | "no fields specified" | "no fields specified" | not checked |
 | `session-set` with an unknown key | "success" | "success" | not checked |
 | `session-set` with a wrong type | "success" | "success" | empty `result`, no error |
+
+### Times of a torrent
+
+From the source of 3.00, 4.0.6 and 4.1.5:
+
+- `activityDate` is the last time that data of the torrent came or went, also from a web seed. It is 0 when there never was any. It survives a restart. Metadata of a magnet link does not count.
+- `startDate` is set at each start: when somebody starts it, when the queue gives it a slot, and when Transmission itself starts.
+- `secondsDownloading` counts only while it runs, not in the queue, and survives a restart.
+- `isStalled` is not useful here: it needs `queue-stalled-enabled`, and its limit is a setting (30 minutes).
 
 ### Settings
 

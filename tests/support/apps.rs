@@ -71,6 +71,18 @@ pub fn arr_reply(app: &str, request: &Seen) -> Reply {
     }
 }
 
+/// An old Transmission without a login that has these torrents.
+pub fn transmission_with(torrents: Value) -> FakeApp {
+    FakeApp::start(move |request| {
+        let session = "session-0000000000000001";
+        if request.header("x-transmission-session-id") != Some(session) {
+            return Reply::text(409, "").header("X-Transmission-Session-Id", session);
+        }
+        assert_eq!(request.json()["method"], "torrent-get");
+        Reply::json(&json!({"result": "success", "arguments": {"torrents": torrents}}))
+    })
+}
+
 /// `is_json_rpc`: version 4.1 or later. The session ID changes after `calls_per_session` calls.
 pub fn transmission(is_json_rpc: bool, calls_per_session: usize) -> FakeApp {
     // Which session is valid, and how many calls it has left.

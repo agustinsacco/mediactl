@@ -18,6 +18,9 @@ use super::secret::{SecretRef, SecretSource};
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 /// For `[checks]` and log sources.
 const DEFAULT_COMMAND_TIMEOUT: Duration = Duration::from_secs(60);
+/// A seeder that is online only in the evening is back within a day.
+const DEFAULT_STALLED_AFTER: Duration = Duration::from_hours(24);
+const MOST_SECONDS: u64 = 86_400;
 
 static SERVICE_NAME: LazyLock<Regex> = LazyLock::new(|| {
     // Invariant: the pattern is a constant, and a test uses it.
@@ -55,6 +58,8 @@ pub struct Service {
     pub time_zone: Option<TimeZone>,
     /// Whether `plex users` may ask plex.tv.
     pub plex_tv: bool,
+    /// How long a torrent of Transmission tries without any data before it counts as stalled.
+    pub stalled_after: Duration,
     pub logs: Option<LogSource>,
     pub defaults: AddDefaults,
     pub ca_file: Option<PathBuf>,
@@ -162,6 +167,7 @@ struct RawService {
     timeout_seconds: Option<u64>,
     timezone: Option<String>,
     plex_tv: Option<bool>,
+    stalled_after_seconds: Option<u64>,
     logs: Option<RawLogSource>,
     defaults: Option<AddDefaults>,
 }
@@ -407,6 +413,9 @@ impl RawService {
         if self.plex_tv.is_some() && app != App::Plex {
             return wrong(at(".plex_tv"), "only plex has it");
         }
+        if self.stalled_after_seconds.is_some() && app != App::Transmission {
+            return wrong(at(".stalled_after_seconds"), "only transmission has it");
+        }
         if self.defaults.is_some() && !matches!(app, App::Radarr | App::Sonarr) {
             return wrong(at(".defaults"), "only radarr and sonarr have it");
         }
@@ -440,6 +449,12 @@ impl RawService {
             )?,
             time_zone,
             plex_tv: self.plex_tv.unwrap_or(true),
+            stalled_after: seconds_up_to(
+                30 * MOST_SECONDS,
+                &at(".stalled_after_seconds"),
+                self.stalled_after_seconds,
+                DEFAULT_STALLED_AFTER,
+            )?,
             logs: self
                 .logs
                 .map(|raw| raw.check(&at(".logs"), directory, true))
@@ -486,10 +501,14 @@ fn check_proxy(text: &str) -> std::result::Result<(), String> {
 }
 
 fn seconds(at: &str, value: Option<u64>, default: Duration) -> Checked<Duration> {
+    seconds_up_to(MOST_SECONDS, at, value, default)
+}
+
+fn seconds_up_to(most: u64, at: &str, value: Option<u64>, default: Duration) -> Checked<Duration> {
     match value {
         None => Ok(default),
-        Some(value @ 1..=86_400) => Ok(Duration::from_secs(value)),
-        Some(_) => wrong(at, "use a number of seconds from 1 to 86400"),
+        Some(value) if (1..=most).contains(&value) => Ok(Duration::from_secs(value)),
+        Some(_) => wrong(at, format!("use a number of seconds from 1 to {most}")),
     }
 }
 
@@ -808,6 +827,7 @@ enabled = false
 url = "http://192.0.2.10:9091/transmission/rpc"
 username = "admin"
 logs = { docker = "transmission", timeout_seconds = 5 }
+stalled_after_seconds = 172800
 [services.jackett]
 url = "http://192.0.2.10:9117"
 also_known_as = ["http://jackett:9117/"]
@@ -868,6 +888,9 @@ command = ["ssh", "nas", "cat /proc/mdstat"]
         let plex = config.service("plex").unwrap();
         assert_eq!(plex.timeout, Duration::from_secs(10));
         assert!(!plex.plex_tv && plex.time_zone.is_some());
+        let transmission = config.service("transmission").unwrap();
+        assert_eq!(transmission.stalled_after, Duration::from_hours(48));
+        assert_eq!(plex.stalled_after, Duration::from_hours(24), "the default");
         let jackett = config.service("jackett").unwrap();
         assert_eq!(jackett.also_known_as, ["http://jackett:9117"]);
         assert_eq!(jackett.logs.as_ref().unwrap().kind, LogSourceKind::Api);
@@ -885,6 +908,14 @@ command = ["ssh", "nas", "cat /proc/mdstat"]
             ("token = \"x\"", "services.radarr.token"),
             ("plex_tv = true", "services.radarr.plex_tv"),
             ("timeout_seconds = 0", "services.radarr.timeout_seconds"),
+            (
+                "stalled_after_seconds = 60",
+                "services.radarr.stalled_after_seconds",
+            ),
+            (
+                "[services.transmission]\nurl = \"http://h\"\nstalled_after_seconds = 2592001",
+                "services.transmission.stalled_after_seconds",
+            ),
             ("timezone = \"Mars/Base\"", "services.radarr.timezone"),
             ("proxy = \"http://u:p@h\"", "services.radarr.proxy"),
             ("type = \"plexx\"", "services.radarr.type"),

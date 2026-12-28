@@ -173,16 +173,27 @@ impl Section<'_> {
             .collect())
     }
 
-    /// One tracker that is down is one item, however many torrents it has.
+    /// One tracker that is down is one item, however many torrents it has. A stalled torrent is an item of its own. It is
+    /// here and not with the queue, so that a wrong login reaches Transmission once in a run.
     fn torrents(&self, runtime: &Runtime, service: &Service) -> Result<Vec<Entry>> {
         let torrents = TransmissionClient::connect(runtime, service)?.torrents(runtime)?;
         Ok(torrents
             .iter()
             .filter_map(|torrent| {
-                let error = torrent.error.as_deref()?;
+                let entry = match (&torrent.error, torrent.stalled(service.stalled_after)) {
+                    (Some(error), _) => {
+                        self.entry(runtime, error, &format!("{error}: {}", torrent.name))
+                    }
+                    (None, Some(reason)) => {
+                        let group = torrent.hash.as_deref().unwrap_or(&torrent.name);
+                        let message = format!("stalled, {reason}: {}", torrent.name);
+                        self.entry(runtime, group, &message)
+                    }
+                    (None, None) => return None,
+                };
                 Some(Entry {
                     torrent: torrent.hash.as_deref().map(str::to_lowercase),
-                    ..self.entry(runtime, error, &format!("{error}: {}", torrent.name))
+                    ..entry
                 })
             })
             .collect())
@@ -199,6 +210,7 @@ impl Section<'_> {
         let mut seen = HashSet::new();
         let failed = events.iter().filter(|event| {
             event.kind == Some("failed")
+                && !event.was_given_up()
                 && event
                     .download_id
                     .as_ref()

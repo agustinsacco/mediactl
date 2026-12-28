@@ -31,6 +31,10 @@ pub const TYPE_NAMES: [&str; 6] = [
     TYPES[0].0, TYPES[1].0, TYPES[2].0, TYPES[3].0, TYPES[4].0, TYPES[5].0,
 ];
 
+/// The app writes this only for a request of its API: a removal with a block, as `queue retry` sends, and "Mark as
+/// failed" in its pages. A failure that it finds itself has other words.
+const GIVEN_UP: &str = "Manually marked as failed";
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct HistoryRecord {
@@ -67,6 +71,13 @@ pub struct Event {
     pub client: Option<String>,
     /// Why, for a failure, a deletion or an ignored download.
     pub message: Option<String>,
+}
+
+impl Event {
+    /// Whether somebody gave this download up on purpose, so that it is no failure.
+    pub fn was_given_up(&self) -> bool {
+        self.kind == Some("failed") && self.message.as_deref() == Some(GIVEN_UP)
+    }
 }
 
 impl ArrClient {

@@ -99,12 +99,12 @@ fn the_recorded_apps_show_their_health_queue_failures_and_log() {
         let run = run(&home, &["errors"]);
         assert_eq!((run.code, &run.json["ok"]), (20, &json!(false)));
         assert_eq!(run.err, "", "a report that found something is no error");
-        assert_eq!(kinds(&run), ["health", "queue", "download", "log"]);
+        // The recorded failures were all given up with a request, like the one of `queue retry`.
+        assert_eq!(kinds(&run), ["health", "queue", "log"]);
         for (kind, service, _, message) in found(&run) {
             let expected = match kind.as_str() {
                 "health" => ["No indexers", "You are using docker", "New update"].as_slice(),
                 "queue" => &["Sample"],
-                "download" => &["Manually marked as failed"],
                 _ => &["Request Failed", "Unable to retrieve"],
             };
             assert!(
@@ -191,7 +191,7 @@ fn a_service_that_is_down_is_said_once_and_hides_nothing() {
         arr_config("sonarr", &sonarr.url)
     ));
     let result = run(&home, &["errors"]);
-    assert_eq!(kinds(&result), ["health", "queue", "download", "log"]);
+    assert_eq!(kinds(&result), ["health", "queue", "log"]);
     assert!(found(&result).iter().all(|item| item.1 == "sonarr"));
     let text = run(&home, &["errors", "-o", "text"]).out;
     let lines: Vec<&str> = text
@@ -293,6 +293,90 @@ fn a_failed_season_pack_counts_once() {
     assert_eq!(result.json["items"][0]["last_at"], "2026-12-27T23:00:04Z");
     let later = run(&home, &["errors", "--since", "2026-12-27T23:30:00Z"]);
     assert_eq!((later.code, &later.json["total"]), (0, &json!(0)));
+}
+
+#[test]
+fn a_download_that_was_given_up_on_purpose_is_no_failure() {
+    let event = |id: u32, message: &str| {
+        json!({
+            "id": id, "movieId": id, "sourceTitle": format!("Film.{id}"), "downloadId": format!("{id}"),
+            "date": format!("2026-12-27T23:00:0{id}Z"), "eventType": "downloadFailed", "data": {"message": message}
+        })
+    };
+    let events = json!([
+        event(1, "Manually marked as failed"),
+        event(2, "Failed download detected"),
+        event(3, "Encrypted download detected"),
+        event(4, "The client says: Manually marked as failed"),
+        event(5, "")
+    ]);
+    let radarr = FakeApp::start(move |request| match request.path() {
+        "/api/v3/history/since" => Reply::json(&events),
+        _ => quiet(request),
+    });
+    let home = Home::with_config(&arr_config("radarr", &radarr.url));
+    let messages: Vec<String> = found(&run(&home, &["errors"]))
+        .into_iter()
+        .map(|item| item.3)
+        .collect();
+    assert_eq!(
+        messages,
+        [
+            "Film.5",
+            "Film.4: The client says: Manually marked as failed",
+            "Film.3: Encrypted download detected",
+            "Film.2: Failed download detected",
+        ]
+    );
+    let history = run(&home, &["history", "--type", "failed"]);
+    assert_eq!(history.json["total"], 5, "the history keeps it");
+}
+
+/// Two days before `NOW`, in Unix seconds.
+const TWO_DAYS_AGO: i64 = 1_798_243_200;
+
+#[test]
+fn each_stalled_torrent_is_an_item_and_a_waiting_one_is_none() {
+    let torrent = |id: u32, name: &str, status: u32, error: &str| {
+        json!({
+            "id": id, "hashString": format!("{id}"), "name": name, "status": status, "peersConnected": 0,
+            "metadataPercentComplete": 1, "startDate": TWO_DAYS_AGO, "activityDate": 0, "secondsDownloading": 0,
+            "error": u8::from(!error.is_empty()) * 2, "errorString": error
+        })
+    };
+    let mut magnet = torrent(2, "magnet", 4, "");
+    magnet["metadataPercentComplete"] = 0.into();
+    let torrents = json!([
+        torrent(1, "Film.1", 4, ""),
+        magnet,
+        torrent(3, "Film.3", 3, ""),
+        torrent(4, "Film.4", 4, "Tracker is down"),
+        torrent(5, "Film.5", 0, "")
+    ]);
+    let fake = apps::transmission_with(torrents);
+    let config = |line: &str| {
+        Home::with_config(&format!(
+            "[services.transmission]\nurl = \"{}/transmission/rpc\"\n{line}",
+            fake.url
+        ))
+    };
+    let messages = |home: &Home| -> Vec<String> {
+        let result = run(home, &["errors"]);
+        let items = found(&result).into_iter();
+        items.map(|item| item.3).collect()
+    };
+    assert_eq!(
+        messages(&config("")),
+        [
+            "stalled, no data for 2d, and no peers: Film.1",
+            "stalled, no metadata yet after 2d, and no peers: magnet",
+            "Tracker is down: Film.4",
+        ]
+    );
+    assert_eq!(
+        messages(&config("stalled_after_seconds = 259200\n")),
+        ["Tracker is down: Film.4"]
+    );
 }
 
 fn tdarr_config(tdarr: &FakeTdarr) -> String {

@@ -877,6 +877,52 @@ fn torrents_works_with_both_protocols() {
 }
 
 #[test]
+fn a_stalled_torrent_says_why_in_both_protocols() {
+    // Two days before the clock of the tests.
+    let start = 1_781_352_000;
+    let old = json!([
+        {"id": 1, "name": "seeds", "status": 6, "error": 0, "leftUntilDone": 0},
+        {"id": 2, "name": "waits", "status": 3, "error": 0, "leftUntilDone": 9},
+        {"id": 3, "name": "stalled", "status": 4, "error": 0, "leftUntilDone": 9, "peersConnected": 0,
+         "metadataPercentComplete": 1, "startDate": start, "activityDate": 0, "secondsDownloading": 5}
+    ]);
+    let new = json!([
+        {"id": 1, "name": "seeds", "status": 6, "error": 0, "left_until_done": 0},
+        {"id": 2, "name": "waits", "status": 3, "error": 0, "left_until_done": 9},
+        {"id": 3, "name": "stalled", "status": 4, "error": 0, "left_until_done": 9, "peers_connected": 0,
+         "metadata_percent_complete": 1, "start_date": start, "activity_date": 0, "seconds_downloading": 5}
+    ]);
+    for (is_json_rpc, answer) in [
+        (
+            false,
+            json!({"result": "success", "arguments": {"torrents": old}}),
+        ),
+        (
+            true,
+            json!({"jsonrpc": "2.0", "id": 1, "result": {"torrents": new}}),
+        ),
+    ] {
+        let fake = transmission(is_json_rpc, answer);
+        let home = transmission_home(&fake.url);
+        let run = home.run(&["torrents"]);
+        let shown: Vec<(&str, Option<&str>)> = items(&run.json)
+            .iter()
+            .map(|item| (item["name"].as_str().unwrap(), item["stalled"].as_str()))
+            .collect();
+        let reason = "no data for 2d, and no peers";
+        assert_eq!(
+            shown,
+            [("stalled", Some(reason)), ("waits", None), ("seeds", None)]
+        );
+        let text = home.run(&["torrents", "-o", "text"]).out;
+        assert!(
+            text.contains(&format!("stalled  ! stalled: {reason}\n")),
+            "{text}"
+        );
+    }
+}
+
+#[test]
 fn a_torrent_with_an_error_is_first_and_shows_no_passkey() {
     let torrent = |id: u32, error: u32, words: &str| json!({"id": id, "name": "a\nb", "status": 9, "error": error, "errorString": words, "eta": -2, "uploadRatio": -2, "leftUntilDone": 0});
     let list = json!([
