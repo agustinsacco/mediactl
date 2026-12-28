@@ -135,6 +135,8 @@ imported() { api POST $v3/command '{"name": "RefreshMonitoredDownloads"}' >/dev/
 wait_for 180 "$app import" imported
 wait_for 120 "$app short file is stuck" short_is_stuck
 rec "$app" queue.json GET "$v3/queue?page=1&pageSize=100&includeUnknownMovieItems=true&includeUnknownSeriesItems=true"
+# The call of `mediactl queue`. Sonarr adds the episode to each item.
+rec "$app" queue-with-episode.json GET "$v3/queue?page=1&pageSize=200&includeUnknownMovieItems=true&includeUnknownSeriesItems=true&includeEpisode=true"
 rec "$app" queue-details.json GET $v3/queue/details
 rec "$app" queue-status.json GET $v3/queue/status
 fact "$app" queue_values "$(api GET "$v3/queue?pageSize=100" | jq '[.records[] | {title, status, trackedDownloadStatus, trackedDownloadState, errorMessage, statusMessages}]')"

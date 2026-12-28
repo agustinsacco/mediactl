@@ -20,7 +20,7 @@ This document is the contract. Code, tests and the agent skill follow it. Change
 - **HTTP:** `ureq` 3.6 with `default-features = false` and `rustls-no-provider`, `gzip`, `socks-proxy`; `rustls` 0.23 with `ring`, `std`, `tls12`. ureq's own `rustls` feature is not used, because it builds a C library.
 - **Trust roots:** the system store. The bundled Mozilla roots are used only when the system store is empty, as in a minimal container, so a CA that the machine's admin removed stays removed. `ca_file` adds to either. There is no option to turn verification off.
 - `clap` derive and `clap_complete`, `serde`/`serde_json`, `toml` to read and `toml_edit` to change the config without losing comments, `jiff` for time, `regex` (linear time, safe for user patterns), `roxmltree` for XML, `zip` with inflate only, `sha2`, `base64`, `url`, `dialoguer` for prompts, `nix` for a safe process-group kill, `signal-hook` (without its default features) for Ctrl-C, SIGTERM and SIGHUP.
-- Tests: `assert_cmd`, `tempfile`, `proptest`, `jsonschema`, and an in-repo fake HTTP server on `std::net`.
+- Tests: `tempfile`, `proptest`, `jsonschema`, and an in-repo fake HTTP server on `std::net`.
 - Lints: `clippy::pedantic` as warnings with a short allow list, `-D warnings` in CI. No `unwrap`/`expect`/`panic` outside tests, except on a documented invariant.
 
 ## 3. Layout and ownership

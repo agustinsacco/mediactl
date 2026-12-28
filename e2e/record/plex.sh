@@ -81,6 +81,11 @@ rec plex history.json GET "/status/sessions/history/all?sort=viewedAt:desc"
 
 # The log bundle: names, one line, and the clock.
 curl -sS -D "$WORK/answer-headers" -o "$WORK/plex-logs.zip" "$PLEX/diagnostics/logs"
+# mediactl marks its call, to find it in the log. Does this version accept an unknown parameter, and does it log it?
+fact plex marked_logs_status "$(curl -sS -o "$WORK/plex-marked.zip" -w '%{http_code}' "$PLEX/diagnostics/logs?mediactl=0123456789abcdef")"
+fact plex marked_logs_lines "$(python3 -I -c 'import sys, zipfile
+print(zipfile.ZipFile(sys.argv[1]).read("Plex Media Server.log").decode("utf-8", "replace").count("mediactl=0123456789abcdef"))' \
+  "$WORK/plex-marked.zip" || echo null)"
 fact plex log_bundle_headers "$(tr -d '\r' <"$WORK/answer-headers" | jq -R . | jq -s 'map(select(test("^(HTTP|Content)"; "i")))')"
 python3 -I - "$WORK/plex-logs.zip" "$RAW/plex" <<'PY'
 import json, re, sys, zipfile
