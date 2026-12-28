@@ -97,7 +97,7 @@ A command gets a `&Runtime`: environment, config, output format, redactor, stdin
 
 Each command declares a scope in its metadata. `--service` is an option of the command, not a global one.
 
-- **`one(type)`**: movie, show, plex, encode, torrents, queue retry, logs, api, secret set. `--service NAME`, else the only service of that type, else the one with `default = true`, else `usage` with the names. A name of another type is `usage`.
+- **`one(type)`**: movie, show, plex, encode (except guard, whose services are in `[guard]`), torrents, queue retry, logs, api, secret set. `--service NAME`, else the only service of that type, else the one with `default = true`, else `usage` with the names. A name of another type is `usage`.
 - **`many(types)`**: status, errors, doctor, queue, history, indexers, config. Every configured service of those types, or only the named ones; `--service` may repeat.
 
 In `status` and `doctor`, each item is a service, with `problem: null | {kind,message,hint}`. The other `many` commands add `"services": [{"service","type","problem"}]` to the list, and every item has `service`. They exit 0 when at least one selected service answered. When all failed, they fail with the first one's kind. `status`, `doctor` and `errors` are reports: they never fail because a service is down.
@@ -280,25 +280,28 @@ Service names match `^[a-z][a-z0-9-]{0,40}$`. The environment name is `MEDIACTL_
 |---|---|
 | `encode status` | Global pause, nodes with workers and progress, libraries with counts and space saved, latest failed jobs |
 | `encode pause`, `encode resume` M | The global switch and every node |
-| `encode errors [--since 7d]` | Files still in error, then failed jobs with a one-line cause |
-| `encode job <id> [--full]` | The job report |
+| `encode errors [--since 7d]` | Files still in error, whatever their age, then failed jobs since that time, with a one-line cause |
+| `encode job <id> [--full]` | The job report. The ID is the job, or `<footprint>/<job>`, which also works on a Tdarr without a list of jobs |
 | `encode guard [--watch]` M | One guard pass, or a loop |
 
 - **Causes:** generic rules (cancelled, permission denied, no space, encoder not available, health check) and the user's `[[encode.causes]] match = "...", cause = "..."`.
-- **Guard:** keeps one node idle while Plex transcodes. It never touches another node, and never undoes a pause that it didn't make. Transcoding means a session whose video decision is `transcode`. Each pass, in order:
+- **Guard:** keeps one node idle while Plex transcodes. It never touches another node, and never undoes a pause that it didn't make. One limit: a pause made in the Tdarr page while the guard's hold still exists counts as the guard's own, because Tdarr does not tell who paused a node. `encode pause` is always respected. Transcoding means a session whose video decision is `transcode`. `guard.node` is required. If two connected nodes have that name, or the hold is for another node or service than the config names, the guard changes nothing and fails with `conflict`. Each pass, in order:
   1. Another pass holds the lock: change nothing, `changed: false`, `skipped: "locked"`, exit 0.
-  2. Plex or Tdarr cannot be read: change nothing, fail with that kind. The quiet time does not advance. An unreadable Plex is never "no transcodes".
-  3. Tdarr's global pause is on, or the node is not connected: change nothing.
-  4. The node is paused and not held: someone else paused it, change nothing.
+  2. Plex or Tdarr cannot be read: send nothing, fail with that kind. The quiet time starts again. When Tdarr can be read and shows the held node running, the hold is forgotten (rule 5), also when Plex cannot be read. An unreadable Plex is never "no transcodes". Tdarr is read last, so that the decision uses a new view of the node.
+  3. Tdarr's global pause is on, or the node is not connected: do not change the node.
+  4. The node is paused and not held: someone else paused it, do not change the node.
   5. The node is running and held: someone resumed it. Forget the hold and go on.
-  6. Busy: pause the node. With `cancel_running = true`, also cancel its jobs and queue the files again.
-  7. Quiet for `quiet_seconds` since the last busy pass, and held: resume. A clock that went backwards counts as zero quiet seconds.
-- **Requeue.** A cancelled worker reports its error after the first requeue and overwrites it. So each cancelled file is recorded, and on every later pass, for up to one hour: queued or finished drops the record, `Transcode error` queues the file again. After an hour the record is dropped with a warning that `errors` shows.
+  6. Busy: pause the node. With `cancel_running = true`, also cancel its transcodes and queue the files again. Health checks go on.
+  7. Quiet for `quiet_seconds` since the last pass that was busy or could not see, and held: resume. A clock that went backwards counts as zero quiet seconds.
+
+  Cancelled files are checked on every pass that got past rule 2.
+- **Requeue.** A file is queued again only when two records agree: its file record, and the staging section. In a classic library a cancelled job leaves the file at `Queued`, but its staged item becomes `transcodeCancelled` and blocks the file until the item is reset. In a flow library the item goes away and the file becomes `Transcode error`, on a new Tdarr also after a first requeue. So each cancelled job is recorded with its file before the cancel. On every later pass, a staged item of that job is reset, and without one a file in `Transcode error` is set to `Queued`. The record is dropped when at least 30 seconds have passed, the worker is gone, no staged item of the job is left, and the file is queued, finished or no longer known. After an hour the guard tries one last time and drops the record with a warning that `errors` shows.
 - **Crash safety.** State is `guard.json` in the state directory (atomic write, fsync). The lock is `File::try_lock` on `guard.lock`, which the kernel drops when the process dies. Intent is written before the request: `pausing` before the pause, the file IDs before the cancel. The next pass finishes what it finds, so a pass killed at any point is repaired by the next one.
-- **CPU.** `cpu_command` prints the percentage of CPU used by work other than Tdarr, from 0 to 100. Above `max_cpu_percent` counts as busy; the node resumes below `resume_cpu_percent`. The figure that Tdarr reports is not used, because it includes the node's own encodes and the guard would switch itself on and off.
-- **Plex refresh.** With `refresh_plex_seconds`, the libraries are refreshed when Tdarr's transcode count has grown, at most that often.
+- **Damaged state.** A state file that is damaged or from a newer version stops the guard with `conflict`, and nothing is changed. `encode pause` and `encode resume` for the guard's Tdarr put a damaged file aside as `guard.json.damaged`, but only after every change in Tdarr succeeded. Until then the guard goes on to fail. They refuse a newer file.
+- **CPU.** `cpu_command` prints the percentage of CPU used by work other than Tdarr, from 0 to 100. Above `max_cpu_percent` counts as busy; the node resumes below `resume_cpu_percent`. The command runs only when Plex is quiet. If it gives no number from 0 to 100, the pass fails and changes nothing. `max_cpu_percent` is required with it, and `resume_cpu_percent` defaults to it. A resume limit of 0 is `not_configured`, because the node could never resume. The figure that Tdarr reports is not used, because it includes the node's own encodes and the guard would switch itself on and off.
+- **Plex refresh.** With `refresh_plex_seconds`, the libraries are refreshed when Tdarr's transcode count has grown, at most that often. The first pass only stores the count.
 - **`--watch`** emits one result for each pass every `interval_seconds`. A failed pass is emitted as an error and the loop continues.
-- `encode pause` and `encode resume` take the guard lock and clear the hold. The last 200 actions and warnings are in `guard.json`; `encode status` shows the hold.
+- `encode pause` and `encode resume` take the guard lock and clear the hold. A hold on a service that is no longer in the config is cleared by the command for the guard's Tdarr. The last 200 actions and warnings are in `guard.json`; `encode status` shows the hold.
 
 ### Settings as code
 

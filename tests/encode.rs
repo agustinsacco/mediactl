@@ -1,0 +1,687 @@
+//! `encode status|pause|resume|errors|job` against an old and a new Tdarr.
+
+mod support;
+
+use std::net::TcpListener;
+use std::time::Duration;
+
+use jiff::Timestamp;
+use mediactl::commands::Limit;
+use mediactl::commands::encode::failed_since;
+use mediactl::core::files::FileLock;
+use serde_json::{Value, json};
+use support::apps::TDARR_KEY;
+use support::tdarr::{FILE, FakeTdarr, NODE, OTHER_NODE};
+use support::{Clock, FakeApp, Home, Input, Reply, Run};
+
+const VERSIONS: [&str; 2] = ["oldest", "latest"];
+/// The recordings are from this day.
+const NOW: &str = "2026-12-27T22:00:00Z";
+
+fn config(url: &str) -> String {
+    format!("[services.tdarr]\nurl = \"{url}\"\napi_key = \"{TDARR_KEY}\"\ntimeout_seconds = 1\n")
+}
+
+fn home(tdarr: &FakeTdarr) -> Home {
+    Home::with_config(&config(&tdarr.app.url))
+}
+
+fn run(home: &Home, argv: &[&str]) -> Run {
+    let clock = Clock::at(NOW);
+    let input = Input {
+        clock: Some(&clock),
+        ..Input::default()
+    };
+    home.run_with(argv, input)
+}
+
+fn unused_address() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    format!("http://{}", listener.local_addr().unwrap())
+}
+
+fn job_id(version: &str) -> &'static str {
+    match version {
+        "oldest" => "qPwU3AeGK/0OYUzWD0njb",
+        _ => "YcZ90Sr",
+    }
+}
+
+#[test]
+fn status_shows_nodes_libraries_and_failures() {
+    for version in VERSIONS {
+        let tdarr = FakeTdarr::new(version);
+        let result = run(&home(&tdarr), &["encode", "status"]);
+        assert_eq!(result.code, 0, "{}", result.err);
+        let data = &result.json;
+        assert_eq!(data["global_pause"], false);
+        let nodes = data["nodes"].as_array().unwrap();
+        assert_eq!(
+            (&nodes[0]["node"], &nodes[1]["node"]),
+            (&json!(NODE), &json!(OTHER_NODE))
+        );
+        let worker = &nodes[0]["workers"][0];
+        assert_eq!(
+            (&worker["file"], &worker["type"]),
+            (&json!(FILE), &json!("transcodecpu"))
+        );
+        assert!(
+            (worker["progress"].as_f64().unwrap() - 0.0002).abs() < 1e-9,
+            "0.02 percent"
+        );
+        let library = &data["libraries"][0];
+        assert_eq!(
+            (
+                &library["files"],
+                &library["transcoded"],
+                &library["errors"]
+            ),
+            (&json!(3), &json!(1), &json!(1))
+        );
+        // 132497 bytes became some 33000. Both versions encoded the same file.
+        let saved = library["saved_bytes"].as_i64().unwrap();
+        assert!((99_000..100_000).contains(&saved), "{version}: {saved}");
+        assert_eq!(data["saved_bytes"], library["saved_bytes"]);
+        assert_eq!(data["guard"]["hold"], Value::Null);
+        // An old Tdarr has no list of jobs.
+        let failed = usize::from(version == "latest");
+        assert_eq!(
+            (
+                &data["failed_total"],
+                data["failed"].as_array().unwrap().len()
+            ),
+            (&json!(failed), failed)
+        );
+        assert_eq!(tdarr.changes(), Vec::<String>::new());
+    }
+}
+
+#[test]
+fn space_saved_can_be_negative() {
+    let tdarr = FakeTdarr::new("oldest");
+    tdarr.state().statistics[0]["pies"][1][4] = json!(-1.5);
+    let result = run(&home(&tdarr), &["encode", "status"]);
+    assert_eq!(
+        result.json["libraries"][0]["saved_bytes"],
+        -1_610_612_736_i64
+    );
+    let text = run(&home(&tdarr), &["encode", "status", "-o", "text"]).out;
+    assert!(
+        text.contains("saved=-1.6GB") && text.contains("saved in total: -1.6GB"),
+        "{text}"
+    );
+}
+
+#[test]
+fn an_empty_tdarr_is_shown_as_empty() {
+    for version in VERSIONS {
+        let tdarr = FakeTdarr::new(version);
+        {
+            let mut state = tdarr.state();
+            state.nodes = json!({});
+            state.libraries = json!([]);
+            state.files.clear();
+            state.jobs.clear();
+        }
+        let home = home(&tdarr);
+        let status = run(&home, &["encode", "status"]).json;
+        assert_eq!(
+            (
+                &status["nodes"],
+                &status["libraries"],
+                &status["saved_bytes"]
+            ),
+            (&json!([]), &json!([]), &json!(0))
+        );
+        assert_eq!(
+            run(&home, &["encode", "status", "-o", "text"]).out,
+            "no nodes are connected\n"
+        );
+        let errors = run(&home, &["encode", "errors"]);
+        assert_eq!(
+            errors.json,
+            json!({"items": [], "total": 0, "truncated": false})
+        );
+        // There is no node to pause, but the global switch still works.
+        assert_eq!(run(&home, &["encode", "pause"]).json["changed"], true);
+        assert_eq!(tdarr.changes().len(), 1);
+    }
+}
+
+#[test]
+fn pause_and_resume_send_exactly_what_is_needed() {
+    for version in VERSIONS {
+        let tdarr = FakeTdarr::new(version);
+        let home = home(&tdarr);
+        let id = tdarr.node_id();
+        let global = |value: bool| {
+            format!(
+                "POST /api/v2/cruddb {{\"data\":{{\"collection\":\"SettingsGlobalJSONDB\",\"docID\":\"globalsettings\",\"mode\":\"update\",\"obj\":{{\"pauseAllNodes\":{value}}}}}}}"
+            )
+        };
+        let node = |id: &str, value: bool| {
+            format!(
+                "POST /api/v2/update-node {{\"data\":{{\"nodeID\":\"{id}\",\"nodeUpdates\":{{\"nodePaused\":{value}}}}}}}"
+            )
+        };
+        let paused = run(&home, &["encode", "pause"]);
+        assert_eq!((paused.code, &paused.json["changed"]), (0, &json!(true)));
+        assert_eq!(
+            tdarr.changes(),
+            [global(true), node(&id, true), node("other-id", true)]
+        );
+        assert_eq!(
+            paused.json["nodes"][0],
+            json!({"node": NODE, "id": id, "paused": true, "changed": true, "problem": null})
+        );
+
+        let again = run(&home, &["encode", "pause"]);
+        assert_eq!(
+            (&again.json["changed"], tdarr.changes().len()),
+            (&json!(false), 3)
+        );
+
+        let resumed = run(&home, &["encode", "resume"]);
+        assert_eq!(resumed.json["global_pause"], false);
+        assert_eq!(
+            tdarr.changes()[3..],
+            [global(false), node(&id, false), node("other-id", false)]
+        );
+    }
+}
+
+#[test]
+fn a_node_that_refuses_makes_the_result_partial() {
+    let tdarr = FakeTdarr::new("latest");
+    tdarr.state().broken = vec![("update-node", Reply::text(400, "no"))];
+    let result = run(&home(&tdarr), &["encode", "pause"]);
+    assert_eq!((result.code, result.kind().as_str()), (12, "partial"));
+    assert_eq!(result.json["changed"], true);
+    for node in result.json["nodes"].as_array().unwrap() {
+        assert_eq!(
+            (&node["paused"], &node["problem"]["kind"]),
+            (&json!(false), &json!("rejected"))
+        );
+    }
+}
+
+#[test]
+fn an_entry_of_an_unknown_node_is_not_a_node() {
+    let tdarr = FakeTdarr::new("oldest");
+    tdarr.state().nodes["no-such-node"] = json!({"nodePaused": true});
+    let home = home(&tdarr);
+    assert_eq!(
+        run(&home, &["encode", "status"]).json["nodes"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(
+        run(&home, &["status"]).service("tdarr")["facts"]["nodes"],
+        2
+    );
+    run(&home, &["encode", "pause"]);
+    assert!(
+        !tdarr
+            .changes()
+            .iter()
+            .any(|line| line.contains("no-such-node"))
+    );
+}
+
+#[test]
+fn errors_name_the_cause_from_the_report() {
+    for version in VERSIONS {
+        let tdarr = FakeTdarr::new(version);
+        let result = run(&home(&tdarr), &["encode", "errors"]);
+        assert_eq!(
+            (result.code, &result.json["total"]),
+            (0, &json!(1)),
+            "{version}"
+        );
+        let item = &result.json["items"][0];
+        assert_eq!(item["id"], job_id(version));
+        assert_eq!(item["file"], "/media/tdarr/broken.mkv");
+        assert_eq!(item["file_in_error"], true);
+        assert_eq!(item["cause"], "encoder not available on this node");
+        assert_eq!(item["problem"], Value::Null);
+    }
+}
+
+#[test]
+fn errors_shows_files_in_error_first_and_keeps_to_the_time_and_the_limit() {
+    let tdarr = FakeTdarr::new("latest");
+    {
+        let mut state = tdarr.state();
+        let failed = state
+            .jobs
+            .iter()
+            .find(|job| job["status"] == "Transcode error")
+            .unwrap()
+            .clone();
+        // Newer jobs than the recorded one, whose files are fine by now, and one from long ago.
+        for (name, start) in [
+            ("one", 1_798_406_500_000_i64),
+            ("two", 1_798_406_600_000),
+            ("old", 1_700_000_000_000),
+        ] {
+            let mut job = failed.clone();
+            job["_id"] = name.into();
+            job["job"]["jobId"] = name.into();
+            job["file"] = format!("/m/{name}.mkv").into();
+            job["start"] = start.into();
+            state.jobs.push(job);
+        }
+        let mut check = failed;
+        check["_id"] = "check".into();
+        check["job"]["jobId"] = "check".into();
+        check["job"]["type"] = "healthcheck".into();
+        // Tdarr's filter looks for a part of the text.
+        check["status"] = "Healthcheck error".into();
+        state.jobs.push(check);
+    }
+    let home = home(&tdarr);
+    let ids = |argv: &[&str]| -> Vec<String> {
+        let items = run(&home, argv).json["items"].clone();
+        items
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(
+        ids(&["encode", "errors"]),
+        ["YcZ90Sr", "two", "one", "check"]
+    );
+    let all = run(&home, &["encode", "errors", "--since", "2020-01-01"]).json;
+    assert_eq!(all["total"], 5);
+    assert_eq!(
+        all["items"][3]["file_in_error"],
+        Value::Null,
+        "a health check says nothing about the encode"
+    );
+    // The reports of these jobs are gone, and that is no failure of the command.
+    assert_eq!(
+        (&all["items"][1]["cause"], &all["items"][1]["problem"]),
+        (&Value::Null, &Value::Null)
+    );
+
+    let some = run(&home, &["encode", "errors", "--limit", "1"]).json;
+    assert_eq!(
+        (
+            some["items"].as_array().unwrap().len(),
+            &some["total"],
+            &some["truncated"]
+        ),
+        (1, &json!(4), &json!(true))
+    );
+    assert_eq!(
+        ids(&["encode", "errors", "--since", "10m"]),
+        ["eGNdaFR/YcZ90Sr"],
+        "only the file that is still in error"
+    );
+    assert_eq!(
+        run(&home, &["encode", "errors", "--since", "soon"]).kind(),
+        "usage"
+    );
+}
+
+#[test]
+fn a_file_still_in_error_is_listed_whatever_its_age() {
+    for version in VERSIONS {
+        let tdarr = FakeTdarr::new(version);
+        let home = home(&tdarr);
+        // The recorded failure is some hours old.
+        let result = run(&home, &["encode", "errors", "--since", "1m"]).json;
+        assert_eq!(result["total"], 1, "{version}");
+        let item = &result["items"][0];
+        assert_eq!(
+            (&item["file"], &item["file_in_error"]),
+            (&json!("/media/tdarr/broken.mkv"), &json!(true))
+        );
+        assert_eq!(item["cause"], "encoder not available on this node");
+        let id = item["id"].as_str().unwrap();
+        assert_eq!(run(&home, &["encode", "job", id]).code, 0, "{id}");
+
+        // The report of all errors asks for what is new.
+        home.with_runtime(|runtime| {
+            let service = runtime.config().unwrap().services().next().unwrap();
+            let since = |time: &str| {
+                let since: Timestamp = time.parse().unwrap();
+                failed_since(runtime, service, since, &Limit { limit: None })
+                    .unwrap()
+                    .1
+            };
+            assert_eq!((since("2026-12-27T00:00:00Z"), since(NOW)), (1, 0));
+        });
+    }
+}
+
+#[test]
+fn a_newer_health_check_does_not_hide_the_failed_transcode() {
+    let tdarr = FakeTdarr::new("oldest");
+    let transcode = tdarr.state().reports[0].clone();
+    let check = transcode
+        .replace("()transcode()", "()healthcheck()")
+        .replace("0OYUzWD0njb", "a-check")
+        .replace("1798406746342", "1798406999999");
+    assert_eq!(check.split("()").count(), 5);
+    tdarr.state().reports.push(check);
+    let item = run(&home(&tdarr), &["encode", "errors"]).json["items"][0].clone();
+    assert_eq!(item["id"], job_id("oldest"));
+    assert_eq!(item["cause"], "encoder not available on this node");
+}
+
+#[test]
+fn the_job_of_a_worker_can_be_shown_once_it_has_a_report() {
+    for version in VERSIONS {
+        let tdarr = FakeTdarr::new(version);
+        let report = tdarr.state().reports[0].clone();
+        let parts: Vec<&str> = report.split("()").collect();
+        let id = tdarr.node_id();
+        for worker in tdarr.state().nodes[&id]["workers"]
+            .as_object_mut()
+            .unwrap()
+            .values_mut()
+        {
+            worker["job"]["footprintId"] = parts[0].into();
+            worker["job"]["jobId"] = parts[3].into();
+            worker["job"]["fileId"] = report.as_str().into();
+        }
+        let home = home(&tdarr);
+        let status = run(&home, &["encode", "status"]).json;
+        let job = status["nodes"][0]["workers"][0]["job"].as_str().unwrap();
+        let shown = run(&home, &["encode", "job", job]);
+        assert_eq!(shown.code, 0, "{version} {job}: {}", shown.err);
+    }
+}
+
+#[test]
+fn the_schema_says_that_the_guard_takes_no_service() {
+    let schema = run(&Home::new(), &["schema"]).json;
+    let commands = schema["commands"].as_array().unwrap();
+    for command in commands {
+        let name = command["name"].as_str().unwrap();
+        if name.starts_with("encode ") {
+            let args = command["args"].as_array().unwrap();
+            let takes_service = args.iter().any(|arg| arg["name"] == "--service");
+            assert_eq!(takes_service, !command["scope"].is_null(), "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_file_that_an_old_table_still_lists_is_not_in_error() {
+    let tdarr = FakeTdarr::new("oldest");
+    for file in &mut tdarr.state().files {
+        if file["_id"] == FILE {
+            file["TranscodeDecisionMaker"] = "Not required".into();
+            file["isStale"] = true.into();
+        }
+    }
+    let result = run(&home(&tdarr), &["encode", "errors"]).json;
+    assert_eq!(result["total"], 1);
+    assert_eq!(result["items"][0]["file"], "/media/tdarr/broken.mkv");
+}
+
+#[test]
+fn more_failed_jobs_than_one_page_are_all_counted() {
+    let tdarr = FakeTdarr::new("latest");
+    {
+        let mut state = tdarr.state();
+        let failed = state
+            .jobs
+            .iter()
+            .find(|job| job["status"] == "Transcode error")
+            .unwrap()
+            .clone();
+        state.jobs = vec![failed; 1500];
+    }
+    let result = run(&home(&tdarr), &["encode", "errors", "--limit", "1"]).json;
+    assert_eq!(
+        (&result["total"], &result["truncated"]),
+        (&json!(1500), &json!(true))
+    );
+}
+
+#[test]
+fn a_report_that_cannot_be_read_is_a_problem_of_its_item() {
+    let tdarr = FakeTdarr::new("latest");
+    tdarr.state().broken = vec![("read-job-file", Reply::text(500, "broken"))];
+    let result = run(&home(&tdarr), &["encode", "errors"]);
+    let item = &result.json["items"][0];
+    assert_eq!(
+        (result.code, &item["cause"], &item["problem"]["kind"]),
+        (0, &Value::Null, &json!("bad_response"))
+    );
+}
+
+#[test]
+fn the_causes_of_the_user_come_first() {
+    let tdarr = FakeTdarr::new("latest");
+    let home = Home::with_config(&format!(
+        "{}\n[[encode.causes]]\nmatch = \"lab_missing_[a-z]+\"\ncause = \"the lab encoder is missing\"\n",
+        config(&tdarr.app.url)
+    ));
+    let item = run(&home, &["encode", "errors"]).json["items"][0].clone();
+    assert_eq!(item["cause"], "the lab encoder is missing");
+}
+
+#[test]
+fn the_report_of_a_job_is_short_or_full() {
+    for version in VERSIONS {
+        let tdarr = FakeTdarr::new(version);
+        let home = home(&tdarr);
+        let short = run(&home, &["encode", "job", job_id(version)]).json;
+        assert_eq!(short["cause"], "encoder not available on this node");
+        assert_eq!(short["truncated"], true);
+        let report = short["report"].as_str().unwrap();
+        assert!(
+            report.contains("Unknown encoder 'lab_missing_encoder'"),
+            "{report}"
+        );
+        assert!(!report.contains("librarySettings"), "{report}");
+        assert!(report.lines().count() <= 40);
+        assert_ne!(short["started_at"], Value::Null);
+
+        let full = run(&home, &["encode", "job", job_id(version), "--full"]).json;
+        assert_eq!(full["truncated"], false);
+        assert!(full["report"].as_str().unwrap().contains("librarySettings"));
+    }
+}
+
+#[test]
+fn an_id_is_only_data() {
+    let tdarr = FakeTdarr::new("latest");
+    let home = home(&tdarr);
+    // `YcZ90S` is a part of a real ID, and Tdarr's filter finds it.
+    for id in [
+        "nope",
+        "YcZ90S",
+        "../status",
+        "a/../../b?x=1",
+        "\",\"x\":\"",
+        "",
+    ] {
+        let result = run(&home, &["encode", "job", id]);
+        assert_eq!(result.kind(), "not_found", "{id:?}");
+    }
+    for request in tdarr.app.seen() {
+        assert!(
+            ["/api/v2/client/jobs", "/api/v2/list-footprintId-reports"]
+                .contains(&request.target.as_str()),
+            "{}",
+            request.target
+        );
+        request.json();
+    }
+}
+
+const COMMANDS: [&[&str]; 5] = [
+    &["encode", "status"],
+    &["encode", "pause"],
+    &["encode", "resume"],
+    &["encode", "errors"],
+    &["encode", "job", "YcZ90Sr"],
+];
+
+#[test]
+fn each_way_to_fail_has_its_kind_and_changes_nothing() {
+    for argv in COMMANDS {
+        for (reply, kind) in [
+            (Reply::text(401, ""), "auth"),
+            (Reply::slow(), "timeout"),
+            (Reply::html(), "bad_response"),
+            (Reply::text(503, ""), "unreachable"),
+            (Reply::redirect("/login"), "auth"),
+        ] {
+            let app = FakeApp::start(move |_| reply.clone());
+            let result = run(&Home::with_config(&config(&app.url)), argv);
+            assert_eq!(
+                (result.kind().as_str(), result.out.as_str()),
+                (kind, ""),
+                "{argv:?}"
+            );
+            assert!(
+                !app.lines().iter().any(|line| line.contains("update")),
+                "{argv:?}"
+            );
+        }
+        let down = run(&Home::with_config(&config(&unused_address())), argv);
+        assert_eq!(down.kind(), "unreachable", "{argv:?}");
+
+        let tdarr = FakeTdarr::new("latest");
+        let wrong = config(&tdarr.app.url).replace(TDARR_KEY, "another-key-0123");
+        assert_eq!(
+            run(&Home::with_config(&wrong), argv).kind(),
+            "auth",
+            "{argv:?}"
+        );
+        assert_eq!(tdarr.changes(), Vec::<String>::new());
+    }
+}
+
+#[test]
+fn a_login_page_is_no_success_of_a_change() {
+    let tdarr = FakeTdarr::new("latest");
+    tdarr.state().broken = vec![("update-node", Reply::html())];
+    let result = run(&home(&tdarr), &["encode", "pause"]);
+    assert_eq!(result.json["nodes"][0]["problem"]["kind"], "bad_response");
+}
+
+#[test]
+fn an_answer_without_the_pause_is_not_a_running_tdarr() {
+    let tdarr = FakeTdarr::new("latest");
+    tdarr.state().settings = json!({"_id": "globalsettings"});
+    assert_eq!(
+        run(&home(&tdarr), &["encode", "status"]).kind(),
+        "bad_response"
+    );
+}
+
+#[test]
+fn one_service_is_chosen_by_the_flag_or_the_default() {
+    let (first, second) = (FakeTdarr::new("latest"), FakeTdarr::new("oldest"));
+    let two = |default: &str| {
+        Home::with_config(&format!(
+            "[services.tdarr-a]\nurl = \"{}\"\napi_key = \"{TDARR_KEY}\"\n[services.tdarr-b]\nurl = \"{}\"\n{default}\n[services.plex]\nurl = \"{}\"\n",
+            first.app.url,
+            second.app.url,
+            unused_address()
+        ))
+    };
+    let without = run(&two(""), &["encode", "status"]);
+    assert_eq!(without.kind(), "usage");
+    assert!(
+        without.hint().contains("tdarr-a, tdarr-b"),
+        "{}",
+        without.hint()
+    );
+    assert_eq!((first.app.connections(), second.app.connections()), (0, 0));
+
+    assert_eq!(run(&two("default = true"), &["encode", "status"]).code, 0);
+    assert_eq!(first.app.connections(), 0);
+    assert_eq!(
+        run(
+            &two("default = true"),
+            &["encode", "status", "--service", "tdarr-a"]
+        )
+        .code,
+        0
+    );
+    assert!(first.app.connections() > 0);
+
+    assert_eq!(
+        run(&two(""), &["encode", "status", "--service", "plex"]).kind(),
+        "usage"
+    );
+    assert_eq!(
+        run(&Home::with_config(""), &["encode", "status"]).kind(),
+        "not_configured"
+    );
+}
+
+#[test]
+fn hostile_names_stay_on_their_line() {
+    let tdarr = FakeTdarr::new("latest");
+    {
+        let mut state = tdarr.state();
+        let id = state
+            .nodes
+            .as_object()
+            .unwrap()
+            .keys()
+            .next()
+            .unwrap()
+            .clone();
+        state.nodes[&id]["nodeName"] = "x\nlab-node  running\u{1b}[2J".into();
+        state.libraries[0]["name"] = "y\nz".into();
+    }
+    let text = run(&home(&tdarr), &["encode", "status", "-o", "text"]).out;
+    assert!(
+        !text
+            .lines()
+            .any(|line| line.starts_with("lab-node") || line.starts_with('z')),
+        "{text}"
+    );
+    assert!(!text.contains('\u{1b}'));
+}
+
+#[test]
+fn pause_waits_for_the_pass_that_runs() {
+    let tdarr = FakeTdarr::new("latest");
+    let home = home(&tdarr);
+    let lock = home
+        .directory
+        .path()
+        .join("home/.local/state/mediactl/guard.lock");
+    let held = FileLock::acquire(&lock, Duration::ZERO).unwrap().unwrap();
+    std::thread::scope(|scope| {
+        let paused = scope.spawn(|| run(&home, &["encode", "pause"]));
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(
+            tdarr.app.connections(),
+            0,
+            "nothing happens while a pass runs"
+        );
+        drop(held);
+        assert_eq!(paused.join().unwrap().code, 0);
+    });
+    assert_eq!(tdarr.changes().len(), 3);
+}
+
+#[test]
+fn the_report_of_all_errors_can_use_the_failed_encodes() {
+    let tdarr = FakeTdarr::new("latest");
+    home(&tdarr).with_runtime(|runtime| {
+        let service = runtime.config().unwrap().services().next().unwrap();
+        let since: Timestamp = "2026-12-27T00:00:00Z".parse().unwrap();
+        let (failed, total) =
+            failed_since(runtime, service, since, &Limit { limit: None }).unwrap();
+        assert_eq!((failed.len(), total), (1, 1));
+        let cause = failed[0].cause.clone().unwrap();
+        assert_eq!(cause.as_deref(), Some("encoder not available on this node"));
+    });
+}

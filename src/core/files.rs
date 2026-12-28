@@ -123,6 +123,25 @@ impl TrustedFile {
 
 /// Reads a file that nobody else can change. `None` when it does not exist.
 pub fn read_trusted(path: &Path) -> Result<Option<TrustedFile>> {
+    let Some((bytes, mode)) = read_checked(path)? else {
+        return Ok(None);
+    };
+    let text = String::from_utf8(bytes)
+        .map_err(|_| cannot("read", path, &io::ErrorKind::InvalidData.into()))?;
+    Ok(Some(TrustedFile {
+        text,
+        mode,
+        path: path.to_owned(),
+    }))
+}
+
+/// Like `read_trusted`, for a caller that can repair a file whose text is damaged.
+pub fn read_trusted_bytes(path: &Path) -> Result<Option<Vec<u8>>> {
+    Ok(read_checked(path)?.map(|(bytes, _)| bytes))
+}
+
+/// The content and the mode.
+fn read_checked(path: &Path) -> Result<Option<(Vec<u8>, u32)>> {
     let file = match File::open(path) {
         Ok(file) => file,
         Err(error) if is_absent(&error) => return Ok(None),
@@ -140,21 +159,17 @@ pub fn read_trusted(path: &Path) -> Result<Option<TrustedFile>> {
     }
     require_trusted(path, &metadata)?;
     require_trusted_directory(path)?;
-    let mut text = String::new();
+    let mut bytes = Vec::new();
     file.take(MAX_FILE_BYTES + 1)
-        .read_to_string(&mut text)
+        .read_to_end(&mut bytes)
         .map_err(|error| cannot("read", path, &error))?;
-    if text.len() as u64 > MAX_FILE_BYTES {
+    if bytes.len() as u64 > MAX_FILE_BYTES {
         return Err(Error::not_configured(format!(
             "{} is too large",
             path.display()
         )));
     }
-    Ok(Some(TrustedFile {
-        text,
-        mode: metadata.mode(),
-        path: path.to_owned(),
-    }))
+    Ok(Some((bytes, metadata.mode())))
 }
 
 /// Who can write to the directory can replace the file. With a symlink there are two directories.
@@ -229,7 +244,7 @@ pub fn create_private_dir(path: &Path) -> Result<()> {
 
 /// Held from the read to the rename of every change to the config or the secret store.
 pub struct ConfigLock {
-    _file: File,
+    _file: FileLock,
 }
 
 impl ConfigLock {
@@ -239,33 +254,53 @@ impl ConfigLock {
     }
 
     fn acquire_within(config_file: &Path, wait: Duration) -> Result<Self> {
-        let directory = directory_of(config_file);
+        let path = directory_of(config_file).join("mediactl.lock");
+        let lock = FileLock::acquire(&path, wait)?;
+        lock.map(|file| Self { _file: file }).ok_or_else(|| {
+            Error::new(
+                ErrorKind::Timeout,
+                "Another mediactl is changing the config",
+            )
+        })
+    }
+}
+
+/// An exclusive lock on one file. The kernel drops it when the process ends, however it ends.
+pub struct FileLock {
+    file: File,
+}
+
+impl Drop for FileLock {
+    fn drop(&mut self) {
+        // Closing is not enough: a program that another thread starts right now has a copy of the file until its exec.
+        let _ = self.file.unlock();
+    }
+}
+
+impl FileLock {
+    /// `None` when another process still has the lock after `wait`. Creates the file and its directory.
+    pub fn acquire(path: &Path, wait: Duration) -> Result<Option<Self>> {
+        let directory = directory_of(path);
         create_private_dir(directory)?;
         let metadata =
             fs::metadata(directory).map_err(|error| cannot("read", directory, &error))?;
         require_trusted(directory, &metadata)?;
-        let path = directory.join("mediactl.lock");
         let file = OpenOptions::new()
             .write(true)
             .create(true)
             .truncate(false)
             .mode(0o600)
-            .open(&path)
-            .map_err(|error| cannot("write", &path, &error))?;
+            .open(path)
+            .map_err(|error| cannot("write", path, &error))?;
         let deadline = Instant::now() + wait;
         loop {
             match file.try_lock() {
-                Ok(()) => return Ok(Self { _file: file }),
+                Ok(()) => return Ok(Some(Self { file })),
                 Err(TryLockError::WouldBlock) if Instant::now() < deadline => {
                     std::thread::sleep(Duration::from_millis(20));
                 }
-                Err(TryLockError::WouldBlock) => {
-                    return Err(Error::new(
-                        ErrorKind::Timeout,
-                        "Another mediactl is changing the config",
-                    ));
-                }
-                Err(TryLockError::Error(error)) => return Err(cannot("lock", &path, &error)),
+                Err(TryLockError::WouldBlock) => return Ok(None),
+                Err(TryLockError::Error(error)) => return Err(cannot("lock", path, &error)),
             }
         }
     }
@@ -376,6 +411,26 @@ mod tests {
     use std::os::unix::fs::symlink;
     use tempfile::TempDir;
 
+    #[test]
+    fn a_file_lock_is_held_by_one_and_free_after_it() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("new/some.lock");
+        let first = FileLock::acquire(&path, Duration::ZERO).unwrap();
+        assert!(first.is_some());
+        let wait = Duration::from_millis(30);
+        assert!(FileLock::acquire(&path, wait).unwrap().is_none());
+        let copy = first.as_ref().unwrap().file.try_clone().unwrap();
+        drop(first);
+        assert!(
+            FileLock::acquire(&path, Duration::ZERO).unwrap().is_some(),
+            "a copy in another program does not keep it"
+        );
+        drop(copy);
+        fs::set_permissions(directory_of(&path), fs::Permissions::from_mode(0o777)).unwrap();
+        let open = FileLock::acquire(&path, Duration::ZERO).err().unwrap();
+        assert_eq!(open.kind, ErrorKind::InsecureConfig);
+    }
+
     fn scratch() -> (TempDir, PathBuf) {
         let directory = tempfile::tempdir().unwrap();
         fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
@@ -450,6 +505,19 @@ mod tests {
             .unwrap();
         fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o770)).unwrap();
         assert_eq!(kind(read_trusted(&path)), Some(ErrorKind::InsecureConfig));
+    }
+
+    #[test]
+    fn a_text_that_is_not_utf8_can_still_be_read_as_bytes() {
+        let (_directory, path) = scratch();
+        assert_eq!(read_trusted_bytes(&path).unwrap(), None);
+        put(&path, 0o600);
+        fs::write(&path, b"a\xc3").unwrap();
+        assert_eq!(kind(read_trusted(&path)), Some(ErrorKind::NotConfigured));
+        assert_eq!(read_trusted_bytes(&path).unwrap().unwrap(), b"a\xc3");
+        put(&path, 0o660);
+        let error = read_trusted_bytes(&path).unwrap_err();
+        assert_eq!(error.kind, ErrorKind::InsecureConfig);
     }
 
     #[test]

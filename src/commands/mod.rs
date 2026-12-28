@@ -28,6 +28,7 @@ pub mod show;
 pub mod plex;
 
 // Encode
+pub mod encode;
 
 // Settings as code
 

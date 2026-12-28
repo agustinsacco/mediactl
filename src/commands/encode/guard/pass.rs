@@ -1,0 +1,227 @@
+//! One pass: read, decide, save the intent, act, save the result. A pass can end between any two of these, and the next
+//! one repairs it.
+
+use jiff::Timestamp;
+
+use super::state::{GuardState, PlexRefresh, Time};
+use super::step::{Action, Activity, Rules, Skip, TdarrView, after, blind, step};
+use crate::core::error::{Error, ErrorKind, Result};
+
+/// Pause, then cancel what still runs, then queue the files again. Each needs a new look at Tdarr.
+const ROUNDS: usize = 3;
+
+/// Everything outside of the decisions, so that a test can stop a pass at every point.
+pub trait World {
+    fn now(&self) -> Timestamp;
+    fn activity(&mut self) -> Result<Activity>;
+    fn tdarr(&mut self, state: &GuardState) -> Result<TdarrView>;
+    fn save(&mut self, state: &GuardState) -> Result<()>;
+    fn send(&mut self, action: &Action) -> Result<()>;
+    fn transcode_count(&mut self) -> Result<u64>;
+    fn refresh_plex(&mut self) -> Result<()>;
+}
+
+#[derive(Debug, Default)]
+pub struct Report {
+    /// `None` when the pass could not see whether something else needs the machine.
+    pub is_busy: Option<bool>,
+    pub reason: Option<String>,
+    pub skipped: Option<Skip>,
+    pub done: Vec<Done>,
+}
+
+/// An action that was sent.
+#[derive(Debug)]
+pub struct Done {
+    pub name: &'static str,
+    pub file: Option<String>,
+    pub error: Option<Error>,
+}
+
+impl Report {
+    pub fn has_changed(&self) -> bool {
+        self.done.iter().any(|done| done.error.is_none())
+    }
+}
+
+/// `state` always is what the pass knows at its end, also when it failed.
+pub fn pass(
+    world: &mut impl World,
+    rules: &Rules,
+    refresh_seconds: Option<i64>,
+    state: &mut GuardState,
+) -> (Report, Result<()>) {
+    let mut report = Report::default();
+    let mut result = guard_node(world, rules, state, &mut report);
+    // Without a clear view of Plex and Tdarr nothing is sent at all.
+    if report.is_busy.is_some()
+        && let Some(seconds) = refresh_seconds
+    {
+        let refreshed = refresh(world, seconds, state, &mut report);
+        result = result.and(refreshed);
+    }
+    (report, result)
+}
+
+fn guard_node(
+    world: &mut impl World,
+    rules: &Rules,
+    state: &mut GuardState,
+    report: &mut Report,
+) -> Result<()> {
+    check_hold(state, rules)?;
+    // Tdarr comes last: Plex and the CPU command can take long, and a person can pause the node in that time.
+    let (activity, mut tdarr) = match (world.activity(), world.tdarr(state)) {
+        (Ok(activity), Ok(tdarr)) => (activity, tdarr),
+        (Err(error), tdarr) => {
+            remember_blind(world, state, tdarr.as_ref().ok(), rules);
+            return Err(error);
+        }
+        (Ok(_), Err(error)) => {
+            remember_blind(world, state, None, rules);
+            return Err(error);
+        }
+    };
+    for round in 1..=ROUNDS {
+        let decision = step(state.clone(), activity, &tdarr, world.now(), rules);
+        report.is_busy = Some(decision.busy.is_some());
+        report.reason = decision.busy;
+        report.skipped = decision.skipped;
+        save_if_new(world, state, decision.state)?;
+        if decision.actions.is_empty() {
+            return Ok(());
+        }
+        let mut first_error = None;
+        for action in &decision.actions {
+            let result = world.send(action);
+            let next = after(state.clone(), action, result.is_ok(), world.now(), rules);
+            report.done.push(done(action, result.as_ref().err()));
+            // One file that Tdarr refuses must not keep the others from being queued again.
+            first_error = first_error.or(result.err());
+            save_if_new(world, state, next)?;
+        }
+        if let Some(error) = first_error {
+            return Err(error);
+        }
+        if round == ROUNDS {
+            break;
+        }
+        tdarr = world.tdarr(state)?;
+        let has_paused = matches!(decision.actions.first(), Some(Action::Pause { .. }));
+        if has_paused && tdarr.node.as_ref().is_some_and(|node| !node.is_paused) {
+            return Err(Error::new(
+                ErrorKind::BadResponse,
+                format!(
+                    "Tdarr accepted the pause of {}, but the node still runs",
+                    rules.node
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn remember_blind(
+    world: &mut impl World,
+    state: &mut GuardState,
+    tdarr: Option<&TdarrView>,
+    rules: &Rules,
+) {
+    let next = blind(state.clone(), tdarr, world.now(), rules);
+    if next != *state {
+        // The error of the app matters more. The caller writes the state again, and says when that fails.
+        let _ = world.save(&next);
+        *state = next;
+    }
+}
+
+/// The config can name another node than the one that the guard holds. Neither of them is touched then.
+fn check_hold(state: &GuardState, rules: &Rules) -> Result<()> {
+    match &state.hold {
+        Some(hold) if hold.node != rules.node || hold.service != rules.service => Err(Error::new(
+            ErrorKind::Conflict,
+            format!(
+                "The guard still holds the node {} of {}, and the config now names {} of {}",
+                hold.node, hold.service, rules.node, rules.service
+            ),
+        )
+        .with_hint(format!(
+            "Start the old node again: mediactl encode resume --service {}",
+            if rules.known_services.contains(&hold.service) {
+                &hold.service
+            } else {
+                &rules.service
+            }
+        ))),
+        _ => Ok(()),
+    }
+}
+
+fn save_if_new(world: &mut impl World, state: &mut GuardState, next: GuardState) -> Result<()> {
+    if next != *state {
+        world.save(&next)?;
+        *state = next;
+    }
+    Ok(())
+}
+
+fn done(action: &Action, error: Option<&Error>) -> Done {
+    let (name, file) = match action {
+        Action::Pause { .. } => ("pause", None),
+        Action::Resume { .. } => ("resume", None),
+        Action::Cancel { job, .. } => ("cancel", Some(&job.file)),
+        Action::ResetStaged { file, .. } | Action::QueueFile { file, .. } => {
+            ("requeue", Some(file))
+        }
+    };
+    Done {
+        name,
+        file: file.cloned(),
+        error: error.cloned(),
+    }
+}
+
+/// Plex does not see that a file was replaced on a network disk, so it gets a refresh after new encodes.
+fn refresh(
+    world: &mut impl World,
+    seconds: i64,
+    state: &mut GuardState,
+    report: &mut Report,
+) -> Result<()> {
+    let transcodes = world.transcode_count()?;
+    let now = Time(world.now());
+    let mut next = state.clone();
+    let known = next.plex_refresh.get_or_insert(PlexRefresh {
+        transcodes,
+        at: now,
+    });
+    // The statistics can start again at zero, and a clock can go backwards.
+    known.transcodes = known.transcodes.min(transcodes);
+    known.at = known.at.min(now);
+    let is_due = transcodes > known.transcodes && known.at.seconds_until(now.0) >= seconds;
+    if is_due {
+        // Before the request: a refresh that fails is tried again after the interval, not each minute.
+        known.at = now;
+    }
+    save_if_new(world, state, next)?;
+    if !is_due {
+        return Ok(());
+    }
+    let result = world.refresh_plex();
+    report.done.push(Done {
+        name: "refresh_plex",
+        file: None,
+        error: result.as_ref().err().cloned(),
+    });
+    result?;
+    let mut next = state.clone();
+    next.plex_refresh = Some(PlexRefresh {
+        transcodes,
+        at: now,
+    });
+    next.log_action(
+        now.0,
+        "refreshed the Plex libraries after new encodes".into(),
+    );
+    save_if_new(world, state, next)
+}
