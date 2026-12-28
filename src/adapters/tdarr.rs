@@ -59,8 +59,17 @@ fn v2(path: &str) -> String {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Status {
+    #[serde(rename = "status")]
+    health: Option<String>,
     is_production: Option<bool>,
+    /// Not in version 2.17.
     version: Option<String>,
+}
+
+impl Status {
+    fn is_from_tdarr(&self) -> bool {
+        self.is_production.is_some() && self.health.is_some()
+    }
 }
 
 #[derive(Deserialize)]
@@ -92,8 +101,7 @@ impl Adapter for Tdarr {
 
     fn fingerprint(&self, http: &HttpClient) -> Result<Option<Fingerprint>> {
         let status: Status = http.read(v2("status")).json()?;
-        let known = status.is_production.is_some() && status.version.is_some();
-        if !known {
+        if !status.is_from_tdarr() {
             return Ok(None);
         }
         // The status stays open when the login is on. The nodes do not.

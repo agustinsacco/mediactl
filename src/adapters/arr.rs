@@ -112,7 +112,6 @@ struct Health {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct QueueStatus {
-    total_count: u64,
     #[serde(default)]
     errors: bool,
     #[serde(default)]
@@ -215,6 +214,17 @@ impl Adapter for Arr {
         } else if queue.warnings {
             warnings.push("the download queue has warnings".into());
         }
+        // The status counts episodes, so a season pack would be many. The queue command counts downloads.
+        let queued = match client.queue() {
+            Ok(downloads) => Some(downloads.len()),
+            Err(error) => {
+                warnings.push(format!(
+                    "the download queue was not counted: {}",
+                    error.message
+                ));
+                None
+            }
+        };
         for root in roots.iter().filter(|root| !root.accessible) {
             warnings.push(format!("the root folder {} is not accessible", root.path));
         }
@@ -222,10 +232,7 @@ impl Adapter for Arr {
         let free = roots.iter().filter_map(|root| root.free_space).min();
         Ok(Report {
             version: Some(system.version),
-            facts: facts([
-                ("queued", json!(queue.total_count)),
-                ("free_bytes", json!(free)),
-            ]),
+            facts: facts([("queued", json!(queued)), ("free_bytes", json!(free))]),
             warnings,
         })
     }

@@ -215,6 +215,8 @@ fn a_signal_stops_the_child_and_then_the_program() {
         (Signal::SIGINT, 130, "sleep 25"),
         (Signal::SIGTERM, 143, "sleep 25"),
         (Signal::SIGINT, 130, "exec >&- 2>&-; sleep 25"),
+        #[cfg(target_os = "linux")]
+        (Signal::SIGHUP, 129, "sleep 25"),
     ] {
         let home = Home::new();
         let (program, child) = start_with_hanging_secret(&home, hang);
@@ -241,6 +243,37 @@ fn a_signal_stops_the_child_and_then_the_program() {
             std::thread::sleep(Duration::from_millis(10));
         }
     }
+}
+
+#[test]
+fn nohup_still_works() {
+    let app = FakeApp::start(|request| {
+        Reply::Slow(
+            Duration::from_millis(700),
+            Box::new(support::apps::arr_reply("radarr", request)),
+        )
+    });
+    let mut home = radarr(&app);
+    home.set_env("KEY", RADARR_KEY);
+    // What nohup does, without its file for the output.
+    let program = Command::new("/bin/sh")
+        .args(["-c", "trap '' HUP; exec \"$0\" doctor"])
+        .arg(env!("CARGO_BIN_EXE_mediactl"))
+        .env_clear()
+        .envs(home.env())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let started = Instant::now();
+    while app.seen().is_empty() {
+        assert!(started.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    kill(Pid::from_raw(program.id().cast_signed()), Signal::SIGHUP).unwrap();
+    let output = program.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(0), "{:?}", output.status);
 }
 
 #[test]

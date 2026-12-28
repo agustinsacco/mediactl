@@ -19,7 +19,7 @@ This document is the contract. Code, tests and the agent skill follow it. Change
 - **Blocking I/O with `std::thread::scope`** for fan-out. No async runtime: the tool makes a handful of requests, and threads keep the code and the binary small.
 - **HTTP:** `ureq` 3.6 with `default-features = false` and `rustls-no-provider`, `gzip`, `socks-proxy`; `rustls` 0.23 with `ring`, `std`, `tls12`. ureq's own `rustls` feature is not used, because it builds a C library.
 - **Trust roots:** the system store. The bundled Mozilla roots are used only when the system store is empty, as in a minimal container, so a CA that the machine's admin removed stays removed. `ca_file` adds to either. There is no option to turn verification off.
-- `clap` derive and `clap_complete`, `serde`/`serde_json`, `toml` to read and `toml_edit` to change the config without losing comments, `jiff` for time, `regex` (linear time, safe for user patterns), `roxmltree` for XML, `zip` with inflate only, `sha2`, `base64`, `url`, `dialoguer` for prompts, `nix` for a safe process-group kill, `signal-hook` (without its default features) for Ctrl-C and SIGTERM.
+- `clap` derive and `clap_complete`, `serde`/`serde_json`, `toml` to read and `toml_edit` to change the config without losing comments, `jiff` for time, `regex` (linear time, safe for user patterns), `roxmltree` for XML, `zip` with inflate only, `sha2`, `base64`, `url`, `dialoguer` for prompts, `nix` for a safe process-group kill, `signal-hook` (without its default features) for Ctrl-C, SIGTERM and SIGHUP.
 - Tests: `assert_cmd`, `tempfile`, `proptest`, `jsonschema`, and an in-repo fake HTTP server on `std::net`.
 - Lints: `clippy::pedantic` as warnings with a short allow list, `-D warnings` in CI. No `unwrap`/`expect`/`panic` outside tests, except on a documented invariant.
 
@@ -69,7 +69,7 @@ Exit 20 (`problems_found`) is an outcome, not an error: a complete report found 
 
 A panic prints only `internal error at <file>:<line>` and exits 1.
 
-SIGINT ends mediactl with exit code 130, SIGTERM with 143. A program that mediactl started is stopped first, with its whole process group.
+SIGINT ends mediactl with exit code 130, SIGTERM with 143, SIGHUP (the terminal was closed) with 129. A program that mediactl started is stopped first, with its whole process group. Under `nohup`, SIGHUP stays ignored.
 
 ### Output
 
@@ -122,7 +122,7 @@ In `status` and `doctor`, each item is a service, with `problem: null | {kind,me
 
 ### Child processes
 
-One function in `core/child` starts every external program: secret `command`, `[checks]`, log sources, `docker`, `kubectl`, `journalctl`, `cpu_command`. No shell. stdin is null. stdout and stderr are pipes, each read on its own thread. The output is collected up to a byte cap, or given to the caller piece by piece with the name of its stream. The child gets its own process group. At the time limit the whole group is killed and the readers are dropped, so a grandchild that keeps the pipe open cannot hang mediactl. SIGINT and SIGTERM do the same at once, because the terminal does not reach another process group. Limits: secrets 30 s, discovery 5 s, checks and log sources `timeout_seconds` (60). `MEDIACTL_*` variables are removed from the child's environment. The stderr of a secret command is never shown, only its exit code.
+One function in `core/child` starts every external program: secret `command`, `[checks]`, log sources, `docker`, `kubectl`, `journalctl`, `cpu_command`. No shell. stdin is null. stdout and stderr are pipes, each read on its own thread. The output is collected up to a byte cap, or given to the caller piece by piece with the name of its stream. The child gets its own process group. At the time limit the whole group is killed and the readers are dropped, so a grandchild that keeps the pipe open cannot hang mediactl. SIGINT, SIGTERM and SIGHUP do the same at once, because the terminal does not reach another process group. Limits: secrets 30 s, discovery 5 s, checks and log sources `timeout_seconds` (60). `MEDIACTL_*` variables are removed from the child's environment. The stderr of a secret command is never shown, only its exit code.
 
 ### Secrets
 
@@ -235,7 +235,7 @@ Service names match `^[a-z][a-z0-9-]{0,40}$`. The environment name is `MEDIACTL_
 
 | Command | Behavior |
 |---|---|
-| `status` | One line per service: up, version, facts, warnings |
+| `status` | One line per service: up, version, facts, warnings. `queued` counts downloads, as `queue` does |
 | `errors [--since 24h]` | Everything that went wrong, grouped and counted: app health, stuck queue items, failed downloads, torrent errors, log errors of every service that has a log source, failed encodes, failed checks. It runs the checks. Each section is independent; one that could not be read is a `problem`, not silence. Items: `{service, kind, message, count, last_at}` |
 | `queue [--service S] [--limit N]` | Radarr and Sonarr queues with progress, ETA and messages, stuck items first. It reads every page and includes items that the app can't match. A season pack is one item. When the queue changes between two pages it is read again, at most three times in all; after that the service has a `problem`, because items could be missing |
 | `queue retry <id> --service S` M | Remove from the client with its data, blocklist, search again. The result has `removed`, `blocklisted` and `search_started`; `null` means that it is not known. When a step after the removal fails, the exit is `partial`. An item that the app can't match is `not_found`, and nothing is changed. When the removal gets no answer, the hint names the queue and the search to start if the item is gone |

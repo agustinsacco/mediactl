@@ -1,15 +1,15 @@
-//! Ctrl-C and SIGTERM. mediactl ends at once, unless it has to stop a program that it started: that one has a process
+//! Ctrl-C, SIGTERM and a closed terminal (SIGHUP). mediactl ends at once, unless it has to stop a program that it started: that one has a process
 //! group of its own, so the terminal does not reach it, and nobody else would stop it.
 //!
 //! Signals belong to the whole process, and so does this state. Only `main` listens. In a test nothing ever arrives.
 
-use std::io;
+use std::io::{self, IsTerminal as _};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use signal_hook::consts::{SIGINT, SIGTERM};
+use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 use signal_hook::flag;
 
 /// How long it takes at most to notice a signal.
@@ -22,7 +22,8 @@ static MAY_END: LazyLock<Arc<AtomicBool>> = LazyLock::new(|| Arc::new(AtomicBool
 static HOLDS: Mutex<usize> = Mutex::new(0);
 
 pub fn listen() -> io::Result<()> {
-    for (signal, code) in [(SIGINT, 130), (SIGTERM, 143)] {
+    let hangup = (!ignores_hangup()).then_some((SIGHUP, 129));
+    for (signal, code) in [(SIGINT, 130), (SIGTERM, 143)].into_iter().chain(hangup) {
         // The order counts: `Hold::release` allows the end first and then looks at the code, so no signal is lost.
         flag::register_usize(signal, Arc::clone(&EXIT_CODE), code)?;
         flag::register_conditional_shutdown(
@@ -32,6 +33,24 @@ pub fn listen() -> io::Result<()> {
         )?;
     }
     Ok(())
+}
+
+/// Whether mediactl was started with `nohup`. To listen would undo that.
+fn ignores_hangup() -> bool {
+    match std::fs::read_to_string("/proc/self/status") {
+        Ok(status) => has_ignored(&status, SIGHUP),
+        // macOS does not show it. There, nohup takes the output away from the terminal.
+        Err(_) => !io::stdout().is_terminal() && !io::stderr().is_terminal(),
+    }
+}
+
+/// Reads the line `SigIgn:` of `/proc/self/status`: a hexadecimal number with one bit for each signal.
+fn has_ignored(status: &str, signal: i32) -> bool {
+    status
+        .lines()
+        .find_map(|line| line.strip_prefix("SigIgn:"))
+        .and_then(|mask| u64::from_str_radix(mask.trim(), 16).ok())
+        .is_some_and(|mask| mask >> (signal - 1) & 1 == 1)
 }
 
 fn code_of(value: usize) -> u8 {

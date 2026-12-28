@@ -669,6 +669,26 @@ fn an_app_without_a_login_needs_no_credential() {
 }
 
 #[test]
+fn each_version_of_tdarr_is_recognized() {
+    // The oldest version does not tell its version.
+    for (version, shown) in [("oldest", json!(null)), ("latest", json!("3.14.00"))] {
+        let tdarr = support::tdarr::FakeTdarr::new(version);
+        let home = Home::new();
+        add_docker(&home, &tdarr.app, "haveagitgat/tdarr", 8265);
+        let item = home.run(&["discover"]).json["items"][0].clone();
+        assert_eq!(
+            (&item["reachable"], &item["version"]),
+            (&json!(true), &shown),
+            "{version}"
+        );
+        let add = format!("encoder={}", tdarr.app.url);
+        let run = home.run(&["init", "--no-discover", "--add", &add]);
+        assert_eq!(run.code, 0, "{version}: {}", run.err);
+        assert!(home.config_text().contains("type = \"tdarr\""), "{version}");
+    }
+}
+
+#[test]
 fn the_wizard_says_that_a_login_is_needed() {
     let app = apps::tdarr(true);
     let home = Home::new();

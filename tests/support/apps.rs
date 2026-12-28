@@ -48,8 +48,16 @@ pub fn arr_reply(app: &str, request: &Seen) -> Reply {
             Reply::json(&json!([{"type": "warning", "message": "Indexer is slow"}]))
         }
         ("GET", "queue/status") => {
-            Reply::json(&json!({"totalCount": 3, "errors": false, "warnings": false}))
+            Reply::json(&json!({"totalCount": 5, "errors": false, "warnings": false}))
         }
+        // Five items of the app, and three downloads: one of them has three episodes.
+        ("GET", "queue") => Reply::json(&json!({"totalRecords": 5, "records": [
+            {"id": 1, "seriesId": 1, "episodeId": 1, "downloadId": "PACK"},
+            {"id": 2, "seriesId": 1, "episodeId": 2, "downloadId": "PACK"},
+            {"id": 3, "seriesId": 1, "episodeId": 3, "downloadId": "PACK"},
+            {"id": 4, "downloadId": "ONE"},
+            {"id": 5, "downloadId": "TWO"}
+        ]})),
         ("GET", "rootfolder") => Reply::json(
             &json!([{"path": "/movies", "accessible": true, "freeSpace": 2_500_000_000_000_u64}]),
         ),
