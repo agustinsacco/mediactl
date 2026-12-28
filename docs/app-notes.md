@@ -75,6 +75,43 @@ What the apps really do, checked against real containers. The lab in `e2e/` prod
 - So a 500 on a grab is often a clear refusal with a useful `message`, not a crash. `description` holds a stack trace.
 - `rejections` is a list of texts. `downloadUrl` can hold the Jackett API key in its query, so it is a secret (`releases.json`).
 
+### Files of the library
+
+- `GET /movie` has the whole file of each movie in `movieFile`: quality, languages, media info, `qualityCutoffNotMet`. One call for 1,046 movies was 4.4 MB and took 1.6 to 6 seconds (a real 7.1.2). Oldest has no `movieFileId`, so read `movieFile.id`.
+- `sizeOnDisk` of a movie is the sum of all files that Radarr knows for it. It can know more than the one in `movieFile`: 8 of 875 movies had two (a real 7.1.2).
+- `GET /series` has no facts of files. `GET /episodefile?seriesId=` has them for one show, without the episode numbers. Those are in `GET /episode?seriesId=`, by `episodeFileId`. Several episodes can have the same one. 132 files took 0.8 seconds together (a real 4.0.20).
+- `languages` holds names such as `English`. In 875 files they never disagreed with the audio tracks. 409 files did not name their audio language, and there the name comes from the release. When the app can't tell, language and quality are `Unknown`.
+- `GET /language` and `GET /qualitydefinition` have all names. Languages with an ID below 0 (`Any`, `Original`) are choices for a profile and never on a file.
+
+### A grab over a file that is there
+
+`POST /release` downloads any release, also a rejected one. The import then decides (source, and seen in both versions of both apps):
+
+| New file | What happens |
+|---|---|
+| Lower quality | Not imported: "Not an upgrade for existing movie file". The old file stays, and the download stays in the queue with a warning |
+| Same quality, custom format score not lower | Imported. The old file goes to the recycle bin, or is deleted |
+| Better quality | The same (source) |
+
+The order of the qualities is the one of the quality profile. A search of the app itself is stricter: it takes nothing when the profile allows no upgrades or the file meets its cutoff (source).
+
+### Deleting a file
+
+`DELETE /moviefile/<id>` and `DELETE /episodefile/<id>` answer 200 with an empty body. All of this is in both versions of both apps:
+
+- With `recycleBin` in `config/mediamanagement`, the file goes there, into a folder with the name of the title. Without it the file is deleted for good.
+- With `autoUnmonitorPreviouslyDownloadedMovies` or `...Episodes`, the item is not monitored afterwards. **A search through the API still finds releases for it**, because it counts as asked for by a person. Later the app does not look by itself any more.
+- Subtitles and other extra files of this file go the same way. Radarr lists them in `GET /extrafile?movieId=`. Sonarr has no such call.
+- An unknown ID is 404. The database never uses an ID again (source).
+- The app refuses with 409 when the root folder is missing or empty, and deletes nothing (source).
+- `POST /history/failed/<id>` puts a release on the blocklist, but it can't be told not to search. Whether it searches depends on `autoRedownloadFailed` (source).
+
+### A search for several items
+
+- `MoviesSearch` takes a list and searches for one movie after the other. An API search does not skip a movie that is not monitored. In oldest, an exception at one movie ends the whole command. Latest goes on with the next one (source).
+- `EpisodeSearch` takes a list of episodes and does the same. `SeasonSearch` and `SeriesSearch` take one (source).
+- An app runs two or three commands at the same time, so several commands ask the indexers side by side (source).
+
 ### Queue
 
 | Case | `status` | `trackedDownloadStatus` | `trackedDownloadState` |

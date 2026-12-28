@@ -241,20 +241,6 @@ impl Library {
                     "grab-not-in-cache.json"
                 })
             }
-            ("GET", ["qualitydefinition"]) => self.recorded("qualitydefinition.json"),
-            ("GET", ["language"]) => Reply::json(&json!([
-                {"id": -2, "name": "Original", "nameLower": "original"},
-                {"id": 0, "name": "Unknown", "nameLower": "unknown"},
-                {"id": 1, "name": "English", "nameLower": "english"},
-                {"id": 2, "name": "French", "nameLower": "french"},
-            ])),
-            ("GET", ["config", "mediamanagement"]) => Reply::json(&state.media_management),
-            ("GET", ["extrafile"]) if self.app == "radarr" => {
-                Reply::json(&json!(state.extra_files))
-            }
-            ("GET", ["episodefile"]) => Reply::json(&json!(state.files)),
-            ("GET", ["episodefile", id]) => found(&state.files, id),
-            ("DELETE", ["moviefile" | "episodefile", id]) => delete_file(&mut state, id),
             ("GET", ["queue"]) => page(&state.queue, request),
             ("DELETE", ["queue", id]) => self.remove(&mut state, id, request),
             ("GET", ["blocklist"]) => page(&state.blocklist, request),
@@ -276,6 +262,27 @@ impl Library {
                 answer["name"] = request.json()["name"].clone();
                 Reply::json(&answer).status(201)
             }
+            (method, parts) => self.file_reply(&mut state, method, parts),
+        }
+    }
+
+    /// What the app says about media files, and the deletion of one.
+    fn file_reply(&self, state: &mut State, method: &str, parts: &[&str]) -> Reply {
+        match (method, parts) {
+            ("GET", ["qualitydefinition"]) => self.recorded("qualitydefinition.json"),
+            ("GET", ["language"]) => Reply::json(&json!([
+                {"id": -2, "name": "Original", "nameLower": "original"},
+                {"id": 0, "name": "Unknown", "nameLower": "unknown"},
+                {"id": 1, "name": "English", "nameLower": "english"},
+                {"id": 2, "name": "French", "nameLower": "french"},
+            ])),
+            ("GET", ["config", "mediamanagement"]) => Reply::json(&state.media_management),
+            ("GET", ["extrafile"]) if self.app == "radarr" => {
+                Reply::json(&json!(state.extra_files))
+            }
+            ("GET", ["episodefile"]) => Reply::json(&json!(state.files)),
+            ("GET", ["episodefile", id]) => found(&state.files, id),
+            ("DELETE", ["moviefile" | "episodefile", id]) => delete_file(state, id),
             _ => not_found(),
         }
     }
