@@ -84,6 +84,8 @@ What the apps really do, checked against real containers. The lab in `e2e/` prod
 | Downloaded, refused as a sample | `completed` | `warning` | `importPending` |
 
 - A stalled torrent looks healthy here. Only Transmission shows that it has no peers.
+- **A torrent without metadata has the size 0** and the status `queued`, whatever Transmission does with it (source of Radarr 7.1.2 and Sonarr 4.0.20, and seen on a real 4.1.5). So `queued` does not mean that it waits for a slot. Radarr 5.0.3 leaves such a torrent out of its queue.
+- A torrent that is stopped in Transmission before its end is `downloading` here (source).
 - The reasons are in `statusMessages`. Oldest puts a first entry with an empty `messages` list before them, so read every entry.
 - Not seen in a run, from source: the status `error`, and the states `importing`, `imported`, `failedPending`, `failed`, `ignored`. Newer Radarr versions also have `importBlocked`, which 5.0.3 does not know.
 - `DELETE /queue/<id>?removeFromClient=true&blocklist=true`: 200 with an **empty body**, a `downloadFailed` event ("Manually marked as failed") and a blocklist entry (both).

@@ -295,7 +295,21 @@ stuck_downloads() {
     grab_other $name -STALLED
   done
   look 0 queue
-  check "both apps are read" '[.services[] | .service] == ["radarr", "sonarr"] and all(.services[]; .problem == null)'
+  check "both apps and Transmission are read" '[.services[] | .service] == ["radarr", "sonarr", "transmission"] and all(.services[]; .problem == null)'
+  check "the short file is a blocked import" '[.items[] | select(.title | contains("-SHORT")) | .activity] | unique == ["import_blocked"]'
+  check "a torrent without a source is not stalled before its time" '[.items[] | select(.title | contains("-STALLED")) | .activity] | unique == ["downloading"]'
+  check "and its reason says that nothing comes" 'all(.items[] | select(.title | contains("-STALLED")); .activity_reason | test("^no data for .*, and no peers$"))'
+  check "the summary counts every item" '([.summary[]] | add) == .total'
+  cp -p "$CONFIG" "$TEST/before-stalled.toml"
+  sed -i '/^\[services\.transmission\]/a stalled_after_seconds = 1' "$CONFIG"
+  sleep 2
+  look 0 queue
+  check "it is stalled after its time" '[.items[] | select(.title | contains("-STALLED")) | .activity] == ["stalled", "stalled"] and .summary.stalled == 2'
+  look 0 torrents
+  check "torrents says it too" '[.items[] | select(.name | contains("-STALLED")) | .stalled | test("^no data for")] == [true, true]'
+  look 20 errors --service transmission
+  check "and errors has each of them" '[.items[] | select(.kind == "torrent" and (.message | test("^stalled, .*-STALLED")))] | length == 2'
+  cp -p "$TEST/before-stalled.toml" "$CONFIG"
   check "a stuck item comes first, with the reason" '.items[0].health == "warning" and any(.items[0].messages[]; test("(?i)sample"))'
   for name in radarr sonarr; do
     run 0 queue --service $name
@@ -471,7 +485,7 @@ TOML
   check "errors reads every section" 'all(.sections[]; .problem == null)'
   check "errors has the failed check" 'any(.items[]; .kind == "check" and .service == "bad" and (.message | contains("the disk is full")))'
   check "errors has the stuck download" 'any(.items[]; .kind == "queue" and (.message | contains("-SHORT")))'
-  check "errors has the failed download" 'any(.items[]; .kind == "download" and (.message | contains("-STALLED")))'
+  check "a download that queue retry gave up is no failure" 'all(.items[]; .kind != "download" or (.message | contains("-STALLED") | not))'
   check "errors has the broken indexer" 'any(.items[]; .service == "radarr" and (.kind == "health" or .kind == "log") and (.message | contains("Lab")))'
   run 20 errors --service sonarr
   check "errors --service leaves the others out" 'all(.items[]; .service == "sonarr") and all(.sections[]; .service == "sonarr")'

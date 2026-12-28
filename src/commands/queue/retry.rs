@@ -1,99 +1,18 @@
-use serde_json::{Value, json};
+//! `queue retry`: gives up a bad download and searches for another one.
 
-use super::meta::{CHANGED, CommandMeta, Field, Output, PROBLEM, Scope, field};
-use super::{Limit, ManyServices, OneService, many_list, problem_text};
+use serde_json::json;
+
+use super::super::meta::{CHANGED, Field, PROBLEM, field};
+use super::super::{OneService, problem_text};
+use super::APPS;
 use crate::adapters::arr::ArrClient;
 use crate::adapters::arr::queue::Download;
-use crate::core::app::App;
 use crate::core::config::Service;
 use crate::core::error::{Error, ErrorKind, Result};
-use crate::core::output::{Outcome, columns, human_seconds, line};
-use crate::core::runtime::{Runtime, in_parallel};
+use crate::core::output::{Outcome, line};
+use crate::core::runtime::Runtime;
 
-const APPS: &[App] = &[App::Radarr, App::Sonarr];
-const DEFAULT_LIMIT: usize = 100;
-
-pub const METADATA: &[CommandMeta] = &[
-    CommandMeta {
-        name: "queue",
-        description: "Show what Radarr and Sonarr are downloading, the stuck ones first with the reason. A season pack is one item",
-        mutating: false,
-        scope: Scope::Many(APPS),
-        output: Output::List {
-            item: ITEM,
-            also: &[super::SERVICES],
-        },
-        example: &["--service", "sonarr"],
-    },
-    CommandMeta {
-        name: "queue retry",
-        description: "Give up a bad download: delete it from the download client with its data, block this release, and search for another one",
-        mutating: true,
-        scope: Scope::One(APPS),
-        output: Output::Object(RETRIED),
-        example: &["1711814105", "--service", "sonarr"],
-    },
-];
-
-const ITEM: &[Field] = &[
-    field("service", "string", "The name in the config"),
-    field(
-        "id",
-        "integer",
-        "What `queue retry` takes, together with the service",
-    ),
-    field("title", "string|null", "The name of the release"),
-    field(
-        "media_id",
-        "integer|null",
-        "The ID of the movie or the show. null when the app can't tell what it is",
-    ),
-    field(
-        "season",
-        "integer|null",
-        "null for a movie, and for a pack of several seasons",
-    ),
-    field(
-        "episodes",
-        "array",
-        "The episode numbers. Empty for a movie, or when the app does not tell",
-    ),
-    field(
-        "status",
-        "string|null",
-        "The app's word for the download, for example downloading, completed or paused",
-    ),
-    field(
-        "state",
-        "string|null",
-        "The app's word for its own part, for example downloading or importPending",
-    ),
-    field(
-        "health",
-        "string|null",
-        "The app's word: ok, warning or error",
-    ),
-    field(
-        "messages",
-        "array",
-        "Why it is stuck, in the words of the app",
-    ),
-    field("progress", "number|null", "From 0 to 1"),
-    field("size_bytes", "integer|null", "The size"),
-    field("left_bytes", "integer|null", "What is still to download"),
-    field(
-        "eta_seconds",
-        "integer|null",
-        "null when the app can't tell",
-    ),
-    field("added_at", "string|null", "When the download started"),
-    field("quality", "string|null", "The quality of the release"),
-    field("protocol", "string|null", "torrent or usenet"),
-    field("client", "string|null", "The download client"),
-    field("indexer", "string|null", "Where it was found"),
-];
-
-const RETRIED: &[Field] = &[
+pub const RETRIED: &[Field] = &[
     field("service", "string", "The name in the config"),
     field("id", "integer", "The ID that was given"),
     field(
@@ -120,136 +39,12 @@ const RETRIED: &[Field] = &[
     PROBLEM,
 ];
 
-/// The download queues, and a new try for a bad download
 #[derive(Debug, clap::Args)]
 pub struct Args {
-    #[command(subcommand)]
-    command: Option<QueueCommand>,
-    #[command(flatten)]
-    limit: Limit<DEFAULT_LIMIT>,
-    #[command(flatten)]
-    scope: ManyServices,
-}
-
-#[derive(Debug, clap::Subcommand)]
-enum QueueCommand {
-    Retry(Retry),
-}
-
-#[derive(Debug, clap::Args)]
-struct Retry {
     /// The ID of the item, from `queue`
     id: u32,
     #[command(flatten)]
     scope: OneService,
-}
-
-pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
-    match &args.command {
-        // Ignoring them could remove a download of another service.
-        Some(_) if args.limit.limit != DEFAULT_LIMIT || !args.scope.services.is_empty() => {
-            Err(Error::usage("The options must come after retry")
-                .with_hint("Example: mediactl queue retry 12 --service radarr"))
-        }
-        Some(QueueCommand::Retry(args)) => retry(args, runtime),
-        None => show(args, runtime),
-    }
-}
-
-fn show(args: &Args, runtime: &Runtime) -> Result<Outcome> {
-    let services = runtime.config()?.select_many(APPS, &args.scope.services)?;
-    let results = in_parallel(&services, |service| {
-        ArrClient::new(runtime, service)?.queue()
-    });
-    let mut downloads: Vec<(&Service, &Download)> = services
-        .iter()
-        .zip(&results)
-        .flat_map(|(service, result)| {
-            let downloads = result.as_ref().map_or(&[][..], Vec::as_slice);
-            downloads.iter().map(|download| (*service, download))
-        })
-        .collect();
-    // The limit must not hide what needs attention.
-    downloads.sort_by_key(|(_, download)| !download.is_stuck());
-    let (downloads, total) = args.limit.cut(downloads);
-    let items = downloads
-        .iter()
-        .map(|(service, download)| item(service, download))
-        .collect();
-    let data = many_list(&services, &results, items, total)?;
-    let mut text = queue_text(&downloads, total);
-    text.push_str(&super::failed_services_text(&services, &results));
-    Ok(Outcome::new(data, text))
-}
-
-fn item(service: &Service, download: &Download) -> Value {
-    json!({
-        "service": service.name,
-        "id": download.id,
-        "title": download.title,
-        "media_id": download.movie_id.or(download.show_id),
-        "season": download.season,
-        "episodes": download.episodes,
-        "status": download.status,
-        "state": download.state,
-        "health": download.health,
-        "messages": download.messages,
-        "progress": download.progress(),
-        "size_bytes": download.size_bytes,
-        "left_bytes": download.left_bytes,
-        "eta_seconds": download.eta_seconds,
-        "added_at": download.added_at,
-        "quality": download.quality,
-        "protocol": download.protocol,
-        "client": download.client,
-        "indexer": download.indexer,
-    })
-}
-
-fn queue_text(downloads: &[(&Service, &Download)], total: usize) -> String {
-    let rows: Vec<Vec<String>> = downloads
-        .iter()
-        .map(|(service, download)| {
-            vec![
-                service.name.clone(),
-                format!("id={}", download.id),
-                download
-                    .state
-                    .as_deref()
-                    .or(download.status.as_deref())
-                    .unwrap_or("-")
-                    .to_owned(),
-                super::percent(download.progress()),
-                format!(
-                    "eta={}",
-                    download.eta_seconds.map_or("-".to_owned(), human_seconds)
-                ),
-                download.title.clone().unwrap_or_else(|| "-".to_owned()),
-            ]
-        })
-        .collect();
-    // Each row is one line, so the messages find their place below it.
-    let aligned = columns(&rows);
-    let mut lines: Vec<String> = Vec::new();
-    for (row, (_, download)) in aligned.lines().zip(downloads) {
-        lines.push(row.to_owned());
-        lines.extend(
-            download
-                .messages
-                .iter()
-                .map(|text| format!("  ! {}", line(text))),
-        );
-    }
-    match (downloads.len(), total) {
-        (_, 0) => "Nothing in the queue".to_owned(),
-        (shown, total) if shown < total => {
-            format!(
-                "{}\n{shown} of {total}. Add --limit for more",
-                lines.join("\n")
-            )
-        }
-        _ => lines.join("\n"),
-    }
 }
 
 /// What the app searches for after the removal.
@@ -333,7 +128,7 @@ impl NextSearch {
     }
 }
 
-fn retry(args: &Retry, runtime: &Runtime) -> Result<Outcome> {
+pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
     let service = runtime
         .config()?
         .select_one(APPS, args.scope.service.as_deref())?;
@@ -393,7 +188,7 @@ fn retried(
     search: &Result<u32>,
     next: &NextSearch,
 ) -> Outcome {
-    let search_started = super::has_changed(search);
+    let search_started = super::super::has_changed(search);
     let problem = match (search, blocked) {
         (Err(error), _) if error.kind == ErrorKind::UnknownOutcome => Err(error.clone()),
         (Err(error), _) => Err(error
@@ -421,7 +216,7 @@ fn retried(
         "removed": true,
         "blocklisted": blocked.as_ref().ok(),
         "search_started": search_started,
-        "problem": super::problem(&problem),
+        "problem": super::super::problem(&problem),
     });
     let shown = |known: Option<bool>| known.map_or("unknown".to_owned(), |yes| yes.to_string());
     let text = format!(

@@ -41,8 +41,11 @@ mediactl show grab 9f2c41d07ab3
 
 ## A download is stuck
 
-1. `mediactl queue` shows stuck items first, with the reason in `messages`.
-2. `mediactl torrents` shows what Transmission says. The queue can call a torrent healthy that has no peers and does not move.
+1. `mediactl queue` shows stuck and stalled items first. Read `activity` and `activity_reason`, and the words of the app in `messages`. `summary` counts the whole queue.
+   - `status`, `state` and `health` are the words of the app. It says `downloading` and `ok` also for a torrent that waits or is dead.
+   - `waiting` is no problem. `stalled` means no data for 24 hours of trying: offer the user `queue retry`.
+   - When `activity_reason` says that something is not known, do not tell the user that the download is fine.
+2. `mediactl torrents` shows what Transmission says, also about torrents that no app has in its queue.
 3. `mediactl history --since 24h --type failed` shows what failed already.
 4. `mediactl indexers` lets the apps test their indexers. It can take 3 minutes, and it counts as a change, because the apps keep the result.
 

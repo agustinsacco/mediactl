@@ -116,7 +116,7 @@ fn queue_shows_the_stuck_download_first_with_its_reason() {
         assert_eq!(
             text,
             format!(
-                "radarr  id={id}  importPending  100%  eta=-  Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT.mkv\n  ! {}\n  ! Sample\n1 of 3. Add --limit for more\n",
+                "radarr  id={id}  import_blocked  100%  eta=-  Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT.mkv\n  ! {}\n  ! Sample\n2 downloading, 1 import_blocked\n1 of 3. Add --limit for more\n",
                 first[0]
             )
         );

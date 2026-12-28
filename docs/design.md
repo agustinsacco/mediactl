@@ -239,13 +239,35 @@ Service names match `^[a-z][a-z0-9-]{0,40}$`. The environment name is `MEDIACTL_
 |---|---|
 | `status` | One line per service: up, version, facts, warnings. `queued` counts downloads, as `queue` does |
 | `errors [--since 24h] [--service S] [--limit N]` | Everything that went wrong, grouped and counted, see below |
-| `queue [--service S] [--limit N]` | Radarr and Sonarr queues with progress, ETA and messages, stuck items first. It reads every page and includes items that the app can't match. A season pack is one item. When the queue changes between two pages it is read again, at most three times in all; after that the service has a `problem`, because items could be missing |
+| `queue [--service S] [--limit N]` | Radarr and Sonarr queues with progress, ETA and messages, stuck and stalled items first. `activity` says what really happens and `summary` counts it, see below. It reads every page and includes items that the app can't match. A season pack is one item. When the queue changes between two pages it is read again, at most three times in all; after that the service has a `problem`, because items could be missing |
 | `queue retry <id> --service S` M | Remove from the client with its data, blocklist, search again. The result has `removed`, `blocklisted` and `search_started`; `null` means that it is not known. When a step after the removal fails, the exit is `partial`. An item that the app can't match is `not_found`, and nothing is changed. When the removal gets no answer, the hint names the queue and the search to start if the item is gone |
 | `torrents` | Progress, state, rates, peers, ratio, error, and in `stalled` why a torrent is stalled, see below |
 | `indexers [--service S]` M | Runs the app's own test of every indexer. It is `mutating` because the app records the result. A disabled indexer is not tested: `passed` is `null` |
 | `history [--service S] [--since 7d] [--type T] [--limit N]` | `grabbed`, `imported`, `failed`, `deleted`, `renamed`, `ignored` |
 | `logs <service\|source> [--since 1h] [--grep RE] [--errors] [--limit 200]` | From the configured or built-in source. Says so when the source can't reach back to `--since` |
 | `check [name]...` | Runs the commands in `[checks]`. Exit code 0 is a pass, a time-out is a failure. Returns `{name, passed, exit_code, duration_seconds, output, output_truncated, problem}`; `output` is the last 64 KiB, without colours and control characters. `exit_code` is `null` and `problem` says why when the check did not start, did not end in time or was stopped by a signal |
+
+**`activity` of a queue item.** `status`, `state` and `health` are the words of the app. It says `downloading` also for a torrent that waits for a slot or has no peers. So `queue` looks up the info hash in every Transmission of the config, each one once in a run, whatever `--service` names.
+
+| `activity` | When |
+|---|---|
+| `downloading` | It is on its way. `activity_reason` says when nothing comes at the moment |
+| `waiting` | For a slot of the download client, a delay profile, the download client itself, or a check of the files |
+| `stalled` | Transmission tries and gets no data, see below |
+| `paused` | It is stopped in the download client |
+| `importing` | It is downloaded, and the app imports it or has yet to |
+| `import_blocked` | It is downloaded, and the app does not import it alone: `importBlocked`, or in older versions `importPending` with a warning |
+| `failed` | The app calls it failed |
+| `unknown` | Neither the app nor Transmission says enough |
+
+- `activity_reason` is never `null` when `progress` is. The app gives no size, and so no progress, for a torrent without metadata.
+- For a torrent that no Transmission of the config has, and when one can't be read, the word of the download client counts, and the reason says that nobody could check whether it is stalled. It is never called stalled then. A Transmission that can't be read has its `problem` in `services`, and all items stay.
+- `summary` has the number of downloads for each activity over the whole queue, whatever `--limit` is.
+
+**Stalled torrents**, in `queue`, `torrents` and `errors`.
+
+- **A torrent is stalled** when Transmission tries to download it and got no data for `stalled_after_seconds` (24 hours, so that a seeder that is online only in the evening is no alarm). The time starts at the last data or at the last start, whichever is later. Transmission sets the start when a slot gets free, so waiting for a slot never counts. A restart of Transmission sets it too, so for a torrent that never had any data the time of all its runs counts. When Transmission does not tell one of these times, the torrent is not called stalled.
+- `errors` shows stalled torrents in `torrent` and not in `queue`, so that it logs in to Transmission once: an old Transmission locks everybody out after 100 failed logins. It also finds torrents there that no app has in its queue.
 
 **`errors`** reads these sections side by side. Its items are `{service, kind, message, count, last_at}`, and `kind` is the section:
 
@@ -260,8 +282,6 @@ Service names match `^[a-z][a-z0-9-]{0,40}$`. The environment name is `MEDIACTL_
 | `guard` | Warnings of the guard since `--since` |
 | `log` | Warnings and errors since `--since` in every log source, without known harmless lines |
 
-- **A torrent is stalled** when Transmission tries to download it and got no data for `stalled_after_seconds` (24 hours, so that a seeder that is online only in the evening is no alarm). The time starts at the last data or at the last start, whichever is later. Transmission sets the start when a slot gets free, so waiting for a slot never counts. A restart of Transmission sets it too, so for a torrent that never had any data the time of all its runs counts. When Transmission does not tell one of these times, the torrent is not called stalled.
-- `errors` shows stalled torrents in `torrent` and not in `queue`, so that it logs in to Transmission once: an old Transmission locks everybody out after 100 failed logins. It also finds torrents there that no app has in its queue.
 - `health`, `queue` and `torrent` are wrong now, whatever `--since` is, and their `last_at` is `null`.
 - `sections` lists everything that was read: `{section, service, problem}` and the four fields of a log. A section that can't be read is a `problem` there and never silence.
 - `ok` is true, and the exit is 0, only when nothing was found and every section was read. A log that does not reach back to `--since` is not a problem: `reaches_since` and the text say it.
