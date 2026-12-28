@@ -69,7 +69,7 @@ Exit 20 (`problems_found`) is an outcome, not an error: a complete report found 
 
 A panic prints only `internal error at <file>:<line>` and exits 1.
 
-SIGINT ends mediactl with exit code 130, SIGTERM with 143, SIGHUP (the terminal was closed) with 129. A program that mediactl started is stopped first, with its whole process group. Under `nohup`, SIGHUP stays ignored.
+SIGINT ends mediactl with exit code 130, SIGTERM with 143, SIGHUP (the terminal was closed) with 129. A program that mediactl started is stopped first, with its whole process group. Under `nohup`, SIGHUP stays ignored. Linux tells in `/proc` whether it was ignored at the start. macOS tells it only through a call that is `unsafe`, and this crate has no `unsafe` code, so there mediactl looks at its output: when neither stdout nor stderr is a terminal, it does not handle SIGHUP. Under `nohup` it is then ignored as before. Without `nohup`, SIGHUP ends mediactl at once, and a program that it started is not stopped: it runs on to its own end. When one of them is a terminal, SIGHUP is handled, also when it was ignored at the start.
 
 ### Output
 
