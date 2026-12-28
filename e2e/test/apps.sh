@@ -300,6 +300,7 @@ stuck_downloads() {
   check "a torrent without a source is not stalled before its time" '[.items[] | select(.title | contains("-STALLED")) | .activity] | unique == ["downloading"]'
   check "and its reason says that nothing comes" 'all(.items[] | select(.title | contains("-STALLED")); .activity_reason | test("^no data for .*, and no peers$"))'
   check "the summary counts every item" '([.summary[]] | add) == .total'
+  check "a stuck item comes first, with the reason" '.items[0].health == "warning" and any(.items[0].messages[]; test("(?i)sample"))'
   cp -p "$CONFIG" "$TEST/before-stalled.toml"
   sed -i '/^\[services\.transmission\]/a stalled_after_seconds = 1' "$CONFIG"
   sleep 2
@@ -310,7 +311,6 @@ stuck_downloads() {
   look 20 errors --service transmission
   check "and errors has each of them" '[.items[] | select(.kind == "torrent" and (.message | test("^stalled, .*-STALLED")))] | length == 2'
   cp -p "$TEST/before-stalled.toml" "$CONFIG"
-  check "a stuck item comes first, with the reason" '.items[0].health == "warning" and any(.items[0].messages[]; test("(?i)sample"))'
   for name in radarr sonarr; do
     run 0 queue --service $name
     check "queue has every item of $name" '.total == $total' --argjson total "$(arr $name 'queue?pageSize=100&includeUnknownMovieItems=true&includeUnknownSeriesItems=true' | jq .totalRecords)"
@@ -501,12 +501,13 @@ api_and_skill() {
   check "--data makes it a POST" '.name == "RssSync"'
   run 0 api transmission session-stats
   check "the answer of Transmission has no wrapper" 'has("arguments") or has("result") | not'
-  # 4.1 takes both names and answers with the new one. An old one knows only its own.
-  run 0 api transmission torrent_get -d '{"fields": ["hashString"]}'
+  # Each version knows only the names of its own protocol, and says nothing about the others.
+  run 0 api transmission torrent-get -d '{"fields": ["id", "hashString", "hash_string"]}'
   if [ "$E2E_VERSION" = oldest ]; then
-    check "the names are the old ones" '.torrents | length > 0 and all(.[]; .hashString | type == "string")'
+    check "the names are the old ones" '.torrents | length > 0 and all(.[]; (.hashString | type == "string") and .hash_string == 0)'
   else
-    check "the names are the new ones" '.torrents | length > 0 and all(.[]; (.hash_string | type == "string") and .hashString == null)'
+    check "the names are the new ones" '.torrents | length > 0 and all(.[]; (.hash_string | type == "string") and (has("hashString") | not))'
+    refuse rejected api transmission torrent_get -d '{"fields": ["hashString"]}'
   fi
   run 0 api tdarr status
   run 0 api plex :/prefs

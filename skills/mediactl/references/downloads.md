@@ -81,4 +81,11 @@ A torrent goes on seeding, because the files are linked or copied and never move
 
 ## Transmission through `api`
 
-The answer is the content only: `.torrents[]`, not `.arguments.torrents[]`. Its names depend on the version: `hash_string` from 4.1 on, `hashString` before. A filter with the wrong name gives `null` and no error, so look at one item first.
+The answer is the content only: `.torrents[]`, not `.arguments.torrents[]`. The names depend on the version, in `fields` and in the answer: `hash_string` from 4.1 on, `hashString` before.
+
+```bash
+mediactl api transmission torrent_get -d '{"fields":["name","hash_string"]}'   # 4.1 and newer
+mediactl api transmission torrent-get -d '{"fields":["name","hashString"]}'    # older
+```
+
+A wrong name gives no error: 4.1 leaves it out, and an older version answers `0`. `Invalid params` can mean that every name in `fields` is wrong. So look at one item before you filter.

@@ -132,7 +132,7 @@ An unknown command name gives 500 "Sequence contains no matching element" (both)
 - **Latest speaks both.** The 409 handshake has `X-Transmission-Rpc-Version: 6.0.1`. `rpc-version` is 19, against 16 in oldest.
 - Between them is 4.0.x and the 4.1.0 beta that Debian 13 ships. **Not checked.**
 - Names: the original protocol uses `kebab-case` for the session and `camelCase` for torrents. JSON-RPC uses `snake_case` for both. Exceptions in the original protocol of latest: `preferred_transports` and `sequential_download` have an underscore. The original protocol also has `seedRatioLimit` and `seedRatioLimited` in the session.
-- **4.1 takes the old names in a request too, and answers with the new ones** (source): `"fields": ["hashString"]` in JSON-RPC gives `hash_string`. So a filter for `.hashString` finds nothing, without an error. 3.00 knows only the old names, and answers `0` for `hash_string`.
+- **No version translates the names in JSON-RPC.** 4.1.5 translates only a request without `jsonrpc` (source and lab). In JSON-RPC, `"fields": ["id", "hashString"]` answers with `id` only, without an error, and `["hashString"]` alone is `Invalid params`. 3.00 knows only the old names, and answers `0` for a name that it does not know.
 - One name changes its unit: `cache-size-mb` is `cache_size_mib` in JSON-RPC.
 - Full field lists: `session-get.json`, `jsonrpc-session-get.json`, `torrent-get.json`, `jsonrpc-torrent-get.json`.
 
