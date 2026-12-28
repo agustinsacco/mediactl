@@ -537,7 +537,7 @@ mod tests {
             ),
             (
                 App::Jackett,
-                "12-28 09:49:16 Warn [one-to] Invalid category for value: 'x'",
+                "06-15 12:00:00 Warn [one-to] Invalid category for value: 'x'",
             ),
             (
                 App::Radarr,
@@ -567,7 +567,7 @@ mod tests {
             ),
             (
                 App::Jackett,
-                "12-28 09:49:16 Error Jackett.Common.IndexerException: Exception (one-to): x",
+                "06-15 12:00:00 Error Jackett.Common.IndexerException: Exception (one-to): x",
             ),
             (
                 App::Jackett,
@@ -606,7 +606,7 @@ mod tests {
             ),
             (
                 App::Jackett,
-                "Error Error on 20261228094916 for one-to.txtSystem.Exception: x",
+                "Error Error on 20260615120000 for one-to.txtSystem.Exception: x",
             ),
             (App::Jackett, "Error Can't read [one-to] x"),
             (App::Jackett, "Error [All] x"),
