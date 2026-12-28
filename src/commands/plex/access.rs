@@ -111,8 +111,12 @@ pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
     let since = parse_since(&args.since, runtime.now(), &runtime.time_zone)?;
     let (service, client) = connect(runtime, args.scope.service.as_deref())?;
     let mut tally = Tally::default();
-    let coverage = read_plex(runtime, service, since, &mut |line, is_from_mediactl| {
-        if is_from_mediactl {
+    let coverage = read_plex(runtime, service, since, &mut |line, about| {
+        if about.is_after_answer {
+            // The line that says so can be missing.
+            tally.own_thread = None;
+        }
+        if about.is_from_mediactl {
             tally.leave_out(&line);
         } else {
             tally.add(&line);

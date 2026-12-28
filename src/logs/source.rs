@@ -259,8 +259,8 @@ pub fn read(
     match (source, target.service) {
         (LogSourceKind::Api, Some(service)) => match service.app {
             App::Radarr | App::Sonarr => reading.arr_files(service, on_line),
-            App::Plex => reading.plex_bundle(service, &mut |line, is_from_mediactl| {
-                if !is_from_mediactl {
+            App::Plex => reading.plex_bundle(service, &mut |line, about| {
+                if !about.is_from_mediactl {
                     on_line(line);
                 }
             }),
@@ -280,8 +280,16 @@ pub fn read(
     }
 }
 
-/// Gets an entry, and whether it is about the request for this log. That one must not count as a use of the server.
-pub type OnPlexLine<'a> = dyn FnMut(LogLine, bool) + 'a;
+/// What a line of the Plex log has to do with the requests of this run for that log.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlexLine {
+    /// It is about one of them. That is no use of the server.
+    pub is_from_mediactl: bool,
+    /// Plex had answered the last one that the log has.
+    pub is_after_answer: bool,
+}
+
+pub type OnPlexLine<'a> = dyn FnMut(LogLine, PlexLine) + 'a;
 
 /// Reads the log of the Plex server from Plex itself, also when `logs` of the service names another source.
 pub fn read_plex(
@@ -386,21 +394,29 @@ impl Reading<'_, '_> {
             own.map(|(_, answered_at)| answered_at),
         );
         let mut reader = self.reader(&clock);
-        let marks: Vec<String> = bundle
-            .own_requests
-            .iter()
-            .map(|request| request.mark.clone())
-            .collect();
+        let requests = bundle.own_requests.clone();
         let mut own_prefixes: Vec<String> = Vec::new();
+        let mut answered_at = None;
         let mut on_line = |line: LogLine| {
-            let has_mark = marks.iter().any(|mark| line.text.contains(mark));
-            if has_mark {
+            let own = requests
+                .iter()
+                .find(|request| line.text.contains(&request.mark));
+            if let Some(request) = own {
                 own_prefixes.extend(request_prefix(&line.text));
+                answered_at = request.answered_at;
             }
             // Further lines about a request have its number, and no newer request has it yet.
             let is_from_mediactl =
-                has_mark || own_prefixes.iter().any(|prefix| line.text.contains(prefix));
-            on_line(line, is_from_mediactl);
+                own.is_some() || own_prefixes.iter().any(|prefix| line.text.contains(prefix));
+            // The `Date` of an answer has no part of a second.
+            let is_after_answer = line.time.zip(answered_at).is_some_and(|(time, answered)| {
+                time.duration_since(answered) >= SignedDuration::from_secs(1)
+            });
+            let about = PlexLine {
+                is_from_mediactl,
+                is_after_answer,
+            };
+            on_line(line, about);
         };
         bundle.read(&mut |bytes| reader.feed(bytes, &mut on_line))?;
         let extent = reader.finish(&mut on_line);

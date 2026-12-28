@@ -627,6 +627,32 @@ Jun 15, 2026 12:00:00.002 [2] DEBUG - [Req#b] Diagnostics: Building logfile zip
     );
 }
 
+/// The log can miss the line that Plex has answered mediactl. Its `Date` says it too.
+#[test]
+fn the_next_request_on_the_thread_of_mediactl_keeps_its_forwarded_address() {
+    for (second, addresses) in [
+        // Within the second of the `Date` it can still be about mediactl.
+        ("00.900", json!([])),
+        (
+            "01.000",
+            json!([{"address": "198.51.100.7", "requests": 1}]),
+        ),
+    ] {
+        let log = format!(
+            "Jun 15, 2026 12:00:00.000 [2] DEBUG - Request: [192.0.2.1:9 (WAN)] GET {OWN_REQUEST} (2 live) #b Token (Bob)
+Jun 15, 2026 12:00:{second} [2] DEBUG - X-Forwarded-For: 198.51.100.7
+Jun 15, 2026 12:00:{second} [2] DEBUG - Request: [192.0.2.1:9 (WAN)] GET /next (2 live) #c Token (Ann)
+"
+        );
+        let app = with_log(&log, "Mon, 15 Jun 2026 12:00:00 GMT");
+        let run = Home::with_config(&config(&app.url)).run(&["plex", "access"]);
+        assert_eq!(run.json["total"], 1, "{}", run.out);
+        let ann = &run.json["items"][0];
+        assert_eq!((&ann["user"], &ann["requests"]), (&json!("Ann"), &json!(1)));
+        assert_eq!(ann["forwarded_addresses"], addresses, "{second}");
+    }
+}
+
 #[test]
 fn both_requests_for_the_log_are_no_use_of_the_server() {
     let cases: [LateBundles; 3] = [
