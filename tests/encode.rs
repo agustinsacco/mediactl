@@ -2,8 +2,10 @@
 
 mod support;
 
+use std::fs;
 use std::net::TcpListener;
-use std::time::Duration;
+use std::path::Path;
+use std::time::{Duration, Instant};
 
 use jiff::Timestamp;
 use mediactl::commands::encode::failed_since;
@@ -896,6 +898,23 @@ fn hostile_names_stay_on_their_line() {
     assert!(!text.contains('\u{1b}'));
 }
 
+/// Waits until the command has opened the lock file that the test holds. Only Linux shows which files are open.
+fn wait_until_it_wants(lock: &Path) {
+    let started = Instant::now();
+    let count = || {
+        let open = fs::read_dir("/proc/self/fd").unwrap();
+        open.filter(|entry| {
+            let link = fs::read_link(entry.as_ref().unwrap().path());
+            link.is_ok_and(|target| target == lock)
+        })
+        .count()
+    };
+    while cfg!(target_os = "linux") && count() < 2 {
+        assert!(started.elapsed() < Duration::from_secs(20));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 #[test]
 fn pause_waits_for_the_pass_that_runs() {
     let tdarr = FakeTdarr::new("latest");
@@ -907,6 +926,7 @@ fn pause_waits_for_the_pass_that_runs() {
     let held = FileLock::acquire(&lock, Duration::ZERO).unwrap().unwrap();
     std::thread::scope(|scope| {
         let paused = scope.spawn(|| run(&home, &["encode", "pause"]));
+        wait_until_it_wants(&lock);
         std::thread::sleep(Duration::from_millis(300));
         assert_eq!(
             tdarr.app.connections(),

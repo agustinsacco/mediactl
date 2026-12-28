@@ -492,17 +492,23 @@ pub fn in_parallel<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync)
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Instant;
 
+    /// Nobody ends before all have started, so work that runs one after the other would wait for the whole limit.
     #[test]
-    fn parallel_work_keeps_the_order_and_does_not_add_up() {
-        let started = Instant::now();
+    fn parallel_work_runs_at_the_same_time_and_keeps_the_order() {
+        let begun = AtomicUsize::new(0);
+        let limit = Instant::now() + Duration::from_secs(20);
         let results = in_parallel(&[3_u64, 1, 2], |item| {
-            thread::sleep(Duration::from_millis(item * 100));
-            *item
+            begun.fetch_add(1, Ordering::SeqCst);
+            while begun.load(Ordering::SeqCst) < 3 && Instant::now() < limit {
+                thread::sleep(Duration::from_millis(1));
+            }
+            thread::sleep(Duration::from_millis(item * 10));
+            (*item, begun.load(Ordering::SeqCst))
         });
-        assert_eq!(results, [3, 1, 2]);
-        assert!(started.elapsed() < Duration::from_millis(550));
+        assert_eq!(results, [(3, 3), (1, 3), (2, 3)]);
     }
 
     #[test]

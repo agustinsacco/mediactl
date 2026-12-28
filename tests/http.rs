@@ -158,11 +158,13 @@ fn a_read_that_works_the_second_time_works() {
 
 #[test]
 fn a_slow_app_is_a_timeout_for_a_read_and_unknown_for_a_write() {
+    // To wait for the answers would take longer than the limit below.
+    let slow = || Reply::Slow(Duration::from_secs(25), Box::new(Reply::dropped()));
     let started = Instant::now();
-    assert_eq!(read_error(Reply::slow()).0.kind, ErrorKind::Timeout);
-    let (error, count) = write_error(Reply::slow());
+    assert_eq!(read_error(slow()).0.kind, ErrorKind::Timeout);
+    let (error, count) = write_error(slow());
     assert_eq!((error.kind, count), (ErrorKind::UnknownOutcome, 1));
-    assert!(started.elapsed() < Duration::from_secs(2));
+    assert!(started.elapsed() < Duration::from_secs(15));
 }
 
 #[test]
