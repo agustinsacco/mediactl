@@ -4,9 +4,9 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use jiff::Timestamp;
-use regex::Regex;
+use regex::{Captures, Regex};
 
-use super::line::{Level, message_of};
+use super::line::{Level, message_of, split_stamp};
 use super::reader::LogLine;
 use crate::core::app::App;
 use crate::core::output::app_words;
@@ -24,52 +24,116 @@ pub struct ErrorGroup {
     pub last_at: Option<Timestamp>,
 }
 
-/// Lines that apps write all the time as a warning or an error, and that nobody can act on.
+/// Lines that apps write all the time as a warning or an error, and that nobody can act on. Each pattern begins where the
+/// message of the app begins. A message can repeat a title, a path or a file name that a stranger chose, and that must
+/// not hide a real problem.
 pub fn is_harmless(app: Option<App>, text: &str) -> bool {
     static PLEX: LazyLock<Regex> = LazyLock::new(|| {
-        harmless(&[
-            r"Crash reporting disabled",
-            r"Request for plug-in \[[^\]]*\] but it doesn't exist",
-            r"Missing X-Plex-Container-Size header",
-            r"NAT: PMP",
-            r"QueryParser: Invalid field",
-            r"Range could not be satisfied",
-            r"Unrecognized MediaProvider feature",
-            r"incomplete marker attributes",
-        ])
-    });
-    static ARR: LazyLock<Regex> =
-        LazyLock::new(|| harmless(&[r"(?i)rss sync didn't cover the period"]));
-    static JACKETT: LazyLock<Regex> =
-        LazyLock::new(|| harmless(&[r"Invalid category for value", r"No categories provided"]));
-    static TDARR: LazyLock<Regex> =
-        LazyLock::new(|| harmless(&[r"Exit approved\. Closing process"]));
-    match app {
-        Some(App::Plex) => PLEX.is_match(text),
-        Some(App::Radarr | App::Sonarr) => ARR.is_match(text),
-        Some(App::Jackett) => JACKETT.is_match(text),
-        Some(App::Tdarr) => TDARR.is_match(text),
-        Some(App::Transmission | App::Flaresolverr) | None => false,
-    }
-}
-
-fn harmless(patterns: &[&str]) -> Regex {
-    // Invariant: the patterns are constants, and a test uses each list.
-    Regex::new(&patterns.join("|")).expect("a constant pattern compiles")
-}
-
-/// What stays the same when a message comes again.
-fn key(message: &str) -> String {
-    static CHANGING: LazyLock<Regex> = LazyLock::new(|| {
-        // Invariant: the pattern is a constant, and a test uses it.
-        Regex::new(
-            r"(?i)\bReq#[0-9a-f]+|\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b|\b0x[0-9a-f]+|\b[0-9a-f]*[0-9][0-9a-f]{7,}\b|\b[0-9a-f]{7,}[0-9][0-9a-f]*\b|\d+",
+        harmless(
+            r"(?:\[Req#[0-9a-f]+[^\] ]*\] )?",
+            &[
+                r"(?:Crash: )?Crash reporting disabled",
+                r"Request for plug-in \[[^\]]*\] but it doesn't exist",
+                r"Missing X-Plex-Container-Size header",
+                r"NAT: PMP",
+                r"QueryParser: Invalid field",
+                r"(?:[A-Za-z]+: )?Range could not be satisfied",
+                r"(?:[A-Za-z]+: )?Unrecognized MediaProvider feature",
+                r"(?:[A-Za-z]+:? ){0,6}incomplete marker attributes",
+            ],
         )
-        .expect("a constant pattern compiles")
     });
+    // The logger comes first: `Torznab|` in a file, `Torznab: ` in the API and in a container. An indexer has the name
+    // that the user gave it.
+    static ARR: LazyLock<Regex> = LazyLock::new(|| {
+        harmless(
+            r"(?:\w+(?:\||: ))?",
+            &[r#"(?:Indexer [^|:"]{1,80} )?(?i:rss sync) didn't cover the period between "#],
+        )
+    });
+    static JACKETT: LazyLock<Regex> = LazyLock::new(|| {
+        harmless(
+            r"(?:\w+(?:\||: ))?(?:\[[\w.-]+\] )?",
+            &[r"Invalid category for value", r"No categories provided"],
+        )
+    });
+    static TDARR: LazyLock<Regex> =
+        LazyLock::new(|| harmless(r"(?:Tdarr_\w+ - )?", &[r"Exit approved\. Closing process"]));
+    let pattern = match app {
+        Some(App::Plex) => &PLEX,
+        Some(App::Radarr | App::Sonarr) => &ARR,
+        Some(App::Jackett) => &JACKETT,
+        Some(App::Tdarr) => &TDARR,
+        Some(App::Transmission | App::Flaresolverr) | None => return false,
+    };
+    pattern.is_match(own_message(text))
+}
+
+/// The first line without what stands before the message. The line of a container can still have the time of the app.
+fn own_message(text: &str) -> &str {
+    let first = text.lines().next().unwrap_or_default();
+    // Only what follows the time counts here, so any "now" will do.
+    let behind_time =
+        split_stamp(first, Timestamp::UNIX_EPOCH).map_or(first, |(_, behind)| behind.trim_start());
+    message_of(behind_time)
+}
+
+fn harmless(start: &str, patterns: &[&str]) -> Regex {
+    // Invariant: the patterns are constants, and a test uses each list.
+    Regex::new(&format!("^{start}(?:{})", patterns.join("|"))).expect("a constant pattern compiles")
+}
+
+/// What stays the same when a message comes again. The status of a request and the version in a path stay, because they
+/// say what went wrong.
+fn key(message: &str) -> String {
+    // It can stand directly behind a word: `logs.zipedab1a3c-ded0-4046-8abc-bc8dc3617d4a`.
+    static UUID: LazyLock<Regex> =
+        LazyLock::new(|| changing(r"(?i)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"));
+    static CHANGING: LazyLock<Regex> = LazyLock::new(|| {
+        changing(concat!(
+            r"(?P<stays>(?i:\b(?:HTTP|status|code|error)[ :=]+[1-5][0-9]{2}\b)|\b[1-5][0-9]{2} [A-Z]{3,7} /|/v[0-9]+\b)",
+            r"|(?i:\bReq#[0-9a-f]+|\b0x[0-9a-f]+|\b[0-9a-f]*[0-9][0-9a-f]{7,}\b|\b[0-9a-f]{7,}[0-9][0-9a-f]*\b)",
+            r"|\[(?P<tag>[A-Za-z0-9]{7,14})\]",
+            r"|\b(?P<word>[A-Za-z0-9]{7,14})\b",
+            r"|[0-9]+",
+        ))
+    });
+    static NUMBER: LazyLock<Regex> = LazyLock::new(|| changing("[0-9]+"));
     let short: String = message.chars().take(4 * KEY_CHARACTERS).collect();
-    let same = CHANGING.replace_all(&short, "N");
+    let same = UUID.replace_all(&short, "N");
+    let same = CHANGING.replace_all(&same, |found: &Captures<'_>| {
+        let whole = &found[0];
+        let is_id = |name: &str, is_random: fn(&str) -> bool| {
+            found.name(name).map(|word| is_random(word.as_str()))
+        };
+        if found.name("stays").is_some() {
+            return whole.to_owned();
+        }
+        match is_id("tag", is_random_tag).or_else(|| is_id("word", is_random_word)) {
+            Some(false) => NUMBER.replace_all(whole, "N").into_owned(),
+            Some(true) if whole.starts_with('[') => "[N]".to_owned(),
+            Some(true) | None => "N".to_owned(),
+        }
+    });
     same.chars().take(KEY_CHARACTERS).collect()
+}
+
+fn changing(pattern: &str) -> Regex {
+    // Invariant: the pattern is a constant, and a test uses it.
+    Regex::new(pattern).expect("a constant pattern compiles")
+}
+
+/// `A2YIDou`: capital letters, small ones and a digit.
+fn is_random_word(word: &str) -> bool {
+    let has = |is_wanted: fn(&char) -> bool| word.chars().any(|character| is_wanted(&character));
+    has(char::is_ascii_uppercase) && has(char::is_ascii_lowercase) && has(char::is_ascii_digit)
+}
+
+/// `[arE8MMo]`, and also `[LaKVHyD]`, but not `[HTTPServer]` or `[PlexTV]`.
+fn is_random_tag(tag: &str) -> bool {
+    static WORDS: LazyLock<Regex> =
+        LazyLock::new(|| changing("^(?:[A-Z]*[a-z]{2,})+(?:[A-Z]{2,})?[0-9]*$|^[A-Z]+[0-9]*$"));
+    !WORDS.is_match(tag)
 }
 
 #[derive(Default)]
@@ -171,6 +235,51 @@ mod tests {
     }
 
     #[test]
+    fn a_random_id_does_not_make_a_new_group() {
+        for lines in [
+            &[
+                "EXTERNAL [arE8MMo] 401 GET /api/v2/get-nodes",
+                "EXTERNAL [LaKVHyD] 401 GET /api/v2/get-nodes",
+                "EXTERNAL [qPwU3AeGK] 401 GET /api/v2/get-nodes",
+            ][..],
+            &[
+                "Deleted file \"/tmp/PlexMediaServer-911/logs.zipedab1a3c-ded0-4046-8abc-bc8dc3617d4a\" after connection reset",
+                "Deleted file \"/tmp/PlexMediaServer-911/logs.zip0dab1a3c-ded0-4046-8abc-bc8dc3617d4b\" after connection reset",
+            ],
+            &["Job A2YIDou failed", "Job pWLpsQ5VP failed"],
+        ] {
+            let keys: Vec<String> = lines.iter().map(|line| key(line)).collect();
+            assert!(keys.iter().all(|other| *other == keys[0]), "{keys:?}");
+        }
+    }
+
+    #[test]
+    fn another_status_path_or_word_is_another_group() {
+        for (one, other) in [
+            (
+                "EXTERNAL [arE8MMo] 401 GET /api/v2/get-nodes",
+                "EXTERNAL [arE8MMo] 403 GET /api/v2/get-nodes",
+            ),
+            (
+                "EXTERNAL [arE8MMo] 401 GET /api/v2/get-nodes",
+                "EXTERNAL [arE8MMo] 401 GET /api/v2/cruddb",
+            ),
+            ("401 GET /api/v2/x", "401 GET /api/v3/x"),
+            (
+                "MyPlex: Error 401 requesting",
+                "MyPlex: Error 500 requesting",
+            ),
+            ("HTTP 502 from the app", "HTTP 504 from the app"),
+            ("[Request] gone", "[Scanner] gone"),
+            ("[PlexTranscoder] gone", "[PlexScanner] gone"),
+            ("[HTTPServer] gone", "[HTTPClient] gone"),
+            ("[WARNING] gone", "[UNKNOWN] gone"),
+        ] {
+            assert_ne!(key(one), key(other));
+        }
+    }
+
+    #[test]
     fn endless_different_messages_are_counted_together() {
         let mut groups = Groups::default();
         let word = |number: usize| -> String {
@@ -207,6 +316,75 @@ mod tests {
         ] {
             assert!(is_harmless(Some(app), text), "{text}");
             assert!(!is_harmless(Some(app), "disk is full"));
+        }
+    }
+
+    #[test]
+    fn each_form_of_a_harmless_line_is_known() {
+        for (app, text) in [
+            (App::Plex, "[1399] WARN - Crash: Crash reporting disabled"),
+            (App::Plex, "[2] WARN - NAT: PMP, no answer"),
+            (
+                App::Plex,
+                "WARN - [Req#1d] Missing X-Plex-Container-Size header. This",
+            ),
+            (
+                App::Plex,
+                "Jun 15, 2026 11:12:00.000 [2] WARN - NAT: PMP, no answer",
+            ),
+            (
+                App::Radarr,
+                "Warn|Torznab|Indexer Lab (Prowlarr) rss sync didn't cover the period between a and b UTC. Search may be required.",
+            ),
+            (
+                App::Sonarr,
+                "Torznab: Indexer Lab rss sync didn't cover the period between a and b UTC.",
+            ),
+            (
+                App::Tdarr,
+                "[2026-12-28T04:34:53.049] [WARN] Tdarr_Server - Exit approved. Closing process.",
+            ),
+        ] {
+            assert!(is_harmless(Some(app), text), "{text}");
+        }
+    }
+
+    /// A release, a path and a file have the names that a stranger gave them.
+    #[test]
+    fn a_text_that_the_app_repeats_makes_no_line_harmless() {
+        for (app, text) in [
+            (
+                App::Radarr,
+                "Import: Can't import X.rss sync didn't cover the period.1080p",
+            ),
+            (
+                App::Radarr,
+                "Warn|Import|Can't import X.rss sync didn't cover the period between a and b",
+            ),
+            (
+                App::Sonarr,
+                "Import: failed\nRSS Sync didn't cover the period between a and b",
+            ),
+            (App::Plex, "[2] ERROR - Can't read \"/media/NAT: PMP.mkv\""),
+            (
+                App::Plex,
+                "[2] ERROR - Can't read /media/Range could not be satisfied.mkv",
+            ),
+            (
+                App::Plex,
+                "[2] ERROR - Can't read \"/media/incomplete marker attributes.mkv\"",
+            ),
+            (
+                App::Plex,
+                "[2] ERROR - [Req#1] GET /Crash reporting disabled",
+            ),
+            (App::Jackett, "Search for \"No categories provided\" failed"),
+            (
+                App::Tdarr,
+                "[ERROR] Tdarr_Server - /media/Exit approved. Closing process.mkv",
+            ),
+        ] {
+            assert!(!is_harmless(Some(app), text), "{text}");
         }
     }
 }
