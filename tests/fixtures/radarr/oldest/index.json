@@ -1,0 +1,816 @@
+[
+ {
+  "name": "status.json",
+  "method": "GET",
+  "path": "/api/v3/system/status",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:56 GMT"
+  }
+ },
+ {
+  "name": "ping.json",
+  "method": "GET",
+  "path": "/ping",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:56 GMT"
+  }
+ },
+ {
+  "name": "ping-no-key.json",
+  "method": "GET",
+  "path": "/ping",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:56 GMT"
+  }
+ },
+ {
+  "name": "health.json",
+  "method": "GET",
+  "path": "/api/v3/health",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:56 GMT"
+  }
+ },
+ {
+  "name": "diskspace.json",
+  "method": "GET",
+  "path": "/api/v3/diskspace",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:56 GMT"
+  }
+ },
+ {
+  "name": "no-key.txt",
+  "method": "GET",
+  "path": "/api/v3/system/status",
+  "status": 401,
+  "seconds": 0,
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:56 GMT"
+  }
+ },
+ {
+  "name": "wrong-key.txt",
+  "method": "GET",
+  "path": "/api/v3/system/status",
+  "status": 401,
+  "seconds": 0,
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:56 GMT"
+  }
+ },
+ {
+  "name": "login-redirect.txt",
+  "method": "GET",
+  "path": "/",
+  "status": 302,
+  "seconds": 0,
+  "location": "http://127.0.0.1:7878/login?ReturnUrl=%2F",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:56 GMT"
+  }
+ },
+ {
+  "name": "login-page.txt",
+  "method": "GET",
+  "path": "/login",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "text/html",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:56 GMT"
+  }
+ },
+ {
+  "name": "unknown-path.txt",
+  "method": "GET",
+  "path": "/api/v3/doesnotexist",
+  "status": 404,
+  "seconds": 0,
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:56 GMT"
+  }
+ },
+ {
+  "name": "tag.json",
+  "method": "GET",
+  "path": "/api/v3/tag",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:56 GMT"
+  }
+ },
+ {
+  "name": "customformat.json",
+  "method": "GET",
+  "path": "/api/v3/customformat",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:56 GMT"
+  }
+ },
+ {
+  "name": "releaseprofile.json",
+  "method": "GET",
+  "path": "/api/v3/releaseprofile",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:56 GMT"
+  }
+ },
+ {
+  "name": "delayprofile.json",
+  "method": "GET",
+  "path": "/api/v3/delayprofile",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:56 GMT"
+  }
+ },
+ {
+  "name": "rootfolder.json",
+  "method": "GET",
+  "path": "/api/v3/rootfolder",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:56 GMT"
+  }
+ },
+ {
+  "name": "downloadclient.json",
+  "method": "GET",
+  "path": "/api/v3/downloadclient",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:56 GMT"
+  }
+ },
+ {
+  "name": "indexer.json",
+  "method": "GET",
+  "path": "/api/v3/indexer",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:56 GMT"
+  }
+ },
+ {
+  "name": "notification.json",
+  "method": "GET",
+  "path": "/api/v3/notification",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:56 GMT"
+  }
+ },
+ {
+  "name": "config-naming.json",
+  "method": "GET",
+  "path": "/api/v3/config/naming",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:56 GMT"
+  }
+ },
+ {
+  "name": "config-mediamanagement.json",
+  "method": "GET",
+  "path": "/api/v3/config/mediamanagement",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:56 GMT"
+  }
+ },
+ {
+  "name": "config-indexer.json",
+  "method": "GET",
+  "path": "/api/v3/config/indexer",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:56 GMT"
+  }
+ },
+ {
+  "name": "config-downloadclient.json",
+  "method": "GET",
+  "path": "/api/v3/config/downloadclient",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:56 GMT"
+  }
+ },
+ {
+  "name": "qualityprofile.json",
+  "method": "GET",
+  "path": "/api/v3/qualityprofile",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:56 GMT"
+  }
+ },
+ {
+  "name": "qualitydefinition.json",
+  "method": "GET",
+  "path": "/api/v3/qualitydefinition",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:56 GMT"
+  }
+ },
+ {
+  "name": "movie-list.json",
+  "method": "GET",
+  "path": "/api/v3/movie",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:56 GMT"
+  }
+ },
+ {
+  "name": "movie-lookup.json",
+  "method": "GET",
+  "path": "/api/v3/movie/lookup?term=big%20buck%20bunny",
+  "status": 200,
+  "seconds": 0.2,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:56 GMT"
+  }
+ },
+ {
+  "name": "movie-lookup-empty.json",
+  "method": "GET",
+  "path": "/api/v3/movie/lookup?term=zzqxjkvbpwmf",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:56 GMT"
+  }
+ },
+ {
+  "name": "movie-lookup-tmdb.json",
+  "method": "GET",
+  "path": "/api/v3/movie/lookup/tmdb?tmdbId=10378",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:56 GMT"
+  }
+ },
+ {
+  "name": "add-existing.json",
+  "method": "POST",
+  "path": "/api/v3/movie",
+  "status": 400,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:56 GMT"
+  }
+ },
+ {
+  "name": "add-bad-profile.json",
+  "method": "POST",
+  "path": "/api/v3/movie",
+  "status": 400,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:56 GMT"
+  }
+ },
+ {
+  "name": "add-bad-root.json",
+  "method": "POST",
+  "path": "/api/v3/movie",
+  "status": 201,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "location": "http://127.0.0.1:7878/api/v3/movie/4",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:56 GMT"
+  }
+ },
+ {
+  "name": "movie-delete.txt",
+  "method": "DELETE",
+  "path": "/api/v3/movie/4?deleteFiles=false",
+  "status": 200,
+  "seconds": 0.2,
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:57 GMT"
+  }
+ },
+ {
+  "name": "indexer-put-masked.json",
+  "method": "PUT",
+  "path": "/api/v3/indexer/1",
+  "status": 202,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "location": "http://127.0.0.1:7878/api/v3/indexer/1",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:57 GMT"
+  }
+ },
+ {
+  "name": "indexer-testall-after-masked-put.json",
+  "method": "POST",
+  "path": "/api/v3/indexer/testall",
+  "status": 200,
+  "seconds": 2,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:04:59 GMT"
+  }
+ },
+ {
+  "name": "indexer-put-masked-changed.json",
+  "method": "PUT",
+  "path": "/api/v3/indexer/1",
+  "status": 202,
+  "seconds": 2,
+  "content_type": "application/json; charset=utf-8",
+  "location": "http://127.0.0.1:7878/api/v3/indexer/1",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:01 GMT"
+  }
+ },
+ {
+  "name": "indexer-testall-after-changed-put.json",
+  "method": "POST",
+  "path": "/api/v3/indexer/testall",
+  "status": 200,
+  "seconds": 2,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:03 GMT"
+  }
+ },
+ {
+  "name": "indexer-create-test-fails.json",
+  "method": "POST",
+  "path": "/api/v3/indexer",
+  "status": 400,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:03 GMT"
+  }
+ },
+ {
+  "name": "indexer-create-test-fails-force.json",
+  "method": "POST",
+  "path": "/api/v3/indexer?forceSave=true",
+  "status": 400,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:03 GMT"
+  }
+ },
+ {
+  "name": "indexer-create-disabled.json",
+  "method": "POST",
+  "path": "/api/v3/indexer",
+  "status": 201,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "location": "http://127.0.0.1:7878/api/v3/indexer/3",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:03 GMT"
+  }
+ },
+ {
+  "name": "indexer-enable-test-fails.json",
+  "method": "PUT",
+  "path": "/api/v3/indexer/3",
+  "status": 400,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:03 GMT"
+  }
+ },
+ {
+  "name": "indexer-enable-test-fails-force.json",
+  "method": "PUT",
+  "path": "/api/v3/indexer/3?forceSave=true",
+  "status": 202,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "location": "http://127.0.0.1:7878/api/v3/indexer/3",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:03 GMT"
+  }
+ },
+ {
+  "name": "indexer-testall-one-fails.json",
+  "method": "POST",
+  "path": "/api/v3/indexer/testall",
+  "status": 400,
+  "seconds": 1.9,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:05 GMT"
+  }
+ },
+ {
+  "name": "indexer-delete.json",
+  "method": "DELETE",
+  "path": "/api/v3/indexer/3",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:05 GMT"
+  }
+ },
+ {
+  "name": "indexer-create-with-mask.json",
+  "method": "POST",
+  "path": "/api/v3/indexer",
+  "status": 400,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:05 GMT"
+  }
+ },
+ {
+  "name": "downloadclient-put-test-fails.json",
+  "method": "PUT",
+  "path": "/api/v3/downloadclient/1",
+  "status": 400,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:05 GMT"
+  }
+ },
+ {
+  "name": "downloadclient-testall-after-masked-put.json",
+  "method": "POST",
+  "path": "/api/v3/downloadclient/testall",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:05 GMT"
+  }
+ },
+ {
+  "name": "releases.json",
+  "method": "GET",
+  "path": "/api/v3/release?movieId=1",
+  "status": 200,
+  "seconds": 2.2,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:07 GMT"
+  }
+ },
+ {
+  "name": "grab-ok.json",
+  "method": "POST",
+  "path": "/api/v3/release",
+  "status": 200,
+  "seconds": 0.4,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:09 GMT"
+  }
+ },
+ {
+  "name": "grab-slow.json",
+  "method": "POST",
+  "path": "/api/v3/release",
+  "status": 200,
+  "seconds": 1.9,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:11 GMT"
+  }
+ },
+ {
+  "name": "grab-not-in-cache.json",
+  "method": "POST",
+  "path": "/api/v3/release",
+  "status": 404,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:11 GMT"
+  }
+ },
+ {
+  "name": "grab-client-refuses.json",
+  "method": "POST",
+  "path": "/api/v3/release",
+  "status": 500,
+  "seconds": 2,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:13 GMT"
+  }
+ },
+ {
+  "name": "grab-link-is-html.json",
+  "method": "POST",
+  "path": "/api/v3/release",
+  "status": 500,
+  "seconds": 2,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:15 GMT"
+  }
+ },
+ {
+  "name": "grab-short.json",
+  "method": "POST",
+  "path": "/api/v3/release",
+  "status": 200,
+  "seconds": 2,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:17 GMT"
+  }
+ },
+ {
+  "name": "grab-stalled.json",
+  "method": "POST",
+  "path": "/api/v3/release",
+  "status": 200,
+  "seconds": 2,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:19 GMT"
+  }
+ },
+ {
+  "name": "queue.json",
+  "method": "GET",
+  "path": "/api/v3/queue?page=1&pageSize=100&includeUnknownMovieItems=true&includeUnknownSeriesItems=true",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:21 GMT"
+  }
+ },
+ {
+  "name": "queue-details.json",
+  "method": "GET",
+  "path": "/api/v3/queue/details",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:21 GMT"
+  }
+ },
+ {
+  "name": "queue-status.json",
+  "method": "GET",
+  "path": "/api/v3/queue/status",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:21 GMT"
+  }
+ },
+ {
+  "name": "queue-delete-blocklist.txt",
+  "method": "DELETE",
+  "path": "/api/v3/queue/2132817297?removeFromClient=true&blocklist=true&skipRedownload=true",
+  "status": 200,
+  "seconds": 0,
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:21 GMT"
+  }
+ },
+ {
+  "name": "queue-delete-ignore.txt",
+  "method": "DELETE",
+  "path": "/api/v3/queue/617035887?removeFromClient=false&blocklist=false",
+  "status": 200,
+  "seconds": 0,
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:21 GMT"
+  }
+ },
+ {
+  "name": "queue-delete-unknown.json",
+  "method": "DELETE",
+  "path": "/api/v3/queue/999999?removeFromClient=true&blocklist=true",
+  "status": 404,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:21 GMT"
+  }
+ },
+ {
+  "name": "blocklist.json",
+  "method": "GET",
+  "path": "/api/v3/blocklist?pageSize=20",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:21 GMT"
+  }
+ },
+ {
+  "name": "command-rename.json",
+  "method": "POST",
+  "path": "/api/v3/command",
+  "status": 201,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "location": "http://127.0.0.1:7878/api/v3/command/15",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:22 GMT"
+  }
+ },
+ {
+  "name": "file-delete.txt",
+  "method": "DELETE",
+  "path": "/api/v3/moviefile/1",
+  "status": 200,
+  "seconds": 0,
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:23 GMT"
+  }
+ },
+ {
+  "name": "history.json",
+  "method": "GET",
+  "path": "/api/v3/history?page=1&pageSize=50&sortKey=date&sortDirection=descending",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:23 GMT"
+  }
+ },
+ {
+  "name": "history-type-1.json",
+  "method": "GET",
+  "path": "/api/v3/history?pageSize=50&eventType=1",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:23 GMT"
+  }
+ },
+ {
+  "name": "history-type-3.json",
+  "method": "GET",
+  "path": "/api/v3/history?pageSize=50&eventType=3",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:23 GMT"
+  }
+ },
+ {
+  "name": "history-type-4.json",
+  "method": "GET",
+  "path": "/api/v3/history?pageSize=50&eventType=4",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:23 GMT"
+  }
+ },
+ {
+  "name": "history-type-grabbed.json",
+  "method": "GET",
+  "path": "/api/v3/history?pageSize=50&eventType=grabbed",
+  "status": 500,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:23 GMT"
+  }
+ },
+ {
+  "name": "history-since.json",
+  "method": "GET",
+  "path": "/api/v3/history/since?date=2020-01-01T00%3A00%3A00Z",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:23 GMT"
+  }
+ },
+ {
+  "name": "command-search.json",
+  "method": "POST",
+  "path": "/api/v3/command",
+  "status": 201,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "location": "http://127.0.0.1:7878/api/v3/command/16",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:23 GMT"
+  }
+ },
+ {
+  "name": "command-unknown.json",
+  "method": "POST",
+  "path": "/api/v3/command",
+  "status": 500,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:23 GMT"
+  }
+ },
+ {
+  "name": "grab-client-down.json",
+  "method": "POST",
+  "path": "/api/v3/release",
+  "status": 500,
+  "seconds": 5,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:38 GMT"
+  }
+ },
+ {
+  "name": "log.json",
+  "method": "GET",
+  "path": "/api/v3/log?page=1&pageSize=20&sortKey=time&sortDirection=descending",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:44 GMT"
+  }
+ },
+ {
+  "name": "log-file-list.json",
+  "method": "GET",
+  "path": "/api/v3/log/file",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:05:44 GMT"
+  }
+ }
+]

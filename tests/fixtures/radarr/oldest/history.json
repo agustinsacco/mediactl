@@ -1,0 +1,424 @@
+{
+ "page": 1,
+ "pageSize": 50,
+ "sortKey": "date",
+ "sortDirection": "descending",
+ "totalRecords": 9,
+ "records": [
+  {
+   "movieId": 1,
+   "sourceTitle": "/data/movies/Big Buck Bunny (2008)/Big Buck Bunny (2008) renamed.mkv",
+   "languages": [
+    {
+     "id": 1,
+     "name": "English"
+    }
+   ],
+   "quality": {
+    "quality": {
+     "id": 3,
+     "name": "WEBDL-1080p",
+     "source": "webdl",
+     "resolution": 1080,
+     "modifier": "none"
+    },
+    "revision": {
+     "version": 1,
+     "real": 0,
+     "isRepack": false
+    }
+   },
+   "customFormats": [],
+   "customFormatScore": 0,
+   "qualityCutoffNotMet": false,
+   "date": "2026-12-27T23:05:23Z",
+   "eventType": "movieFileDeleted",
+   "data": {
+    "reason": "Manual",
+    "releaseGroup": "LAB",
+    "indexerFlags": "0"
+   },
+   "id": 9
+  },
+  {
+   "movieId": 1,
+   "sourceTitle": "/data/movies/Big Buck Bunny (2008)/Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-LAB.mkv",
+   "languages": [
+    {
+     "id": 1,
+     "name": "English"
+    }
+   ],
+   "quality": {
+    "quality": {
+     "id": 3,
+     "name": "WEBDL-1080p",
+     "source": "webdl",
+     "resolution": 1080,
+     "modifier": "none"
+    },
+    "revision": {
+     "version": 1,
+     "real": 0,
+     "isRepack": false
+    }
+   },
+   "customFormats": [
+    {
+     "id": 1,
+     "name": "Lab"
+    }
+   ],
+   "customFormatScore": 0,
+   "qualityCutoffNotMet": false,
+   "date": "2026-12-27T23:05:22Z",
+   "eventType": "movieFileRenamed",
+   "data": {
+    "sourcePath": "/data/movies/Big Buck Bunny (2008)/Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-LAB.mkv",
+    "sourceRelativePath": "Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-LAB.mkv",
+    "path": "/data/movies/Big Buck Bunny (2008)/Big Buck Bunny (2008) renamed.mkv",
+    "relativePath": "Big Buck Bunny (2008) renamed.mkv",
+    "releaseGroup": "LAB",
+    "indexerFlags": "0"
+   },
+   "id": 8
+  },
+  {
+   "movieId": 1,
+   "sourceTitle": "Big.Buck.Bunny.2008.720p.WEB-DL.DD5.1.H264-SLOW.mkv",
+   "languages": [
+    {
+     "id": 1,
+     "name": "English"
+    }
+   ],
+   "quality": {
+    "quality": {
+     "id": 5,
+     "name": "WEBDL-720p",
+     "source": "webdl",
+     "resolution": 720,
+     "modifier": "none"
+    },
+    "revision": {
+     "version": 1,
+     "real": 0,
+     "isRepack": false
+    }
+   },
+   "customFormats": [],
+   "customFormatScore": 0,
+   "qualityCutoffNotMet": false,
+   "date": "2026-12-27T23:05:22Z",
+   "downloadId": "E2E8543988F43AEC584BFD976B3EC4F3B3C84D7B",
+   "eventType": "downloadIgnored",
+   "data": {
+    "downloadClient": "Transmission",
+    "downloadClientName": "Transmission",
+    "message": "Manually ignored",
+    "releaseGroup": "SLOW"
+   },
+   "id": 7
+  },
+  {
+   "movieId": 3,
+   "sourceTitle": "Tears.of.Steel.2012.720p.WEB-DL.DD5.1.H264-STALLED",
+   "languages": [
+    {
+     "id": 1,
+     "name": "English"
+    }
+   ],
+   "quality": {
+    "quality": {
+     "id": 5,
+     "name": "WEBDL-720p",
+     "source": "webdl",
+     "resolution": 720,
+     "modifier": "none"
+    },
+    "revision": {
+     "version": 1,
+     "real": 0,
+     "isRepack": false
+    }
+   },
+   "customFormats": [],
+   "customFormatScore": 0,
+   "qualityCutoffNotMet": false,
+   "date": "2026-12-27T23:05:22Z",
+   "downloadId": "F5F4BC8E4BCABF708B0771265960615F57BF84D0",
+   "eventType": "downloadFailed",
+   "data": {
+    "downloadClient": "Transmission",
+    "downloadClientName": "Transmission",
+    "message": "Manually marked as failed",
+    "releaseGroup": "STALLED"
+   },
+   "id": 6
+  },
+  {
+   "movieId": 3,
+   "sourceTitle": "Tears.of.Steel.2012.720p.WEB-DL.DD5.1.H264-STALLED",
+   "languages": [
+    {
+     "id": 1,
+     "name": "English"
+    }
+   ],
+   "quality": {
+    "quality": {
+     "id": 5,
+     "name": "WEBDL-720p",
+     "source": "webdl",
+     "resolution": 720,
+     "modifier": "none"
+    },
+    "revision": {
+     "version": 1,
+     "real": 0,
+     "isRepack": false
+    }
+   },
+   "customFormats": [],
+   "customFormatScore": 0,
+   "qualityCutoffNotMet": false,
+   "date": "2026-12-27T23:05:20Z",
+   "downloadId": "F5F4BC8E4BCABF708B0771265960615F57BF84D0",
+   "eventType": "grabbed",
+   "data": {
+    "indexer": "Lab",
+    "nzbInfoUrl": "http://indexer/details/Tears.of.Steel.2012.720p.WEB-DL.DD5.1.H264-STALLED",
+    "releaseGroup": "STALLED",
+    "age": "2",
+    "ageHours": "48.14204810452778",
+    "ageMinutes": "2888.522886333333",
+    "publishedDate": "2026-12-25T22:56:49Z",
+    "downloadClient": "Transmission",
+    "downloadClientName": "Transmission",
+    "size": "536870912",
+    "downloadUrl": "http://indexer/torrents/Tears.of.Steel.2012.720p.WEB-DL.DD5.1.H264-STALLED.torrent",
+    "guid": "http://indexer/details/Tears.of.Steel.2012.720p.WEB-DL.DD5.1.H264-STALLED",
+    "tmdbId": "0",
+    "protocol": "2",
+    "customFormatScore": "0",
+    "movieMatchType": "Title",
+    "releaseSource": "InteractiveSearch",
+    "indexerFlags": "0",
+    "indexerId": "1",
+    "torrentInfoHash": ""
+   },
+   "id": 5
+  },
+  {
+   "movieId": 3,
+   "sourceTitle": "Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT",
+   "languages": [
+    {
+     "id": 1,
+     "name": "English"
+    }
+   ],
+   "quality": {
+    "quality": {
+     "id": 3,
+     "name": "WEBDL-1080p",
+     "source": "webdl",
+     "resolution": 1080,
+     "modifier": "none"
+    },
+    "revision": {
+     "version": 1,
+     "real": 0,
+     "isRepack": false
+    }
+   },
+   "customFormats": [],
+   "customFormatScore": 0,
+   "qualityCutoffNotMet": false,
+   "date": "2026-12-27T23:05:18Z",
+   "downloadId": "668CE8B5B9E0D874F228F95E0F3D96F214D0E015",
+   "eventType": "grabbed",
+   "data": {
+    "indexer": "Lab",
+    "nzbInfoUrl": "http://indexer/details/Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT",
+    "releaseGroup": "SHORT",
+    "age": "2",
+    "ageHours": "48.12482596952778",
+    "ageMinutes": "2887.4895582366667",
+    "publishedDate": "2026-12-25T22:57:49Z",
+    "downloadClient": "Transmission",
+    "downloadClientName": "Transmission",
+    "size": "1073741824",
+    "downloadUrl": "http://indexer/torrents/Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT.torrent",
+    "guid": "http://indexer/details/Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT",
+    "tmdbId": "0",
+    "protocol": "2",
+    "customFormatScore": "0",
+    "movieMatchType": "Title",
+    "releaseSource": "InteractiveSearch",
+    "indexerFlags": "0",
+    "indexerId": "1",
+    "torrentInfoHash": ""
+   },
+   "id": 4
+  },
+  {
+   "movieId": 1,
+   "sourceTitle": "Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-LAB",
+   "languages": [
+    {
+     "id": 1,
+     "name": "English"
+    }
+   ],
+   "quality": {
+    "quality": {
+     "id": 3,
+     "name": "WEBDL-1080p",
+     "source": "webdl",
+     "resolution": 1080,
+     "modifier": "none"
+    },
+    "revision": {
+     "version": 1,
+     "real": 0,
+     "isRepack": false
+    }
+   },
+   "customFormats": [
+    {
+     "id": 1,
+     "name": "Lab"
+    }
+   ],
+   "customFormatScore": 0,
+   "qualityCutoffNotMet": false,
+   "date": "2026-12-27T23:05:15Z",
+   "downloadId": "588550A10B8F81E27E905AB9E1DE4755332B243F",
+   "eventType": "downloadFolderImported",
+   "data": {
+    "fileId": "1",
+    "droppedPath": "/data/torrents/radarr/Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-LAB.mkv",
+    "importedPath": "/data/movies/Big Buck Bunny (2008)/Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-LAB.mkv",
+    "downloadClient": "Transmission",
+    "downloadClientName": "Transmission",
+    "releaseGroup": "LAB",
+    "customFormatScore": "0",
+    "indexerFlags": "0"
+   },
+   "id": 3
+  },
+  {
+   "movieId": 1,
+   "sourceTitle": "Big.Buck.Bunny.2008.720p.WEB-DL.DD5.1.H264-SLOW",
+   "languages": [
+    {
+     "id": 1,
+     "name": "English"
+    }
+   ],
+   "quality": {
+    "quality": {
+     "id": 5,
+     "name": "WEBDL-720p",
+     "source": "webdl",
+     "resolution": 720,
+     "modifier": "none"
+    },
+    "revision": {
+     "version": 1,
+     "real": 0,
+     "isRepack": false
+    }
+   },
+   "customFormats": [],
+   "customFormatScore": 0,
+   "qualityCutoffNotMet": false,
+   "date": "2026-12-27T23:05:12Z",
+   "downloadId": "E2E8543988F43AEC584BFD976B3EC4F3B3C84D7B",
+   "eventType": "grabbed",
+   "data": {
+    "indexer": "Lab",
+    "nzbInfoUrl": "http://indexer/details/Big.Buck.Bunny.2008.720p.WEB-DL.DD5.1.H264-SLOW",
+    "releaseGroup": "SLOW",
+    "age": "2",
+    "ageHours": "48.03980111361111",
+    "ageMinutes": "2882.388066875",
+    "publishedDate": "2026-12-25T23:02:49Z",
+    "downloadClient": "Transmission",
+    "downloadClientName": "Transmission",
+    "size": "536870912",
+    "downloadUrl": "http://indexer/torrents/Big.Buck.Bunny.2008.720p.WEB-DL.DD5.1.H264-SLOW.torrent",
+    "guid": "http://indexer/details/Big.Buck.Bunny.2008.720p.WEB-DL.DD5.1.H264-SLOW",
+    "tmdbId": "0",
+    "protocol": "2",
+    "customFormatScore": "0",
+    "movieMatchType": "Title",
+    "releaseSource": "InteractiveSearch",
+    "indexerFlags": "0",
+    "indexerId": "1",
+    "torrentInfoHash": ""
+   },
+   "id": 2
+  },
+  {
+   "movieId": 1,
+   "sourceTitle": "Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-LAB",
+   "languages": [
+    {
+     "id": 1,
+     "name": "English"
+    }
+   ],
+   "quality": {
+    "quality": {
+     "id": 3,
+     "name": "WEBDL-1080p",
+     "source": "webdl",
+     "resolution": 1080,
+     "modifier": "none"
+    },
+    "revision": {
+     "version": 1,
+     "real": 0,
+     "isRepack": false
+    }
+   },
+   "customFormats": [
+    {
+     "id": 1,
+     "name": "Lab"
+    }
+   ],
+   "customFormatScore": 0,
+   "qualityCutoffNotMet": false,
+   "date": "2026-12-27T23:05:10Z",
+   "downloadId": "588550A10B8F81E27E905AB9E1DE4755332B243F",
+   "eventType": "grabbed",
+   "data": {
+    "indexer": "Lab",
+    "nzbInfoUrl": "http://indexer/details/Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-LAB",
+    "releaseGroup": "LAB",
+    "age": "2",
+    "ageHours": "48.022585688527776",
+    "ageMinutes": "2881.3551415",
+    "publishedDate": "2026-12-25T23:03:49Z",
+    "downloadClient": "Transmission",
+    "downloadClientName": "Transmission",
+    "size": "1073741824",
+    "downloadUrl": "http://indexer/torrents/Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-LAB.torrent",
+    "guid": "http://indexer/details/Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-LAB",
+    "tmdbId": "0",
+    "protocol": "2",
+    "customFormatScore": "0",
+    "movieMatchType": "Title",
+    "releaseSource": "InteractiveSearch",
+    "indexerFlags": "0",
+    "indexerId": "1",
+    "torrentInfoHash": ""
+   },
+   "id": 1
+  }
+ ]
+}

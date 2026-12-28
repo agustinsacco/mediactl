@@ -1,0 +1,31 @@
+[
+ {
+  "_id": "statistics",
+  "totalFileCount": 3,
+  "totalTranscodeCount": 1.0,
+  "totalHealthCheckCount": 0,
+  "sizeDiff": 9.266380220651628e-05,
+  "DBFetchTime": "1s",
+  "DBLoadStatus": "Stable",
+  "DBQueue": 0,
+  "pies": [],
+  "processWarning": "\\n\\nThe following libraries have health checks disabled:\\n Lab Encodes",
+  "tdarrScore": "33.33",
+  "healthCheckScore": "NaN",
+  "table0Count": 0,
+  "table1Count": 0,
+  "table2Count": 1,
+  "table3Count": 2,
+  "table4Count": 0,
+  "table5Count": 0,
+  "table6Count": 0,
+  "table0ViewableCount": 0,
+  "table1ViewableCount": 0,
+  "table2ViewableCount": 1,
+  "table3ViewableCount": 2,
+  "table4ViewableCount": 0,
+  "table5ViewableCount": 0,
+  "table6ViewableCount": 0,
+  "table7ViewableCount": 16
+ }
+]

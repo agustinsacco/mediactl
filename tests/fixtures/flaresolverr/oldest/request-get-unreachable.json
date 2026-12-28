@@ -1,0 +1,7 @@
+{
+ "status": "error",
+ "message": "Error: Error solving the challenge. Message: unknown error: net::ERR_CONNECTION_REFUSED\\n  (Session info: chrome=120.0.6099.199)\\nStacktrace:\\n#0 0x55ff7dedb213 <unknown>\\n#1 0x55ff7dba50fe <unknown>\\n#2 0x55ff7db9dc66 <unknown>\\n#3 0x55ff7db8fc05 <unknown>\\n#4 0x55ff7db91660 <unknown>\\n#5 0x55ff7db9012e <unknown>\\n#6 0x55ff7db8efd7 <unknown>\\n#7 0x55ff7db8ee6c <unknown>\\n#8 0x55ff7db8d943 <unknown>\\n#9 0x55ff7db8dd94 <unknown>\\n#10 0x55ff7dba8662 <unknown>\\n#11 0x55ff7dc39c56 <unknown>\\n#12 0x55ff7dc1c422 <unknown>\\n#13 0x55ff7dc39680 <unknown>\\n#14 0x55ff7dc1c1a3 <unknown>\\n#15 0x55ff7dbe113e <unknown>\\n#16 0x55ff7dbe2712 <unknown>\\n#17 0x55ff7deb0514 <unknown>\\n#18 0x55ff7deb3739 <unknown>\\n#19 0x55ff7deb3218 <unknown>\\n#20 0x55ff7deb3be5 <unknown>\\n#21 0x55ff7dea2a9f <unknown>\\n#22 0x55ff7deb3f6e <unknown>\\n#23 0x55ff7de8cc66 <unknown>\\n#24 0x55ff7decc3c5 <unknown>\\n#25 0x55ff7decc5ab <unknown>\\n#26 0x55ff7deda79f <unknown>\\n#27 0x7fb412a8bea7 start_thread\\n",
+ "startTimestamp": 1798412836702,
+ "endTimestamp": 1798412837576,
+ "version": "3.3.13"
+}

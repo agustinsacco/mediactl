@@ -1,9 +1,10 @@
 //! Tdarr. It may run without a login, so the key is optional.
 
-use std::collections::BTreeMap;
+pub mod encode;
+pub mod logs;
 
 use serde::Deserialize;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use super::{Adapter, Fingerprint, RawAnswer, RawCall, Report, facts};
 use crate::core::app::{App, Field};
@@ -40,11 +41,6 @@ impl TdarrClient {
     pub fn write(&self, method: Method, path: &str) -> Request<'_> {
         self.http.write(method, v2(path))
     }
-
-    fn nodes(&self) -> Result<Vec<Node>> {
-        let nodes: BTreeMap<String, Node> = self.read("get-nodes").json()?;
-        Ok(nodes.into_values().collect())
-    }
 }
 
 fn v2(path: &str) -> String {
@@ -54,18 +50,17 @@ fn v2(path: &str) -> String {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Status {
+    #[serde(rename = "status")]
+    health: Option<String>,
     is_production: Option<bool>,
+    /// Not in version 2.17.
     version: Option<String>,
 }
 
-#[derive(Deserialize)]
-struct Node {
-    #[serde(rename = "nodeName")]
-    name: String,
-    #[serde(rename = "nodePaused", default)]
-    is_paused: bool,
-    #[serde(default)]
-    workers: Map<String, Value>,
+impl Status {
+    fn is_from_tdarr(&self) -> bool {
+        self.is_production.is_some() && self.health.is_some()
+    }
 }
 
 impl Adapter for Tdarr {
@@ -87,8 +82,7 @@ impl Adapter for Tdarr {
 
     fn fingerprint(&self, http: &HttpClient) -> Result<Option<Fingerprint>> {
         let status: Status = http.read(v2("status")).json()?;
-        let known = status.is_production.is_some() && status.version.is_some();
-        if !known {
+        if !status.is_from_tdarr() {
             return Ok(None);
         }
         // The status stays open when the login is on. The nodes do not.
@@ -102,30 +96,47 @@ impl Adapter for Tdarr {
     fn check(&self, runtime: &Runtime, service: &Service) -> Result<Option<String>> {
         let client = TdarrClient::new(runtime, service)?;
         // The status needs no login, so it proves nothing about the key.
-        client.nodes()?;
+        client.encode_nodes()?;
         Ok(client.read("status").json::<Status>()?.version)
     }
 
     fn report(&self, runtime: &Runtime, service: &Service) -> Result<Report> {
         let client = TdarrClient::new(runtime, service)?;
-        let nodes = client.nodes()?;
-        let paused: Vec<&str> = nodes
+        let nodes = client.encode_nodes()?;
+        let names = |is_paused: Option<bool>| -> Vec<&str> {
+            let same = nodes.iter().filter(|node| node.is_paused == is_paused);
+            same.map(|node| node.name.as_str()).collect()
+        };
+        let jobs = nodes
             .iter()
-            .filter(|node| node.is_paused)
-            .map(|node| node.name.as_str())
-            .collect();
-        let jobs: usize = nodes.iter().map(|node| node.workers.len()).sum();
+            .flat_map(|node| &node.workers)
+            .filter(|worker| worker.is_active())
+            .count();
         let none = nodes
             .is_empty()
             .then(|| "no nodes are connected".to_owned());
+        let unknown = names(None)
+            .into_iter()
+            .map(|name| format!("Tdarr does not say whether the node {name} is paused"));
+        let unread = nodes.iter().filter_map(|node| {
+            let jobs = match node.unread_workers {
+                1 => "Its job is",
+                _ => "Their jobs are",
+            };
+            Some(format!(
+                "The node {} has {}. {jobs} missing here",
+                node.name,
+                node.unread()?
+            ))
+        });
         Ok(Report {
             version: client.read("status").json::<Status>()?.version,
             facts: facts([
                 ("nodes", json!(nodes.len())),
                 ("active_jobs", json!(jobs)),
-                ("paused_nodes", json!(paused)),
+                ("paused_nodes", json!(names(Some(true)))),
             ]),
-            warnings: none.into_iter().collect(),
+            warnings: none.into_iter().chain(unknown).chain(unread).collect(),
         })
     }
 

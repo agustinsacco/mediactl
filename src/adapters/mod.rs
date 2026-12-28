@@ -25,6 +25,8 @@ pub struct KeyFile {
     pub absolute: &'static [&'static str],
     /// The first group is the secret.
     pub pattern: &'static str,
+    /// The first group is the port of the app. `None` when the file does not tell it.
+    pub port_pattern: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -198,7 +200,9 @@ mod tests {
             assert_eq!(adapter.app(), app);
             for file in adapter.key_files() {
                 assert!(app.secret_field(file.field).is_some());
-                regex::Regex::new(file.pattern).unwrap();
+                for pattern in std::iter::once(file.pattern).chain(file.port_pattern) {
+                    regex::Regex::new(pattern).unwrap();
+                }
             }
         }
     }

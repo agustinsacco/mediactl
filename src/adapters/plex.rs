@@ -1,5 +1,12 @@
 //! Plex Media Server. The token travels in a header, which keeps it out of URLs and so out of proxy logs.
 
+pub mod accounts;
+pub mod activity;
+pub mod history;
+pub mod library;
+pub mod logs;
+pub mod sessions;
+
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::json;
@@ -106,6 +113,7 @@ impl Adapter for Plex {
                 "/var/lib/plexmediaserver/Library/Application Support/Plex Media Server/Preferences.xml",
             ],
             pattern: "PlexOnlineToken=\"([^\"]+)\"",
+            port_pattern: None,
         }]
     }
 

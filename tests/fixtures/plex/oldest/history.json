@@ -1,0 +1,31 @@
+{
+ "MediaContainer": {
+  "size": 2,
+  "Metadata": [
+   {
+    "historyKey": "/status/sessions/history/1",
+    "key": "/library/metadata/1",
+    "ratingKey": "1",
+    "librarySectionID": "1",
+    "title": "Lab Test Film",
+    "type": "movie",
+    "thumb": "/library/metadata/1/thumb/-1",
+    "viewedAt": 1798412840,
+    "accountID": 1,
+    "deviceID": 2
+   },
+   {
+    "historyKey": "/status/sessions/history/2",
+    "key": "/library/metadata/1",
+    "ratingKey": "1",
+    "librarySectionID": "1",
+    "title": "Lab Test Film",
+    "type": "movie",
+    "thumb": "/library/metadata/1/thumb/-1",
+    "viewedAt": 1798412840,
+    "accountID": 1,
+    "deviceID": 2
+   }
+  ]
+ }
+}

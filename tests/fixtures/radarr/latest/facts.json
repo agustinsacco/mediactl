@@ -1,0 +1,103 @@
+{
+ "schema_privacy": {
+  "fields": 405,
+  "with_privacy": 405,
+  "values": {
+   "apiKey": 26,
+   "normal": 333,
+   "password": 22,
+   "userName": 24
+  },
+  "not_normal": [
+   "aPIKey=apiKey",
+   "aPIKey=password",
+   "aPIUser=userName",
+   "accessToken=apiKey",
+   "accessTokenSecret=apiKey",
+   "apiKey=apiKey",
+   "appToken=apiKey",
+   "appToken=password",
+   "authPassword=password",
+   "authToken=apiKey",
+   "authUsername=userName",
+   "botToken=apiKey",
+   "consumerKey=apiKey",
+   "consumerSecret=apiKey",
+   "key=apiKey",
+   "passkey=apiKey",
+   "passkey=password",
+   "password=password",
+   "secretToken=password",
+   "senderNumber=apiKey",
+   "user=userName",
+   "userKey=userName",
+   "userName=userName",
+   "username=userName"
+  ]
+ },
+ "indexer_key_after_masked_put_is_kept": true,
+ "queue_values": [
+  {
+   "title": "Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT.mkv",
+   "status": "completed",
+   "trackedDownloadStatus": "warning",
+   "trackedDownloadState": "importPending",
+   "errorMessage": null,
+   "statusMessages": [
+    {
+     "title": "Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT.mkv",
+     "messages": [
+      "No audio tracks detected",
+      "Sample"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Tears.of.Steel.2012.720p.WEB-DL.DD5.1.H264-STALLED.mkv",
+   "status": "downloading",
+   "trackedDownloadStatus": "ok",
+   "trackedDownloadState": "downloading",
+   "errorMessage": null,
+   "statusMessages": []
+  },
+  {
+   "title": "Big.Buck.Bunny.2008.720p.WEB-DL.DD5.1.H264-SLOW.mkv",
+   "status": "downloading",
+   "trackedDownloadStatus": "ok",
+   "trackedDownloadState": "downloading",
+   "errorMessage": null,
+   "statusMessages": []
+  }
+ ],
+ "history_event_numbers": {
+  "0": [],
+  "1": [
+   "grabbed"
+  ],
+  "2": [],
+  "3": [
+   "downloadFolderImported"
+  ],
+  "4": [
+   "downloadFailed"
+  ],
+  "5": [],
+  "6": [
+   "movieFileDeleted"
+  ],
+  "7": [],
+  "8": [
+   "movieFileRenamed"
+  ],
+  "9": [
+   "downloadIgnored"
+  ]
+ },
+ "log_times": {
+  "newest_line_in_file": "2026-12-28 04:35:43.3",
+  "newest_in_api_log": "2026-12-27T23:05:43Z",
+  "utc_now": "2026-12-27T23:05:49Z",
+  "container_zone": "Asia/Kolkata"
+ }
+}

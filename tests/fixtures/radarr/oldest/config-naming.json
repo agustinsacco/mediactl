@@ -1,0 +1,10 @@
+{
+ "renameMovies": false,
+ "replaceIllegalCharacters": true,
+ "colonReplacementFormat": "delete",
+ "standardMovieFormat": "{Movie Title} ({Release Year}) {Quality Full}",
+ "movieFolderFormat": "{Movie Title} ({Release Year})",
+ "includeQuality": false,
+ "replaceSpaces": false,
+ "id": 1
+}

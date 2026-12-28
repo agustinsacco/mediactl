@@ -16,7 +16,7 @@ use url::Url;
 use super::app::{App, Field};
 use super::config::{self, Config, Service};
 use super::error::{Error, ErrorKind, Result};
-use super::files::{self, Env};
+use super::files::{self, Env, read_limited};
 use super::http::{HttpClient, HttpSettings, TrustRoots};
 use super::output::{Format, Outcome};
 use super::redact::Redactor;
@@ -66,6 +66,7 @@ pub struct Runtime<'h> {
     config: OnceLock<Result<Option<Config>>>,
     system_roots: OnceLock<TrustRoots>,
     secrets: Mutex<HashMap<(String, String), Option<Secret>>>,
+    all_secrets_are_read: OnceLock<()>,
 }
 
 struct Io<'h> {
@@ -121,6 +122,7 @@ impl<'h> Runtime<'h> {
             config: OnceLock::new(),
             system_roots: OnceLock::new(),
             secrets: Mutex::default(),
+            all_secrets_are_read: OnceLock::new(),
         }
     }
 
@@ -204,6 +206,61 @@ impl<'h> Runtime<'h> {
         })
     }
 
+    /// Reads the secrets of every service, so that the redactor knows them. For output that anything can be in, such as
+    /// a log or what a program prints: it can hold the secret of a service that this command does not use.
+    ///
+    /// A secret that can't be read is a note and no error, because the output does not need it.
+    pub fn hide_all_secrets(&self) -> Result<()> {
+        let services = match self.optional_config()? {
+            Some(config) => config.all_services(),
+            None => &[],
+        };
+        // Sections that run side by side wait here for the first one, and nobody shows output before it is done.
+        self.all_secrets_are_read.get_or_init(|| {
+            let problems = in_parallel(services, |service| self.read_secrets(service));
+            for error in problems.iter().flatten() {
+                self.note(&format!(
+                    "! {}. If this secret is in the output, it is not hidden",
+                    error.message
+                ));
+            }
+        });
+        Ok(())
+    }
+
+    /// Returns why some of them could not be read.
+    fn read_secrets(&self, service: &Service) -> Vec<Error> {
+        let fields = service.app.secret_fields().iter().map(|item| item.field);
+        let fields = fields
+            .filter(|field| field.is_hidden())
+            .filter_map(|field| self.secret(service, field).err());
+        let headers = service
+            .headers
+            .iter()
+            .filter_map(|(name, reference)| self.header(service, name, reference).err());
+        let problems = fields.chain(headers).collect();
+        // Transmission gets both in one header. A user name that can't be read is no secret, and no reason for a note.
+        if let Ok(Some(password)) = self.secret(service, Field::Password) {
+            let user = self.secret(service, Field::Username).ok().flatten();
+            let _ = secret::basic_login(user.as_ref(), Some(&password), &self.redactor);
+        }
+        problems
+    }
+
+    /// A header of the config. What stands in it behind `Basic` or `Bearer` is hidden too.
+    fn header(
+        &self,
+        service: &Service,
+        name: &str,
+        reference: &SecretRef,
+    ) -> Result<Option<Secret>> {
+        let value = self.resolve(service, &format!("headers.{name}"), Some(reference), true)?;
+        if let Some(value) = &value {
+            secret::hide_header(value.expose(), &self.redactor);
+        }
+        Ok(value)
+    }
+
     fn resolve(
         &self,
         service: &Service,
@@ -251,10 +308,10 @@ impl<'h> Runtime<'h> {
             timeout: service.timeout,
             roots: needs_tls.then(|| self.trust_roots(service)).transpose()?,
             retry_reads: true,
+            redactor: self.redactor.clone(),
         })?;
         for (name, reference) in &service.headers {
-            let field = format!("headers.{name}");
-            if let Some(value) = self.resolve(service, &field, Some(reference), true)? {
+            if let Some(value) = self.header(service, name, reference)? {
                 client = client.with_secret_header(name, &value)?;
             }
         }
@@ -277,6 +334,7 @@ impl<'h> Runtime<'h> {
             timeout: service.timeout,
             roots: Some(self.trust_roots(service)?),
             retry_reads: true,
+            redactor: self.redactor.clone(),
         })
     }
 
@@ -347,15 +405,10 @@ impl<'h> Runtime<'h> {
                 "This needs input on stdin",
             ));
         }
-        let mut bytes = Vec::new();
         let mut io = lock(&self.io);
-        (&mut *io.stdin)
-            .take(MAX_STDIN_BYTES + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|error| Error::usage(format!("Cannot read stdin: {}", error.kind())))?;
-        if bytes.len() as u64 > MAX_STDIN_BYTES {
-            return Err(Error::usage("The input on stdin is too large"));
-        }
+        let bytes = read_limited(&mut *io.stdin, MAX_STDIN_BYTES)
+            .map_err(|error| Error::usage(format!("Cannot read stdin: {}", error.kind())))?
+            .ok_or_else(|| Error::usage("The input on stdin is too large"))?;
         String::from_utf8(bytes).map_err(|_| Error::usage("The input on stdin is not text"))
     }
 
@@ -441,17 +494,23 @@ pub fn in_parallel<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync)
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Instant;
 
+    /// Nobody ends before all have started, so work that runs one after the other would wait for the whole limit.
     #[test]
-    fn parallel_work_keeps_the_order_and_does_not_add_up() {
-        let started = Instant::now();
+    fn parallel_work_runs_at_the_same_time_and_keeps_the_order() {
+        let begun = AtomicUsize::new(0);
+        let limit = Instant::now() + Duration::from_secs(20);
         let results = in_parallel(&[3_u64, 1, 2], |item| {
-            thread::sleep(Duration::from_millis(item * 100));
-            *item
+            begun.fetch_add(1, Ordering::SeqCst);
+            while begun.load(Ordering::SeqCst) < 3 && Instant::now() < limit {
+                thread::sleep(Duration::from_millis(1));
+            }
+            thread::sleep(Duration::from_millis(item * 10));
+            (*item, begun.load(Ordering::SeqCst))
         });
-        assert_eq!(results, [3, 1, 2]);
-        assert!(started.elapsed() < Duration::from_millis(550));
+        assert_eq!(results, [(3, 3), (1, 3), (2, 3)]);
     }
 
     #[test]

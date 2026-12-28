@@ -5,6 +5,8 @@ pub mod cli;
 pub mod commands;
 pub mod core;
 pub mod discovery;
+pub mod logs;
+pub mod settings;
 
 use std::ffi::OsString;
 use std::io::{self, Write as _};
@@ -19,9 +21,11 @@ use core::runtime::{Host, Runtime};
 pub fn run(argv: &[OsString], host: &mut Host<'_>) -> u8 {
     let requested = cli::requested_format(argv, &host.env);
     let mut runtime = Runtime::new(host, requested.format);
-    for field in cli::metadata().flat_map(|meta| meta.output.fields()) {
-        runtime.redactor.keep_words(field.values);
-    }
+    // All at once: each call builds the pattern again.
+    let fields = cli::metadata().flat_map(|meta| meta.output.fields());
+    runtime
+        .redactor
+        .keep_words(fields.flat_map(|field| field.values));
     let result = match &requested.error {
         Some(error) => Err(error.clone()),
         None => execute(argv, &requested, &mut runtime),

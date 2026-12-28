@@ -1,0 +1,108 @@
+{
+ "page": 1,
+ "pageSize": 20,
+ "sortKey": "date",
+ "sortDirection": "descending",
+ "totalRecords": 1,
+ "records": [
+  {
+   "movieId": 3,
+   "sourceTitle": "Tears.of.Steel.2012.720p.WEB-DL.DD5.1.H264-STALLED",
+   "languages": [
+    {
+     "id": 1,
+     "name": "English"
+    }
+   ],
+   "quality": {
+    "quality": {
+     "id": 5,
+     "name": "WEBDL-720p",
+     "source": "webdl",
+     "resolution": 720,
+     "modifier": "none"
+    },
+    "revision": {
+     "version": 1,
+     "real": 0,
+     "isRepack": false
+    }
+   },
+   "customFormats": [],
+   "date": "2026-12-27T23:05:26Z",
+   "protocol": "torrent",
+   "indexer": "Lab",
+   "message": "Manually marked as failed",
+   "movie": {
+    "title": "Tears of Steel",
+    "originalTitle": "Tears of Steel",
+    "originalLanguage": {
+     "id": 1,
+     "name": "English"
+    },
+    "alternateTitles": [],
+    "secondaryYearSourceId": 0,
+    "sortTitle": "tears of steel",
+    "status": "released",
+    "overview": "The film’s premise is about a group of warriors and scientists, who gathered at the “Oude Kerk” in Amsterdam to stage a crucial event from the past, in a desperate attempt to rescue the world from destructive robots.",
+    "inCinemas": "2012-09-25T00:00:00Z",
+    "releaseDate": "2012-12-24T00:00:00Z",
+    "images": [
+     {
+      "coverType": "poster",
+      "remoteUrl": "https://image.tmdb.org/t/p/original/8qy3jRmaHR7f8VZh3iXCqCWfFsH.jpg"
+     },
+     {
+      "coverType": "fanart",
+      "remoteUrl": "https://image.tmdb.org/t/p/original/fOy6SL5Zs2PFcNXwqEPIDPrLB1q.jpg"
+     }
+    ],
+    "website": "http://www.tearsofsteel.org/",
+    "year": 2012,
+    "youTubeTrailerId": "",
+    "studio": "Blender Foundation",
+    "path": "/data/movies/Tears of Steel (2012)",
+    "qualityProfileId": 6,
+    "movieFileId": 0,
+    "monitored": true,
+    "minimumAvailability": "released",
+    "isAvailable": true,
+    "folderName": "/data/movies/Tears of Steel (2012)",
+    "runtime": 12,
+    "cleanTitle": "tearssteel",
+    "imdbId": "tt2285752",
+    "tmdbId": 133701,
+    "titleSlug": "133701",
+    "genres": [
+     "Science Fiction",
+     "Animation"
+    ],
+    "keywords": [
+     "amsterdam, netherlands",
+     "fictional war",
+     "killer robot",
+     "man vs machine",
+     "saving the world"
+    ],
+    "tags": [],
+    "added": "2026-12-27T23:04:57Z",
+    "ratings": {
+     "imdb": {
+      "votes": 1581,
+      "value": 5.5,
+      "type": "user"
+     },
+     "tmdb": {
+      "votes": 67,
+      "value": 5.739,
+      "type": "user"
+     }
+    },
+    "popularity": 1.6961,
+    "lastSearchTime": "2026-12-27T23:05:20Z",
+    "id": 3
+   },
+   "id": 1
+  }
+ ]
+}

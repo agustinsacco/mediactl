@@ -1,0 +1,29 @@
+{
+ "name": "MoviesSearch",
+ "commandName": "Movies Search",
+ "body": {
+  "movieIds": [
+   3
+  ],
+  "sendUpdatesToClient": true,
+  "updateScheduledTask": true,
+  "completionMessage": "Completed",
+  "requiresDiskAccess": false,
+  "isExclusive": false,
+  "isTypeExclusive": false,
+  "isLongRunning": false,
+  "name": "MoviesSearch",
+  "trigger": "manual",
+  "suppressMessages": false
+ },
+ "priority": "normal",
+ "status": "started",
+ "result": "unknown",
+ "queued": "2026-12-27T23:05:24Z",
+ "started": "2026-12-27T23:05:24Z",
+ "trigger": "manual",
+ "stateChangeTime": "2026-12-27T23:05:24Z",
+ "sendUpdatesToClient": true,
+ "updateScheduledTask": true,
+ "id": 16
+}

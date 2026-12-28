@@ -1,0 +1,7 @@
+{
+ "status": "error",
+ "message": "Error: Request parameter 'cmd' = 'no.such.command' is invalid.",
+ "startTimestamp": 1798412843781,
+ "endTimestamp": 1798412843782,
+ "version": "3.5.2"
+}

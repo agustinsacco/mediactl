@@ -3,7 +3,7 @@
 mod support;
 
 use std::net::TcpListener;
-use std::time::{Duration, Instant};
+use std::sync::Barrier;
 
 use serde_json::{Value, json};
 use support::apps::{self, JACKETT_KEY, PLEX_TOKEN, RADARR_KEY, TDARR_KEY, TRANSMISSION_PASSWORD};
@@ -142,17 +142,26 @@ fn each_way_to_fail_has_its_kind() {
 
 #[test]
 fn slow_apps_are_asked_at_the_same_time() {
-    let app = FakeApp::start(|_| Reply::slow());
+    // No one gets its first answer before all have asked. One after the other, the first would wait until its time limit.
+    let first_calls = Barrier::new(5);
+    let app = FakeApp::start(move |request| {
+        if request.path() == "/api/v3/system/status" {
+            first_calls.wait();
+        }
+        apps::arr_reply("radarr", request)
+    });
     let services: Vec<String> = (1..=5)
-        .map(|n| format!("[services.radarr-{n}]\nurl = \"{}\"\napi_key = \"abcdef-{n}\"\ntimeout_seconds = 1\n", app.url))
+        .map(|n| {
+            format!(
+                "[services.radarr-{n}]\nurl = \"{}\"\napi_key = \"{RADARR_KEY}\"\n",
+                app.url
+            )
+        })
         .collect();
-    let started = Instant::now();
     let run = Home::with_config(&services.concat()).run(&["status"]);
-    assert_eq!(run.json["total"], 5);
-    assert!(
-        started.elapsed() < Duration::from_millis(2500),
-        "{:?}",
-        started.elapsed()
+    assert_eq!(
+        (&run.json["total"], &run.json["ok"]),
+        (&json!(5), &json!(true))
     );
 }
 

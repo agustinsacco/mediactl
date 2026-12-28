@@ -1,0 +1,139 @@
+{
+ "MediaContainer": {
+  "size": 1,
+  "Metadata": [
+   {
+    "addedAt": 1798412642,
+    "art": "/library/metadata/1/art/1798412700",
+    "duration": 300023,
+    "guid": "local://1",
+    "key": "/library/metadata/1",
+    "librarySectionID": "1",
+    "librarySectionKey": "/library/sections/1",
+    "librarySectionTitle": "Lab Films",
+    "ratingKey": "1",
+    "sessionKey": "1",
+    "thumb": "/library/metadata/1/thumb/1798412700",
+    "title": "Lab Test Film",
+    "type": "movie",
+    "updatedAt": 1798412700,
+    "viewOffset": 5000,
+    "year": 2020,
+    "Media": [
+     {
+      "audioProfile": "lc",
+      "id": "1",
+      "videoProfile": "constrained baseline",
+      "audioChannels": 1,
+      "audioCodec": "mp3",
+      "bitrate": 394,
+      "container": "mpegts",
+      "duration": 300023,
+      "height": 270,
+      "protocol": "hls",
+      "videoCodec": "h264",
+      "videoFrameRate": "24p",
+      "videoResolution": "SD",
+      "width": 480,
+      "selected": true,
+      "Part": [
+       {
+        "audioProfile": "lc",
+        "id": "1",
+        "videoProfile": "constrained baseline",
+        "bitrate": 394,
+        "container": "mpegts",
+        "duration": 300023,
+        "height": 270,
+        "protocol": "hls",
+        "width": 480,
+        "decision": "transcode",
+        "selected": true,
+        "Stream": [
+         {
+          "bitDepth": 8,
+          "bitrate": 328,
+          "codec": "h264",
+          "displayTitle": "720p (H.264 Constrained Baseline)",
+          "extendedDisplayTitle": "720p (H.264 Constrained Baseline)",
+          "frameRate": 24.0,
+          "height": 270,
+          "id": "1",
+          "language": "English",
+          "languageCode": "eng",
+          "languageTag": "en",
+          "streamType": 1,
+          "width": 480,
+          "decision": "transcode",
+          "location": "segments-av"
+         },
+         {
+          "bitrate": 66,
+          "bitrateMode": "vbr",
+          "channels": 1,
+          "codec": "mp3",
+          "displayTitle": "English (AAC Mono)",
+          "extendedDisplayTitle": "English (AAC Mono)",
+          "id": "2",
+          "language": "English",
+          "languageCode": "eng",
+          "languageTag": "en",
+          "selected": true,
+          "streamType": 2,
+          "decision": "transcode",
+          "location": "segments-av"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "User": {},
+    "Player": {
+     "address": "172.30.99.1",
+     "device": "Linux",
+     "machineIdentifier": "lab-client",
+     "platform": "Chrome",
+     "product": "Lab Player",
+     "profile": "Web",
+     "state": "playing",
+     "title": "Lab Device",
+     "version": "1.0",
+     "local": true,
+     "relayed": false,
+     "secure": false,
+     "userID": 1
+    },
+    "Session": {
+     "id": "lab-session-1",
+     "bandwidth": 414,
+     "location": "lan"
+    },
+    "TranscodeSession": {
+     "key": "/transcode/sessions/lab-session-1",
+     "throttled": false,
+     "complete": false,
+     "progress": 3.299999952316284,
+     "size": -1,
+     "speed": 21.700000762939453,
+     "error": false,
+     "duration": 300023,
+     "context": "streaming",
+     "sourceVideoCodec": "h264",
+     "sourceAudioCodec": "aac",
+     "videoDecision": "transcode",
+     "audioDecision": "transcode",
+     "protocol": "hls",
+     "container": "mpegts",
+     "videoCodec": "h264",
+     "audioCodec": "mp3",
+     "audioChannels": 1,
+     "transcodeHwRequested": false,
+     "timeStamp": 1798412851.4405575,
+     "maxOffsetAvailable": 8.0,
+     "minOffsetAvailable": 0.0
+    }
+   }
+  ]
+ }
+}

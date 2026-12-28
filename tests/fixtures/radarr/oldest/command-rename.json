@@ -1,0 +1,30 @@
+{
+ "name": "RenameFiles",
+ "commandName": "Rename Files",
+ "body": {
+  "movieId": 1,
+  "files": [
+   1
+  ],
+  "sendUpdatesToClient": true,
+  "requiresDiskAccess": true,
+  "updateScheduledTask": true,
+  "completionMessage": "Completed",
+  "isExclusive": false,
+  "isTypeExclusive": false,
+  "isLongRunning": false,
+  "name": "RenameFiles",
+  "trigger": "manual",
+  "suppressMessages": false
+ },
+ "priority": "normal",
+ "status": "started",
+ "result": "unknown",
+ "queued": "2026-12-27T23:05:22Z",
+ "started": "2026-12-27T23:05:22Z",
+ "trigger": "manual",
+ "stateChangeTime": "2026-12-27T23:05:22Z",
+ "sendUpdatesToClient": true,
+ "updateScheduledTask": true,
+ "id": 15
+}

@@ -10,6 +10,7 @@ use mediactl::adapters::{Report, adapter};
 use mediactl::core::app::App;
 use mediactl::core::error::{ErrorKind, Result};
 use mediactl::core::http::{HttpClient, HttpSettings};
+use mediactl::core::redact::Redactor;
 use mediactl::core::runtime::Runtime;
 use serde_json::{Value, json};
 use support::apps::{
@@ -67,6 +68,7 @@ fn each_adapter_recognizes_its_own_app_and_no_other() {
                     timeout: Duration::from_secs(1),
                     roots: None,
                     retry_reads: false,
+                    redactor: Redactor::new(),
                 })
                 .unwrap();
                 matches!(adapter(*app).fingerprint(&http), Ok(Some(_)))
@@ -123,6 +125,10 @@ fn arr_warns_about_a_broken_queue_and_folder() {
             Reply::json(&json!({"totalCount": 0, "errors": true, "warnings": true})),
         ),
         (
+            "GET /api/v3/queue",
+            Reply::json(&json!({"totalRecords": 0, "records": []})),
+        ),
+        (
             "GET /api/v3/rootfolder",
             Reply::json(&json!([{"path": "/tv", "accessible": false}])),
         ),
@@ -136,6 +142,34 @@ fn arr_warns_about_a_broken_queue_and_folder() {
         ]
     );
     assert_eq!(report.facts["free_bytes"], Value::Null);
+}
+
+#[test]
+fn a_queue_that_cannot_be_counted_is_not_an_empty_one() {
+    let app = FakeApp::start(|request| match request.path() {
+        "/api/v3/queue" => Reply::text(500, ""),
+        _ => apps::arr_reply("sonarr", request),
+    });
+    let config = format!("api_key = \"{RADARR_KEY}\"");
+    let report = report(&home("sonarr", &app.url, &config)).unwrap();
+    assert_eq!(report.facts["queued"], Value::Null);
+    assert!(
+        report.warnings[1].starts_with("the download queue was not counted: "),
+        "{:?}",
+        report.warnings
+    );
+}
+
+/// The old Transmission locks everybody out after 100 calls without a good login.
+#[test]
+fn a_transmission_that_refuses_the_login_is_asked_once() {
+    let app = apps::transmission(false, 9);
+    let home = home("transmission", &app.url, "");
+    for argv in [&["status"][..], &["doctor"], &["torrents"]] {
+        let before = app.seen().len();
+        home.run(argv);
+        assert_eq!(app.seen().len() - before, 1, "{argv:?}");
+    }
 }
 
 fn transmission_home(app: &FakeApp, password: &str) -> Home {

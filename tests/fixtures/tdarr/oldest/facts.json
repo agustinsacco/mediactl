@@ -1,0 +1,346 @@
+{
+ "paused_at_start": true,
+ "long_after_skip": "Not required",
+ "node_paused_after_resume": false,
+ "status_quick_and_broken": {
+  "quick": "Transcode success",
+  "broken": "Transcode error"
+ },
+ "global_and_node_after_global_pause": {
+  "global": true,
+  "node": false
+ },
+ "worker_while_globally_paused": null,
+ "state_while_encoding": {
+  "file": "Queued",
+  "staged": "processing",
+  "worker": true
+ },
+ "worker_survives_pause": true,
+ "cancel_and_no_requeue": {
+  "changes": [
+   {
+    "ms": 2,
+    "file": "Queued",
+    "staged": "processing",
+    "worker": true
+   },
+   {
+    "ms": 2023,
+    "file": "Queued",
+    "staged": "transcodeCancelled",
+    "worker": true
+   },
+   {
+    "ms": 2158,
+    "file": "Queued",
+    "staged": "transcodeCancelled",
+    "worker": false
+   }
+  ],
+  "starts_again_when_the_node_resumes": false,
+  "staged_item": {
+   "_id": "/media/tdarr/long.mkv",
+   "status": "transcodeCancelled",
+   "handling": "",
+   "nodeID": "DMk87bWGG",
+   "job": {
+    "version": "2.17.01",
+    "footprintId": "peTLUQ25jn",
+    "jobId": "pWLpsQ5VP",
+    "start": 1798412865787,
+    "type": "transcode",
+    "fileId": "peTLUQ25jn()2.17.01()transcode()pWLpsQ5VP()1798412865787.txt"
+   },
+   "inLimbo": false,
+   "log_start": "Item was cancelled by user."
+  }
+ },
+ "cancel_and_queue_the_file_at_once": {
+  "changes": [
+   {
+    "ms": 6,
+    "event": "queued again through file"
+   },
+   {
+    "ms": 6,
+    "file": "Queued",
+    "staged": "processing",
+    "worker": true
+   },
+   {
+    "ms": 2013,
+    "file": "Queued",
+    "staged": "transcodeCancelled",
+    "worker": true
+   },
+   {
+    "ms": 3208,
+    "file": "Queued",
+    "staged": "transcodeCancelled",
+    "worker": false
+   }
+  ],
+  "starts_again_when_the_node_resumes": false,
+  "staged_item": {
+   "_id": "/media/tdarr/long.mkv",
+   "status": "transcodeCancelled",
+   "handling": "",
+   "nodeID": "DMk87bWGG",
+   "job": {
+    "version": "2.17.01",
+    "footprintId": "peTLUQ25jn",
+    "jobId": "C1spkiSIh",
+    "start": 1798412984336,
+    "type": "transcode",
+    "fileId": "peTLUQ25jn()2.17.01()transcode()C1spkiSIh()1798412984336.txt"
+   },
+   "inLimbo": false,
+   "log_start": "Item was cancelled by user."
+  }
+ },
+ "cancel_and_queue_the_file_after_10s": {
+  "changes": [
+   {
+    "ms": 3,
+    "file": "Queued",
+    "staged": "processing",
+    "worker": true
+   },
+   {
+    "ms": 2034,
+    "file": "Queued",
+    "staged": "transcodeCancelled",
+    "worker": true
+   },
+   {
+    "ms": 3248,
+    "file": "Queued",
+    "staged": "transcodeCancelled",
+    "worker": false
+   },
+   {
+    "ms": 10110,
+    "event": "queued again through file"
+   }
+  ],
+  "starts_again_when_the_node_resumes": false,
+  "staged_item": {
+   "_id": "/media/tdarr/long.mkv",
+   "status": "transcodeCancelled",
+   "handling": "",
+   "nodeID": "DMk87bWGG",
+   "job": {
+    "version": "2.17.01",
+    "footprintId": "peTLUQ25jn",
+    "jobId": "QGDQIKXpz",
+    "start": 1798413094877,
+    "type": "transcode",
+    "fileId": "peTLUQ25jn()2.17.01()transcode()QGDQIKXpz()1798413094877.txt"
+   },
+   "inLimbo": false,
+   "log_start": "Item was cancelled by user."
+  }
+ },
+ "cancel_and_reset_the_staged_item_at_once": {
+  "changes": [
+   {
+    "ms": 1,
+    "event": "queued again through staging"
+   },
+   {
+    "ms": 1,
+    "file": "Queued",
+    "staged": null,
+    "worker": true
+   },
+   {
+    "ms": 3441,
+    "file": "Queued",
+    "staged": null,
+    "worker": false
+   }
+  ],
+  "starts_again_when_the_node_resumes": true,
+  "staged_item": null
+ },
+ "cancel_and_reset_the_staged_item_after_10s": {
+  "changes": [
+   {
+    "ms": 3,
+    "file": "Queued",
+    "staged": "processing",
+    "worker": true
+   },
+   {
+    "ms": 2015,
+    "file": "Queued",
+    "staged": "transcodeCancelled",
+    "worker": true
+   },
+   {
+    "ms": 3499,
+    "file": "Queued",
+    "staged": "transcodeCancelled",
+    "worker": false
+   },
+   {
+    "ms": 10076,
+    "event": "queued again through staging"
+   },
+   {
+    "ms": 10076,
+    "file": "Queued",
+    "staged": null,
+    "worker": false
+   }
+  ],
+  "starts_again_when_the_node_resumes": true,
+  "staged_item": null
+ },
+ "cancel_and_no_requeue_without_auto_accept": {
+  "changes": [
+   {
+    "ms": 1,
+    "file": "Queued",
+    "staged": "processing",
+    "worker": true
+   },
+   {
+    "ms": 2030,
+    "file": "Queued",
+    "staged": "transcodeCancelled",
+    "worker": true
+   },
+   {
+    "ms": 3642,
+    "file": "Queued",
+    "staged": "transcodeCancelled",
+    "worker": false
+   }
+  ],
+  "starts_again_when_the_node_resumes": false,
+  "staged_item": {
+   "_id": "/media/tdarr/long.mkv",
+   "status": "transcodeCancelled",
+   "handling": "",
+   "nodeID": "DMk87bWGG",
+   "job": {
+    "version": "2.17.01",
+    "footprintId": "peTLUQ25jn",
+    "jobId": "DB4I41X26",
+    "start": 1798413375504,
+    "type": "transcode",
+    "fileId": "peTLUQ25jn()2.17.01()transcode()DB4I41X26()1798413375504.txt"
+   },
+   "inLimbo": false,
+   "log_start": "Item was cancelled by user."
+  }
+ },
+ "flow_cancel_and_no_requeue": {
+  "changes": [
+   {
+    "ms": 4,
+    "file": "Transcode error",
+    "staged": null,
+    "worker": true
+   },
+   {
+    "ms": 1794,
+    "file": "Transcode error",
+    "staged": null,
+    "worker": false
+   }
+  ],
+  "starts_again_when_the_node_resumes": false,
+  "staged_item": null
+ },
+ "flow_cancel_and_queue_the_file_at_once": {
+  "changes": [
+   {
+    "ms": 4,
+    "event": "queued again through file"
+   },
+   {
+    "ms": 4,
+    "file": "Queued",
+    "staged": null,
+    "worker": true
+   },
+   {
+    "ms": 1163,
+    "file": "Queued",
+    "staged": null,
+    "worker": false
+   }
+  ],
+  "starts_again_when_the_node_resumes": true,
+  "staged_item": null
+ },
+ "flow_cancel_and_queue_the_file_after_10s": {
+  "changes": [
+   {
+    "ms": 8,
+    "file": "Transcode error",
+    "staged": null,
+    "worker": true
+   },
+   {
+    "ms": 1657,
+    "file": "Transcode error",
+    "staged": null,
+    "worker": false
+   },
+   {
+    "ms": 10123,
+    "event": "queued again through file"
+   },
+   {
+    "ms": 10123,
+    "file": "Queued",
+    "staged": null,
+    "worker": false
+   }
+  ],
+  "starts_again_when_the_node_resumes": true,
+  "staged_item": null
+ },
+ "flow_cancel_and_reset_the_staged_item_at_once": {
+  "changes": [
+   {
+    "ms": 3,
+    "event": "queued again through staging"
+   },
+   {
+    "ms": 3,
+    "file": "Transcode error",
+    "staged": null,
+    "worker": true
+   },
+   {
+    "ms": 1109,
+    "file": "Transcode error",
+    "staged": null,
+    "worker": false
+   }
+  ],
+  "starts_again_when_the_node_resumes": false,
+  "staged_item": null
+ },
+ "status_without_key": {
+  "GET status": 200,
+  "GET get-nodes": 200,
+  "GET get-server-log": 200,
+  "GET auth-status": 404,
+  "GET public/api-docs": 404,
+  "GET download-plugins": 200,
+  "POST cruddb": 200,
+  "POST client/jobs": 200,
+  "POST get-time-now": 200,
+  "POST get-res-stats": 200,
+  "POST stats/get-pies": 404,
+  "POST cancel-worker-item": 400,
+  "POST update-node": 200
+ },
+ "utc_now": "2026-12-27T23:22:32Z"
+}

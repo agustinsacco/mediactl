@@ -1,0 +1,30 @@
+# __INDEXER_KEY__ is replaced by e2e/up.sh.
+map "$arg_apikey:$arg_t" $torznab {
+    default                     /torznab/wrong-key.xml;
+    "__INDEXER_KEY__:caps"      /torznab/caps.xml;
+    "__INDEXER_KEY__:search"    /torznab/all.xml;
+    "__INDEXER_KEY__:movie"     /torznab/movies.xml;
+    "__INDEXER_KEY__:tvsearch"  /torznab/episodes.xml;
+}
+
+server {
+    listen 80;
+    root /www;
+    types {
+        text/html                 html;
+        application/rss+xml       xml;
+        application/x-bittorrent  torrent;
+        video/x-matroska          mkv;
+    }
+
+    location = /health { return 200 "ok\n"; }
+    # A page where JSON or a torrent is expected.
+    location = /html { try_files /site/index.html =404; }
+    location = /api { rewrite ^ $torznab last; }
+    location /torznab/ { internal; }
+    # A download that is still running when a test looks at it.
+    location /slow/ {
+        alias /www/files/;
+        limit_rate 20k;
+    }
+}

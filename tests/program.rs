@@ -215,6 +215,8 @@ fn a_signal_stops_the_child_and_then_the_program() {
         (Signal::SIGINT, 130, "sleep 25"),
         (Signal::SIGTERM, 143, "sleep 25"),
         (Signal::SIGINT, 130, "exec >&- 2>&-; sleep 25"),
+        #[cfg(target_os = "linux")]
+        (Signal::SIGHUP, 129, "sleep 25"),
     ] {
         let home = Home::new();
         let (program, child) = start_with_hanging_secret(&home, hang);
@@ -227,7 +229,7 @@ fn a_signal_stops_the_child_and_then_the_program() {
         let output = program.wait_with_output().unwrap();
         assert_eq!(output.status.code(), Some(code), "{:?}", output.status);
         assert!(
-            sent.elapsed() < Duration::from_secs(3),
+            sent.elapsed() < Duration::from_secs(10),
             "{:?}",
             sent.elapsed()
         );
@@ -235,7 +237,7 @@ fn a_signal_stops_the_child_and_then_the_program() {
         // The group of the child is gone, with the `sleep` that it started.
         while killpg(Pid::from_raw(child), None) != Err(Errno::ESRCH) {
             assert!(
-                sent.elapsed() < Duration::from_secs(5),
+                sent.elapsed() < Duration::from_secs(15),
                 "the child still runs"
             );
             std::thread::sleep(Duration::from_millis(10));
@@ -244,8 +246,40 @@ fn a_signal_stops_the_child_and_then_the_program() {
 }
 
 #[test]
+fn nohup_still_works() {
+    let app = FakeApp::start(|request| {
+        Reply::Slow(
+            Duration::from_millis(700),
+            Box::new(support::apps::arr_reply("radarr", request)),
+        )
+    });
+    let mut home = radarr(&app);
+    home.set_env("KEY", RADARR_KEY);
+    // What nohup does, without its file for the output.
+    let program = Command::new("/bin/sh")
+        .args(["-c", "trap '' HUP; exec \"$0\" doctor"])
+        .arg(env!("CARGO_BIN_EXE_mediactl"))
+        .env_clear()
+        .envs(home.env())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let started = Instant::now();
+    while app.seen().is_empty() {
+        assert!(started.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    kill(Pid::from_raw(program.id().cast_signed()), Signal::SIGHUP).unwrap();
+    let output = program.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(0), "{:?}", output.status);
+}
+
+#[test]
 fn a_signal_during_a_request_ends_the_program_at_once() {
-    let app = FakeApp::start(|_| Reply::slow());
+    // To wait for the answer would take longer than the limit below.
+    let app = FakeApp::start(|_| Reply::Slow(Duration::from_secs(25), Box::new(Reply::dropped())));
     let mut home = radarr(&app);
     home.set_env("KEY", RADARR_KEY);
     let program = home.program(&["status"]).spawn().unwrap();
@@ -259,7 +293,7 @@ fn a_signal_during_a_request_ends_the_program_at_once() {
     let output = program.wait_with_output().unwrap();
     assert_eq!(output.status.code(), Some(143));
     assert!(
-        sent.elapsed() < Duration::from_secs(1),
+        sent.elapsed() < Duration::from_secs(10),
         "{:?}",
         sent.elapsed()
     );

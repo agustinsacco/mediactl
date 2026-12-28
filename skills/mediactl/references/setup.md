@@ -42,9 +42,11 @@ The answer of `init` lists in `missing` what is still needed, and where to find 
 | In a password manager | `mediactl init --secret-ref 'plex.token={"command":["op","read","op://home/plex/token"]}'` |
 | In the app's own file on this machine | `mediactl init --yes --local-keys` |
 
-For the last one, `discover` shows the files in `local_keys`. **Ask the user before you use `--local-keys`.** mediactl then reads the key from that file each time, so there is no copy, and a key that changes keeps working.
+For the last one, `discover` shows the files in `local_keys`. A file that names another port than the address of the app is left out. **Ask the user before you use `--local-keys`.** mediactl then reads the key from that file each time, so there is no copy, and a key that changes keeps working.
 
 The fields are `api_key` (Radarr, Sonarr, Jackett, Tdarr), `token` (Plex), `username` and `password` (Transmission) and `admin_password` (Jackett, only for its version and its management API). FlareSolverr needs none. Tdarr and Transmission need theirs only when their login is on. `discover` then shows them as `required`.
+
+`mediactl secret list` shows where each secret comes from, and never a value. `mediactl secret rm radarr.api_key` removes a stored one, so ask first.
 
 ## 4. Test
 

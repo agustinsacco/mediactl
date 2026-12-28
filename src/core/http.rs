@@ -3,6 +3,9 @@
 //! A request stays on the configured origin and below its path prefix, follows no redirect, uses no proxy from the
 //! environment, and has a time limit and a size limit. The adapter says whether it is a read or a write.
 
+mod address;
+mod failure;
+
 use std::borrow::Cow;
 use std::cell::Cell;
 use std::fmt::Debug;
@@ -12,6 +15,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
+use jiff::Timestamp;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -26,8 +30,11 @@ use url::Url;
 
 pub use ureq::http::Method;
 
+pub use self::address::{build_url, check_path, segment};
+use self::failure::{Failure, FailureContext};
 use super::error::{Error, ErrorKind, Result};
 use super::output;
+use super::redact::Redactor;
 use super::secret::Secret;
 
 pub const DEFAULT_BODY_LIMIT: u64 = 64 << 20;
@@ -88,6 +95,8 @@ pub struct HttpSettings<'a> {
     pub roots: Option<TrustRoots>,
     /// Discovery turns this off.
     pub retry_reads: bool,
+    /// Hides secrets in the words of the app before they are cut.
+    pub redactor: Redactor,
 }
 
 /// Talks to one app. Cheap to clone.
@@ -99,6 +108,7 @@ pub struct HttpClient {
     headers: HeaderMap,
     timeout: Duration,
     retry_reads: bool,
+    redactor: Redactor,
 }
 
 impl HttpClient {
@@ -140,6 +150,7 @@ impl HttpClient {
             headers: HeaderMap::new(),
             timeout: settings.timeout,
             retry_reads: settings.retry_reads,
+            redactor: settings.redactor,
         })
     }
 
@@ -153,6 +164,12 @@ impl HttpClient {
     #[must_use]
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// For the words of the app, which can repeat a secret.
+    #[must_use]
+    pub fn redactor(&self) -> &Redactor {
+        &self.redactor
     }
 
     /// A GET that changes nothing.
@@ -181,8 +198,9 @@ impl HttpClient {
             body: None,
             accepted: Vec::new(),
             timeout: self.timeout,
+            retry_reads: self.retry_reads,
             body_limit: DEFAULT_BODY_LIMIT,
-            state_command: "mediactl status".into(),
+            state_command: format!("mediactl status --service {}", self.name).into(),
             problem: None,
         }
     }
@@ -206,20 +224,6 @@ enum Access {
     Write,
 }
 
-/// Percent-encodes text from outside, so that it is one segment of a path.
-#[must_use]
-pub fn segment(text: &str) -> String {
-    text.bytes()
-        .map(|byte| {
-            if byte.is_ascii_alphanumeric() || b"-_~".contains(&byte) {
-                char::from(byte).to_string()
-            } else {
-                format!("%{byte:02X}")
-            }
-        })
-        .collect()
-}
-
 #[must_use = "a request is sent by send, json or stream"]
 pub struct Request<'c> {
     client: &'c HttpClient,
@@ -231,6 +235,7 @@ pub struct Request<'c> {
     body: Option<Vec<u8>>,
     accepted: Vec<u16>,
     timeout: Duration,
+    retry_reads: bool,
     body_limit: u64,
     state_command: Cow<'static, str>,
     problem: Option<Error>,
@@ -295,6 +300,12 @@ impl Request<'_> {
         self
     }
 
+    /// For a read that must end within its timeout. Each retry would start the time again.
+    pub fn without_retries(mut self) -> Self {
+        self.retry_reads = false;
+        self
+    }
+
     pub fn body_limit(mut self, bytes: u64) -> Self {
         self.body_limit = bytes;
         self
@@ -347,11 +358,7 @@ impl Request<'_> {
         FailureContext {
             name: self.client.name.clone(),
             origin: self.client.origin(),
-            is_mdns: self
-                .client
-                .base
-                .host_str()
-                .is_some_and(|host| host.rsplit('.').next() == Some("local")),
+            host: self.client.base.host_str().map(str::to_owned),
             access: self.access,
             timeout: self.timeout,
             body_limit: self.body_limit,
@@ -373,8 +380,7 @@ impl Request<'_> {
                 Ok(value) => return Ok(value),
                 Err(failure) => failure,
             };
-            let may_retry =
-                failure.is_transient && self.access == Access::Read && self.client.retry_reads;
+            let may_retry = failure.is_transient && self.access == Access::Read && self.retry_reads;
             match delays.next() {
                 Some(delay) if may_retry => thread::sleep(*delay),
                 _ => return Err(failure.error),
@@ -455,7 +461,7 @@ impl Request<'_> {
             .into_reader()
             .take(ERROR_BODY_LIMIT)
             .read_to_end(&mut body);
-        let words = refusal(&body)
+        let words = refusal(&body, &self.client.redactor)
             .map(|words| format!(": {words}"))
             .unwrap_or_default();
         let error = match code {
@@ -517,165 +523,6 @@ struct Head {
     body: Body,
 }
 
-struct Failure {
-    error: Error,
-    /// A read can be tried again.
-    is_transient: bool,
-}
-
-impl Failure {
-    fn fatal(error: Error) -> Self {
-        Self {
-            error,
-            is_transient: false,
-        }
-    }
-}
-
-/// What a message about a failed request needs. A body can fail after its request is gone.
-struct FailureContext {
-    name: Arc<str>,
-    origin: String,
-    is_mdns: bool,
-    access: Access,
-    timeout: Duration,
-    body_limit: u64,
-    state_command: Cow<'static, str>,
-}
-
-impl FailureContext {
-    /// `sent`: bytes of the request left this machine, so a write may have happened.
-    fn failure(&self, error: &ureq::Error, sent: bool) -> Failure {
-        let name = &self.name;
-        if let ureq::Error::BodyExceedsLimit(_) = error {
-            return Failure::fatal(Error::new(
-                ErrorKind::BadResponse,
-                format!(
-                    "The answer of {name} is larger than {} MiB",
-                    self.body_limit >> 20
-                ),
-            ));
-        }
-        if sent && self.access == Access::Write {
-            let reason = match error {
-                ureq::Error::Timeout(_) => format!("no answer within {}", self.shown_timeout()),
-                _ => "the connection ended without an answer".to_owned(),
-            };
-            return Failure::fatal(self.unknown_outcome(&reason));
-        }
-        match error {
-            ureq::Error::Timeout(_) => Failure::fatal(Error::new(
-                ErrorKind::Timeout,
-                format!(
-                    "{name} did not answer within {} ({})",
-                    self.shown_timeout(),
-                    self.origin
-                ),
-            )),
-            ureq::Error::Rustls(error) => Failure::fatal(self.tls_error(error)),
-            ureq::Error::Io(error) => match tls_cause(error) {
-                Some(cause) => Failure::fatal(self.tls_error(cause)),
-                None => self.connection_failure(error),
-            },
-            ureq::Error::HostNotFound => Failure::fatal(self.unknown_host()),
-            ureq::Error::ConnectProxyFailed(_) => Failure::fatal(Error::new(
-                ErrorKind::Unreachable,
-                format!("The proxy of {name} did not connect to it"),
-            )),
-            _ => Failure::fatal(Error::new(
-                ErrorKind::BadResponse,
-                format!("{name} did not answer with valid HTTP ({})", self.origin),
-            )),
-        }
-    }
-
-    fn connection_failure(&self, error: &io::Error) -> Failure {
-        let is_transient = matches!(
-            error.kind(),
-            io::ErrorKind::ConnectionReset
-                | io::ErrorKind::ConnectionAborted
-                | io::ErrorKind::BrokenPipe
-                | io::ErrorKind::UnexpectedEof
-        );
-        // A failed lookup has no code of the operating system, and no kind that can be matched.
-        if !is_transient && error.raw_os_error().is_none() {
-            return Failure::fatal(self.unknown_host());
-        }
-        Failure {
-            error: Error::new(
-                ErrorKind::Unreachable,
-                format!(
-                    "Cannot connect to {} at {}: {}",
-                    self.name,
-                    self.origin,
-                    error.kind()
-                ),
-            )
-            .with_hint(
-                "Check the url, and that the app is running and reachable from this machine.",
-            ),
-            is_transient,
-        }
-    }
-
-    fn unknown_host(&self) -> Error {
-        Error::new(
-            ErrorKind::Unreachable,
-            format!("Cannot find the host of {} ({})", self.name, self.origin),
-        )
-        .with_hint(if self.is_mdns {
-            "The Linux build of mediactl can't look up .local names. Use the IP address in the url."
-        } else {
-            "Check the host name in the url."
-        })
-    }
-
-    fn tls_error(&self, error: &rustls::Error) -> Error {
-        use rustls::CertificateError::{NotValidForName, NotValidForNameContext, UnknownIssuer};
-        let problem = match error {
-            rustls::Error::InvalidCertificate(NotValidForName | NotValidForNameContext { .. }) => {
-                "is for another name"
-            }
-            rustls::Error::InvalidCertificate(UnknownIssuer) => "is not trusted",
-            rustls::Error::InvalidCertificate(_) => "is not valid",
-            _ => {
-                return Error::new(
-                    ErrorKind::BadResponse,
-                    format!("{} did not answer with TLS ({})", self.name, self.origin),
-                )
-                .with_hint("If the app has no HTTPS on this port, use http:// in the url.");
-            }
-        };
-        Error::new(
-            ErrorKind::Tls,
-            format!(
-                "The certificate of {} {problem} ({})",
-                self.name, self.origin
-            ),
-        )
-        .with_hint("For a private certificate authority, set ca_file in the config.")
-    }
-
-    fn unknown_outcome(&self, reason: &str) -> Error {
-        Error::new(
-            ErrorKind::UnknownOutcome,
-            format!(
-                "A change was sent to {}, but the result is not known: {reason}",
-                self.name
-            ),
-        )
-        .with_hint(format!("Look before you try again: {}", self.state_command))
-    }
-
-    fn shown_timeout(&self) -> String {
-        format!("{} s", self.timeout.as_secs_f64())
-    }
-}
-
-fn tls_cause(error: &io::Error) -> Option<&rustls::Error> {
-    error.get_ref()?.downcast_ref()
-}
-
 pub struct Response {
     name: Arc<str>,
     pub status: u16,
@@ -689,9 +536,36 @@ impl Response {
         self.headers.get(name)?.to_str().ok()
     }
 
+    /// When the app answered, by its own clock.
+    #[must_use]
+    pub fn date(&self) -> Option<Timestamp> {
+        let date = self.header("date")?;
+        jiff::fmt::rfc2822::DateTimeParser::new()
+            .parse_timestamp(date)
+            .ok()
+    }
+
     #[must_use]
     pub fn text(&self) -> Cow<'_, str> {
         String::from_utf8_lossy(&self.body)
+    }
+
+    /// For an answer that is not JSON, where a login page of a proxy would else pass for the real one.
+    pub fn reject_web_page(&self, expected: &str) -> Result<()> {
+        if is_web_page(&self.body) {
+            return Err(self.web_page_error(expected));
+        }
+        Ok(())
+    }
+
+    fn web_page_error(&self, expected: &str) -> Error {
+        Error::new(
+            ErrorKind::BadResponse,
+            format!("{} answered with a web page instead of {expected}", self.name),
+        )
+        .with_hint(
+            "The url may point at a login page or a proxy. Use the direct address of the app, or set headers for the proxy.",
+        )
     }
 
     pub fn json<T: DeserializeOwned>(&self) -> Result<T> {
@@ -703,9 +577,7 @@ impl Response {
                 bad(format!("{name} answered with JSON that mediactl does not understand"))
                     .with_hint("Check that the url belongs to this app. The version of the app may not be supported.")
             } else if is_web_page(&self.body) {
-                bad(format!("{name} answered with a web page instead of JSON")).with_hint(
-                    "The url may point at a login page or a proxy. Use the direct address of the app, or set headers for the proxy.",
-                )
+                self.web_page_error("JSON")
             } else {
                 bad(format!("{name} answered with something that is not JSON"))
                     .with_hint("Check that the url and its path belong to this app.")
@@ -756,7 +628,7 @@ fn is_web_page(body: &[u8]) -> bool {
 }
 
 /// The app's own explanation of a refusal, from the forms that these apps use.
-fn refusal(body: &[u8]) -> Option<String> {
+fn refusal(body: &[u8], redactor: &Redactor) -> Option<String> {
     fn text(value: &Value) -> Vec<String> {
         match value {
             Value::String(text) => vec![text.clone()],
@@ -790,7 +662,7 @@ fn refusal(body: &[u8]) -> Option<String> {
         Err(_) if is_web_page(body) => return None,
         Err(_) => String::from_utf8_lossy(body).into_owned(),
     };
-    Some(output::app_words(&words)).filter(|words| !words.is_empty())
+    Some(output::app_words(&words, redactor)).filter(|words| !words.is_empty())
 }
 
 fn secret_header(name: &str, value: &Secret) -> Result<(HeaderName, HeaderValue)> {
@@ -805,90 +677,6 @@ fn secret_header(name: &str, value: &Secret) -> Result<(HeaderName, HeaderValue)
         .map_err(|_| problem())?;
     value.set_sensitive(true);
     Ok((name, value))
-}
-
-/// Joins a path to the service address. The result is always below that address.
-pub fn build_url(base: &Url, path: &str, query: &[(Cow<'static, str>, String)]) -> Result<Url> {
-    let (path, raw_query) = match path.split_once('?') {
-        Some((path, query)) => (path, Some(query)),
-        None => (path, None),
-    };
-    check_path(path)?;
-    let prefix = base.path().trim_end_matches('/');
-    let relative = path.trim_start_matches('/');
-    let mut url = base.clone();
-    // An empty path is the service address itself. A slash at the end would break an RPC address.
-    if !relative.is_empty() || prefix.is_empty() {
-        url.set_path(&format!("{prefix}/{relative}"));
-    }
-    url.set_query(raw_query.filter(|query| !query.is_empty()));
-    if !query.is_empty() {
-        url.query_pairs_mut()
-            .extend_pairs(query.iter().map(|(name, value)| (name.as_ref(), value)));
-    }
-    let is_below = url.path() == prefix || url.path().starts_with(&format!("{prefix}/"));
-    if url.origin() != base.origin() || !is_below {
-        return Err(outside());
-    }
-    Ok(url)
-}
-
-/// Refuses a path that names another server or a directory above, also in encoded form.
-pub fn check_path(path: &str) -> Result<()> {
-    // A scheme starts with a letter. Paths of Plex start with a colon, for example `:/prefs`.
-    let has_scheme = path.starts_with(|first: char| first.is_ascii_alphabetic())
-        && path
-            .split(['/', '?'])
-            .next()
-            .is_some_and(|first| first.contains(':'));
-    if has_scheme || path.starts_with("//") {
-        return Err(outside());
-    }
-    // The app decodes the path too, so the decoded form counts. Twice, for a proxy that decodes it first.
-    let mut decoded = path.as_bytes().to_vec();
-    for _ in 0..3 {
-        if decoded
-            .iter()
-            .any(|byte| *byte == b'\\' || byte.is_ascii_control())
-        {
-            return Err(outside());
-        }
-        if decoded
-            .split(|byte| *byte == b'/')
-            .any(|part| part == b"..")
-        {
-            return Err(outside());
-        }
-        decoded = percent_decode(&decoded);
-    }
-    Ok(())
-}
-
-fn percent_decode(bytes: &[u8]) -> Vec<u8> {
-    let digit = |byte: Option<&u8>| byte.and_then(|byte| char::from(*byte).to_digit(16));
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut position = 0;
-    while position < bytes.len() {
-        if bytes[position] == b'%'
-            && let (Some(high), Some(low)) = (
-                digit(bytes.get(position + 1)),
-                digit(bytes.get(position + 2)),
-            )
-            && let Ok(byte) = u8::try_from(high * 16 + low)
-        {
-            out.push(byte);
-            position += 3;
-        } else {
-            out.push(bytes[position]);
-            position += 1;
-        }
-    }
-    out
-}
-
-fn outside() -> Error {
-    Error::usage("The path must stay below the address of the service")
-        .with_hint("Example: mediactl api radarr system/status")
 }
 
 thread_local! {
@@ -948,81 +736,6 @@ mod tests {
     use super::*;
     use proptest::prelude::*;
 
-    fn joined(base: &str, path: &str) -> Result<String> {
-        build_url(&Url::parse(base).unwrap(), path, &[]).map(|url| url.to_string())
-    }
-
-    #[test]
-    fn a_path_is_below_the_address() {
-        for (base, path, expected) in [
-            (
-                "http://h:1/radarr",
-                "/api/v3/x?a=1&b=%20",
-                "http://h:1/radarr/api/v3/x?a=1&b=%20",
-            ),
-            ("http://h:1/radarr", "api", "http://h:1/radarr/api"),
-            (
-                "http://h:9091/transmission/rpc",
-                "",
-                "http://h:9091/transmission/rpc",
-            ),
-            ("http://h:1", "", "http://h:1/"),
-            ("http://h:1", "a b#c", "http://h:1/a%20b%23c"),
-            (
-                "http://h:1",
-                "x?u=http://e/../y",
-                "http://h:1/x?u=http://e/../y",
-            ),
-            ("http://[2001:db8::1]:1", "x", "http://[2001:db8::1]:1/x"),
-            ("http://h:1", ":/prefs", "http://h:1/:/prefs"),
-            (
-                "http://h:1/plex",
-                "/:/prefs?a=b:c",
-                "http://h:1/plex/:/prefs?a=b:c",
-            ),
-            (
-                "http://h:1",
-                "://evil.example/x",
-                "http://h:1/://evil.example/x",
-            ),
-        ] {
-            assert_eq!(joined(base, path).unwrap(), expected);
-        }
-    }
-
-    #[test]
-    fn a_path_that_leaves_the_address_is_a_usage_error() {
-        for path in [
-            "http://evil.example/",
-            "HTTP:evil",
-            "//evil.example/x",
-            "\\\\evil\\x",
-            "/\\evil",
-            "../../admin",
-            "a/../../b",
-            "%2e%2e/admin",
-            ".%2E/admin",
-            "%252e%252e/admin",
-            "..%2fadmin",
-            "a%5c..%5cb",
-            ".\t./x",
-            "x\n",
-            "%0d%0aX: y",
-        ] {
-            assert_eq!(
-                joined("http://h:1/radarr", path).unwrap_err().kind,
-                ErrorKind::Usage,
-                "{path}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_segment_is_one_segment() {
-        assert_eq!(segment("a/b?c#d é"), "a%2Fb%3Fc%23d%20%C3%A9");
-        assert!(joined("http://h", &segment("..")).is_err());
-    }
-
     #[test]
     fn the_words_of_an_app_are_found() {
         for (body, expected) in [
@@ -1043,26 +756,18 @@ mod tests {
             ("", None),
             ("{}", None),
         ] {
-            assert_eq!(refusal(body.as_bytes()).as_deref(), expected, "{body}");
+            assert_eq!(
+                refusal(body.as_bytes(), &Redactor::new()).as_deref(),
+                expected,
+                "{body}"
+            );
         }
     }
 
     proptest! {
         #[test]
-        fn no_path_leaves_the_origin(path in r"[a-z./\\%:?#@25eEfF \t]{0,24}", query in ".{0,10}") {
-            for base in ["http://h:1/radarr", "https://h"] {
-                let base = Url::parse(base).unwrap();
-                if let Ok(url) = build_url(&base, &path, &[("q".into(), query.clone())]) {
-                    prop_assert_eq!(url.origin(), base.origin());
-                    prop_assert!(url.path().starts_with(base.path()), "{}", url);
-                    prop_assert!(url.username().is_empty() && url.password().is_none());
-                }
-            }
-        }
-
-        #[test]
         fn words_never_panic(body in proptest::collection::vec(any::<u8>(), 0..200)) {
-            let _ = refusal(&body);
+            let _ = refusal(&body, &Redactor::new());
             let _ = is_web_page(&body);
         }
     }

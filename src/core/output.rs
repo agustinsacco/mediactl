@@ -1,11 +1,22 @@
 //! The two output formats: text for people, JSON for programs.
 
 use std::fmt::Write as _;
+use std::sync::LazyLock;
 
+use regex::{Captures, Regex};
 use serde_json::{Value, json};
+use url::Url;
 
 use super::error::Error;
-use super::redact::Redactor;
+use super::redact::{MASK, Redactor};
+
+static LINK: LazyLock<Regex> = LazyLock::new(|| {
+    // A link goes on behind a hidden secret. Invariant: the pattern is a constant, and a test uses it.
+    Regex::new(&format!(
+        r#"(?i)(?:magnet:|[a-z][a-z0-9+.-]*://)(?:{MASK}|[^\s"'<>])*"#
+    ))
+    .expect("a constant pattern compiles")
+});
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
@@ -141,12 +152,58 @@ pub fn shown_text(text: &str, redactor: &Redactor) -> String {
     redactor.text(&printable(text))
 }
 
-/// The words of an app for a message: one line, and not longer than a message should be.
+/// How long the words of an app in a message can be.
+const MOST_CHARACTERS: usize = 300;
+
+/// The words of an app for a message: one line, and not longer than a message should be. Secrets are hidden before the
+/// cut, because half a secret is not recognized. One that mediactl did not read yet can still be in the text, so the cut
+/// is between two words.
 #[must_use]
-pub fn app_words(text: &str) -> String {
-    const MOST_CHARACTERS: usize = 300;
-    let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    words.chars().take(MOST_CHARACTERS).collect()
+pub fn app_words(text: &str, redactor: &Redactor) -> String {
+    first_words(&one_line(&shown_text(text, redactor)))
+}
+
+/// Like `app_words`, for a text that already went through a redactor that knows the secrets of every service. No secret
+/// is left that the cut could halve, so a long word keeps its start.
+#[must_use]
+pub fn redacted_words(text: &str) -> String {
+    one_line(text).chars().take(MOST_CHARACTERS).collect()
+}
+
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn first_words(text: &str) -> String {
+    let Some((end, next)) = text.char_indices().nth(MOST_CHARACTERS) else {
+        return text.to_owned();
+    };
+    let start = &text[..end];
+    let whole = if next == ' ' {
+        start
+    } else {
+        start.rfind(' ').map_or("", |space| &start[..space])
+    };
+    if whole.is_empty() {
+        return format!("(a word of more than {MOST_CHARACTERS} characters)");
+    }
+    whole.trim_end().to_owned()
+}
+
+/// Cuts every link in the words of an app down to its host. The path and the query of a torrent link can hold a passkey,
+/// and no pattern can tell which part it is. Secrets are hidden before that: a link ends at a space, and a secret can
+/// go on behind it.
+#[must_use]
+pub fn without_links(text: &str, redactor: &Redactor) -> String {
+    // An invisible character could hide the start of a link.
+    LINK.replace_all(&shown_text(text, redactor), |link: &Captures<'_>| {
+        let url = Url::parse(&link[0]).ok();
+        match url.as_ref().and_then(|url| Some((url, url.host_str()?))) {
+            Some((url, host)) => format!("{}://{host}/...", url.scheme()),
+            None => "(link)".to_owned(),
+        }
+    })
+    .into_owned()
 }
 
 /// One line for one item, whatever the remote text holds.
@@ -206,6 +263,25 @@ pub fn human_bytes(bytes: u64) -> String {
     }
 }
 
+/// `512` is `8m32s`. Only the two largest units are shown.
+#[must_use]
+pub fn human_seconds(seconds: u64) -> String {
+    let units = [
+        (seconds / 86_400, "d"),
+        (seconds / 3600 % 24, "h"),
+        (seconds / 60 % 60, "m"),
+        (seconds % 60, "s"),
+    ];
+    let first = units.iter().position(|(count, _)| *count > 0).unwrap_or(3);
+    units[first..]
+        .iter()
+        .take(2)
+        .filter(|(count, _)| *count > 0 || seconds == 0)
+        .fold(String::new(), |out, (count, unit)| {
+            format!("{out}{count}{unit}")
+        })
+}
+
 /// `{"free_bytes": 1500}` is `free=1.5kB`. Other facts are `key=value`.
 #[must_use]
 pub fn fact(key: &str, value: &Value) -> String {
@@ -227,6 +303,61 @@ pub fn fact(key: &str, value: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Whether it has spaces or not, and wherever the cut falls.
+    #[test]
+    fn a_cut_never_shows_a_part_of_a_secret() {
+        for secret in ["s3cret-0123456789", "s3cret  word with\tspaces"] {
+            let redactor = Redactor::new();
+            redactor.add(secret);
+            for before in 250..310 {
+                let start = "z ".repeat(before / 2) + if before % 2 == 1 { " " } else { "" };
+                let shown = app_words(&format!("{start}{secret} more"), &redactor);
+                assert!(
+                    shown.starts_with("z z") && !shown.contains("s3c"),
+                    "{shown}"
+                );
+                assert!(!shown.contains("wor") && !shown.contains("spa"), "{shown}");
+            }
+        }
+    }
+
+    /// Nothing recognizes a secret that was not read yet, and then a cut between two words keeps it whole.
+    #[test]
+    fn a_long_text_is_cut_between_two_words() {
+        let app_words = |text: &str| app_words(text, &Redactor::new());
+        for before in 285..300 {
+            let shown = app_words(&format!(
+                "{} s3cret-0123456789 more",
+                "x".repeat(before - 1)
+            ));
+            assert!(!shown.contains("s3c"), "{shown}");
+        }
+        let words = "word ".repeat(100);
+        assert_eq!(app_words(&words), "word ".repeat(60).trim_end());
+        assert!(app_words(&"s3cret".repeat(100)).starts_with('('));
+    }
+
+    #[test]
+    fn a_link_with_a_secret_is_cut_to_its_host() {
+        let redactor = Redactor::new();
+        redactor.add("my secret words");
+        for (text, expected) in [
+            (
+                "a http://h/x/my secret words/passkey1 b",
+                "a http://h/... b",
+            ),
+            (
+                "a http://ann:my secret words@h/passkey1 b",
+                "a http://h/... b",
+            ),
+            ("a http://ann:pw@h/passkey1 b", "a http://h/... b"),
+            ("a http://my secret words/passkey1 b", "a (link) b"),
+            ("a magnet:?x=my secret words&y=passkey1 b", "a (link) b"),
+        ] {
+            assert_eq!(without_links(text, &redactor), expected, "{text}");
+        }
+    }
 
     #[test]
     fn text_has_no_control_or_direction_characters() {
@@ -270,6 +401,38 @@ mod tests {
         assert_eq!(fact("free_bytes", &json!(1500)), "free=1.5kB");
         assert_eq!(fact("down_bytes_per_second", &json!(2000)), "down=2kB/s");
         assert_eq!(fact("queued", &json!(3)), "queued=3");
+    }
+
+    #[test]
+    fn a_link_keeps_only_its_host() {
+        for (text, expected) in [
+            (
+                "Get [http://t.example:80/dl/pass123?key=a] failed",
+                "Get [http://t.example/... failed",
+            ),
+            ("HTTPS://user:pw@t.example/x", "https://t.example/..."),
+            ("udp://t.example:6969/abc/announce", "udp://t.example/..."),
+            ("magnet:?xt=urn:btih:abc&tr=x", "(link)"),
+            ("http\u{200e}://t.example/pass123", "http://t.example/..."),
+            ("http://[bad/pass123", "(link)"),
+            ("1.0 GB is larger: 1x2", "1.0 GB is larger: 1x2"),
+        ] {
+            assert_eq!(without_links(text, &Redactor::new()), expected);
+        }
+    }
+
+    #[test]
+    fn durations_are_short() {
+        for (seconds, expected) in [
+            (0, "0s"),
+            (59, "59s"),
+            (60, "1m"),
+            (512, "8m32s"),
+            (3601, "1h"),
+            (93_784, "1d2h"),
+        ] {
+            assert_eq!(human_seconds(seconds), expected);
+        }
     }
 
     #[test]

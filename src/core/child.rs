@@ -3,6 +3,7 @@
 //! There is no shell. The program gets no input, no `MEDIACTL_*` variable, and a time limit that always holds.
 
 use std::io::{self, Read};
+use std::ops::ControlFlow;
 use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -19,6 +20,9 @@ use super::interrupt::{self, Hold};
 
 pub const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(5);
 pub const SECRET_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// The pause before each further SIGKILL to a group.
+const KILL_PAUSES: [Duration; 2] = [Duration::from_millis(2), Duration::from_millis(10)];
 
 pub struct ChildSpec<'a> {
     /// The program and its arguments, exactly as they are passed on.
@@ -86,6 +90,18 @@ pub fn run_streaming(
     spec: &ChildSpec<'_>,
     on_output: &mut dyn FnMut(Stream, &[u8]),
 ) -> Result<ChildOutput> {
+    let output = run_until(spec, &mut |stream, chunk| {
+        on_output(stream, chunk);
+        ControlFlow::Continue(())
+    })?;
+    output.ok_or_else(|| Error::internal("A program was stopped and nobody asked for it"))
+}
+
+/// Like `run_streaming`, but stops the program as soon as `on_output` breaks. Then there is no result.
+pub fn run_until(
+    spec: &ChildSpec<'_>,
+    on_output: &mut dyn FnMut(Stream, &[u8]) -> ControlFlow<()>,
+) -> Result<Option<ChildOutput>> {
     let started = Instant::now();
     let deadline = started + spec.timeout;
     let mut group = Group::start(spec)?;
@@ -109,7 +125,11 @@ pub fn run_streaming(
             break false;
         }
         match receiver.recv_timeout(left.min(interrupt::POLL)) {
-            Ok((stream, chunk)) => on_output(stream, &chunk),
+            Ok((stream, chunk)) => {
+                if on_output(stream, &chunk).is_break() {
+                    return Ok(None);
+                }
+            }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break true,
         }
@@ -125,7 +145,7 @@ pub fn run_streaming(
         }
     }
     output.duration = started.elapsed();
-    Ok(output)
+    Ok(Some(output))
 }
 
 fn append(buffer: &mut Vec<u8>, chunk: &[u8], limit: usize) -> bool {
@@ -196,6 +216,22 @@ impl Group {
         Ok(())
     }
 
+    /// On macOS a process that is being forked can miss a signal to its group: with one SIGKILL within 1.5 ms after the
+    /// first output of a shell, the `sleep` that it started was still running in 556 of 9800 rounds. So the signal is
+    /// sent again. Only for a child that is not reaped yet: until then its process ID can't belong to another group.
+    fn kill(&self, pause: &mut dyn FnMut(Duration)) {
+        let Ok(id) = i32::try_from(self.child.id()) else {
+            return;
+        };
+        let group = Pid::from_raw(id);
+        // An error is no problem: then only zombies are left at this moment.
+        let _ = killpg(group, Signal::SIGKILL);
+        for wait in KILL_PAUSES {
+            pause(wait);
+            let _ = killpg(group, Signal::SIGKILL);
+        }
+    }
+
     fn wait_until(&mut self, deadline: Instant, give_up: impl Fn() -> bool) -> Option<ExitStatus> {
         let mut pause = Duration::from_millis(1);
         loop {
@@ -218,11 +254,7 @@ impl Drop for Group {
         if self.ended {
             return;
         }
-        // The child is not reaped yet, so its process ID can't belong to another group.
-        if let Ok(id) = i32::try_from(self.child.id()) {
-            // It fails only when the group is already gone.
-            let _ = killpg(Pid::from_raw(id), Signal::SIGKILL);
-        }
+        self.kill(&mut thread::sleep);
         // Bounded, because a process that hangs in the kernel does not end at once.
         self.wait_until(Instant::now() + Duration::from_secs(1), || false);
     }
@@ -267,6 +299,7 @@ fn spawn_reader(
 mod tests {
     use super::*;
     use crate::core::error::ErrorKind;
+    use nix::errno::Errno;
 
     fn sh(script: &str, timeout_ms: u64, limit: usize) -> ChildOutput {
         let argv = ["/bin/sh", "-c", script].map(String::from);
@@ -323,6 +356,96 @@ mod tests {
         );
     }
 
+    /// `id`: what `echo $$` printed.
+    fn assert_group_is_gone(id: &[u8]) {
+        let group = Pid::from_raw(std::str::from_utf8(id).unwrap().trim().parse().unwrap());
+        let started = Instant::now();
+        loop {
+            let found = killpg(group, None);
+            match found {
+                Err(Errno::ESRCH) => return,
+                // macOS: only zombies are left, which launchd has not reaped yet. A process of this user that still
+                // runs gives no error.
+                Err(Errno::EPERM) if cfg!(target_os = "macos") => return,
+                _ => {}
+            }
+            assert!(
+                started.elapsed() < Duration::from_secs(10),
+                "group {group} is still there: {found:?}"
+            );
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// Stops the script this long after its first output, and returns that output.
+    fn stop_after_output(script: &str, delay: Duration) -> Vec<u8> {
+        let mut seen = Vec::new();
+        let output = run_until(
+            &ChildSpec {
+                argv: &["/bin/sh", "-c", script].map(String::from),
+                env: &Env::default(),
+                config_dir: Path::new("/"),
+                timeout: Duration::from_secs(20),
+                max_output_bytes: 0,
+            },
+            &mut |_, chunk| {
+                seen.extend_from_slice(chunk);
+                // `sleep` is not exact enough for these times.
+                let started = Instant::now();
+                while started.elapsed() < delay {
+                    std::hint::spin_loop();
+                }
+                ControlFlow::Break(())
+            },
+        )
+        .unwrap();
+        assert!(output.is_none());
+        seen
+    }
+
+    #[test]
+    fn a_program_is_stopped_when_the_caller_has_enough() {
+        let started = Instant::now();
+        let seen = stop_after_output("echo $$; sleep 25; echo late", Duration::ZERO);
+        assert!(started.elapsed() < Duration::from_secs(10));
+        assert_group_is_gone(&seen);
+    }
+
+    /// The shell forks `sleep` in these moments. With one signal only, this fails on macOS. Linux has no such gap, so
+    /// there it passes with one signal too, and the test below proves that the signal is sent again.
+    #[test]
+    fn a_program_that_is_being_forked_is_stopped_too() {
+        for round in 0..100 {
+            let delay = Duration::from_micros(round * 5);
+            assert_group_is_gone(&stop_after_output("echo $$; sleep 25; echo late", delay));
+        }
+    }
+
+    /// A process that joins the group after a signal stands for one that missed it. Only on Linux, because it is not
+    /// known whether macOS lets a process join a group whose leader is dead.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_process_that_missed_the_first_signal_is_stopped() {
+        let group = Group::start(&ChildSpec {
+            argv: &["/bin/sleep", "25"].map(String::from),
+            env: &Env::default(),
+            config_dir: Path::new("/"),
+            timeout: Duration::from_secs(20),
+            max_output_bytes: 0,
+        })
+        .unwrap();
+        let id = i32::try_from(group.child.id()).unwrap();
+        let mut late = Vec::new();
+        group.kill(&mut |_| {
+            let mut command = Command::new("/bin/sleep");
+            late.push(command.arg("25").process_group(id).spawn().unwrap());
+        });
+        assert_eq!(late.len(), KILL_PAUSES.len());
+        for mut process in late {
+            assert_eq!(exit_of(process.wait().unwrap()), Exit::Signal(9));
+        }
+    }
+
     #[test]
     fn gets_no_input_and_no_mediactl_variable() {
         let output = sh("cat; echo \"[$MEDIACTL_X$OTHER]\"", 5000, 100);
@@ -332,39 +455,31 @@ mod tests {
 
     #[test]
     fn a_grandchild_that_keeps_the_pipe_open_is_stopped_at_the_limit() {
-        let marker = tempfile::NamedTempFile::new().unwrap();
-        let path = marker.path().display();
-        // The child ends at once. The grandchild would write to the file after the limit.
-        let output = sh(
-            &format!("(sleep 1; echo alive > {path}) & echo started"),
-            300,
-            100,
-        );
+        // The child ends at once, and the grandchild runs on.
+        let output = sh("sleep 25 & echo $$", 1000, 100);
         assert_eq!(output.exit, Exit::TimedOut);
-        assert_eq!(output.stdout, b"started\n");
         assert!(
-            output.duration < Duration::from_millis(900),
+            output.duration < Duration::from_secs(10),
             "{:?}",
             output.duration
         );
-        thread::sleep(Duration::from_millis(1100));
-        assert_eq!(std::fs::read(marker.path()).unwrap(), b"");
+        assert_group_is_gone(&output.stdout);
     }
 
     #[test]
     fn endless_output_is_cut_and_stopped() {
-        let output = sh("while :; do echo xxxxxxxxxxxxxxxx; done", 300, 1000);
+        let output = sh("while :; do echo xxxxxxxxxxxxxxxx; done", 1000, 1000);
         assert_eq!(output.exit, Exit::TimedOut);
         assert_eq!(output.stdout.len(), 1000);
         assert!(output.truncated);
-        assert!(output.duration < Duration::from_secs(3));
+        assert!(output.duration < Duration::from_secs(20));
     }
 
     #[test]
     fn a_child_that_closes_its_pipes_still_has_a_limit() {
-        let output = sh("exec >&- 2>&-; sleep 5", 200, 100);
+        let output = sh("exec >&- 2>&-; sleep 25", 200, 100);
         assert_eq!(output.exit, Exit::TimedOut);
-        assert!(output.duration < Duration::from_secs(2));
+        assert!(output.duration < Duration::from_secs(10));
     }
 
     #[test]

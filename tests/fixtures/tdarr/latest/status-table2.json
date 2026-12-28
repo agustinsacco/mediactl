@@ -1,0 +1,153 @@
+{
+ "array": [
+  {
+   "_id": "/media/tdarr/long.mkv",
+   "file": "/media/tdarr/long.mkv",
+   "fileNameWithoutExtension": "long",
+   "DB": "lab-library",
+   "footprintId": "J5gOyU1",
+   "hasClosedCaptions": false,
+   "container": "mkv",
+   "scannerReads": {
+    "ffProbeRead": "success"
+   },
+   "ffProbeData": {
+    "format": {},
+    "streams": [
+     {
+      "codec_name": "h264",
+      "codec_type": "video",
+      "width": 1920,
+      "height": 1080,
+      "tags": {}
+     }
+    ]
+   },
+   "file_size": 429.7851142883301,
+   "video_resolution": "1080p",
+   "fileMedium": "video",
+   "video_codec_name": "h264",
+   "audio_codec_name": "",
+   "lastPluginDetails": "none",
+   "createdAt": 1798412700741,
+   "bit_rate": 20029438,
+   "duration": 180,
+   "statSync": {
+    "mtimeMs": 1798412642992.277,
+    "ctimeMs": 1798412642994.2769,
+    "nlink": 1
+   },
+   "HealthCheck": "Queued",
+   "TranscodeDecisionMaker": "Not required",
+   "lastHealthCheckDate": 0,
+   "holdUntil": 0,
+   "lastTranscodeDate": 1798413838480,
+   "bumped": false,
+   "history": "",
+   "oldSize": 0.41971202567219734,
+   "newSize": 0,
+   "newVsOldRatio": 0,
+   "videoStreamIndex": 0,
+   "transcodeErrorReason": "Item was cancelled by user."
+  },
+  {
+   "_id": "/media/tdarr/quick.mkv",
+   "file": "/media/tdarr/quick.mkv",
+   "fileNameWithoutExtension": "quick",
+   "DB": "lab-library",
+   "footprintId": "uxRXSaZ",
+   "hasClosedCaptions": false,
+   "container": "mkv",
+   "scannerReads": {
+    "ffProbeRead": "success"
+   },
+   "ffProbeData": {
+    "format": {},
+    "streams": [
+     {
+      "codec_name": "hevc",
+      "codec_type": "video",
+      "width": 640,
+      "height": 360,
+      "tags": {}
+     }
+    ]
+   },
+   "file_size": 0.03147125244140625,
+   "video_resolution": "480p",
+   "fileMedium": "video",
+   "video_codec_name": "hevc",
+   "audio_codec_name": "",
+   "lastPluginDetails": "none",
+   "createdAt": 1798412866306,
+   "bit_rate": 26400,
+   "duration": 10,
+   "statSync": {
+    "mtimeMs": 1798412864295.4028,
+    "ctimeMs": 1798412866298.3652,
+    "nlink": 1
+   },
+   "HealthCheck": "Queued",
+   "TranscodeDecisionMaker": "Transcode success",
+   "lastHealthCheckDate": 1798412866306,
+   "holdUntil": 0,
+   "lastTranscodeDate": 1798412866306,
+   "bumped": false,
+   "history": "",
+   "oldSize": 0.00012339744716882706,
+   "newSize": 3.073364496231079e-05,
+   "newVsOldRatio": 24.91,
+   "videoStreamIndex": 0,
+   "originalFile": {
+    "_id": "/media/tdarr/quick.mkv",
+    "file": "/media/tdarr/quick.mkv",
+    "fileNameWithoutExtension": "quick",
+    "DB": "lab-library",
+    "footprintId": "uxRXSaZ",
+    "hasClosedCaptions": false,
+    "container": "mkv",
+    "scannerReads": {
+     "ffProbeRead": "success"
+    },
+    "ffProbeData": {
+     "format": {},
+     "streams": [
+      {
+       "codec_name": "h264",
+       "codec_type": "video",
+       "width": 640,
+       "height": 360,
+       "tags": {}
+      }
+     ]
+    },
+    "file_size": 0.1263589859008789,
+    "video_resolution": "480p",
+    "fileMedium": "video",
+    "video_codec_name": "h264",
+    "audio_codec_name": "",
+    "lastPluginDetails": "none",
+    "createdAt": 1798412700750,
+    "bit_rate": 105997,
+    "duration": 10,
+    "statSync": {
+     "mtimeMs": 1798412642849.3816,
+     "ctimeMs": 1798412642994.2769,
+     "nlink": 1
+    },
+    "HealthCheck": "Queued",
+    "TranscodeDecisionMaker": "Queued",
+    "lastHealthCheckDate": 0,
+    "holdUntil": 0,
+    "lastTranscodeDate": 0,
+    "bumped": false,
+    "history": "",
+    "oldSize": 0.00012339744716882706,
+    "newSize": 0,
+    "newVsOldRatio": 0,
+    "videoStreamIndex": 0
+   }
+  }
+ ],
+ "totalCount": 2
+}

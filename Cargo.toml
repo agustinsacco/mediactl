@@ -1,6 +1,6 @@
 [package]
 name = "mediactl"
-version = "0.0.1"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.95"
 description = "One CLI for a self-hosted media stack: Radarr, Sonarr, Transmission, Jackett, FlareSolverr, Plex and Tdarr"
@@ -10,7 +10,7 @@ publish = false
 
 [dependencies]
 base64 = "0.23.1"
-clap = { version = "4.6.10", features = ["derive", "wrap_help"] }
+clap = { version = "4.6.10", features = ["derive", "string", "wrap_help"] }
 clap_complete = "4.6.12"
 dialoguer = { version = "0.12.1", default-features = false, features = ["password"] }
 jiff = { version = "1.1.1", features = ["tzdb-bundle-always"] }
@@ -49,7 +49,6 @@ codegen-units = 1
 strip = true
 
 [dev-dependencies]
-assert_cmd = "2.2.2"
 jsonschema = { version = "0.67.0", default-features = false }
 proptest = "1.12.0"
 tempfile = "3.27.0"

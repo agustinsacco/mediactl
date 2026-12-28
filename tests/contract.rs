@@ -92,16 +92,55 @@ fn the_metadata_is_complete() {
         .filter(|meta| meta.mutating)
         .map(|meta| meta.name)
         .collect();
-    for name in ["init", "secret set", "secret rm", "api", "skill install"] {
+    for name in [
+        "init",
+        "secret set",
+        "secret rm",
+        "api",
+        "skill install",
+        "queue retry",
+        "indexers",
+        "movie add",
+        "movie search",
+        "movie grab",
+        "show add",
+        "show search",
+        "show grab",
+        "show monitor",
+        "plex scan",
+        "encode pause",
+        "encode resume",
+        "encode guard",
+        "config export",
+        "config apply",
+    ] {
         assert!(mutating.contains(&name), "{name} changes something");
     }
     for name in [
         "discover",
         "doctor",
         "status",
+        "errors",
+        "check",
+        "logs",
+        "encode status",
+        "encode errors",
+        "encode job",
+        "plex sessions",
+        "plex access",
+        "config diff",
         "secret list",
         "schema",
         "skill show",
+        "queue",
+        "history",
+        "torrents",
+        "movie find",
+        "movie list",
+        "movie releases",
+        "show find",
+        "show list",
+        "show releases",
     ] {
         assert!(!mutating.contains(&name), "{name} changes nothing");
     }
@@ -146,6 +185,65 @@ fn the_schema_follows_the_cli_spec() {
     assert_eq!(count(&["schema"]), cli::metadata().count());
     assert_eq!(count(&["schema", "secret", "set"]), 1);
     assert_eq!(count(&["schema", "secret"]), 3);
+}
+
+#[test]
+fn a_shared_option_has_the_same_words_and_its_own_default() {
+    let schema = Home::new().run(&["schema"]).json;
+    let found = |option: &str| -> Vec<(String, String, String)> {
+        let commands = schema["commands"].as_array().unwrap().iter();
+        commands
+            .flat_map(|command| {
+                let args = command["args"].as_array().unwrap().iter();
+                args.map(move |arg| (command["name"].as_str().unwrap(), arg))
+            })
+            .filter(|(_, arg)| arg["name"] == option)
+            .map(|(command, arg)| {
+                let text = |key: &str| arg[key].as_str().unwrap_or("none").to_owned();
+                (command.to_owned(), text("default"), text("description"))
+            })
+            .collect()
+    };
+    let defaults = |option: &str| -> Vec<String> {
+        let all = found(option);
+        assert!(
+            all.iter().all(|(_, _, words)| *words == all[0].2),
+            "{all:?}"
+        );
+        all.iter()
+            .map(|(command, default, _)| format!("{command} {default}"))
+            .collect()
+    };
+    assert_eq!(
+        defaults("--since"),
+        [
+            "errors 24h",
+            "history 7d",
+            "logs 1h",
+            "plex history 7d",
+            "plex access 24h",
+            "encode errors 7d"
+        ]
+    );
+    assert_eq!(
+        defaults("--limit"),
+        [
+            "errors 100",
+            "queue 100",
+            "history 50",
+            "torrents 100",
+            "logs 200",
+            "movie find 20",
+            "movie list 100",
+            "movie releases 40",
+            "show find 20",
+            "show list 100",
+            "show releases 40",
+            "plex history 100",
+            "encode errors 20",
+            "config diff 500"
+        ]
+    );
 }
 
 #[test]
@@ -294,6 +392,30 @@ fn the_skill_and_the_readme_name_only_real_commands_and_flags() {
         for line in commands {
             check_command(&line, &file);
         }
+    }
+}
+
+#[test]
+fn the_skill_has_every_file_and_names_every_command() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let on_disk = fs::read_dir(root.join("skills/mediactl/references")).unwrap();
+    let documents = documents();
+    assert_eq!(on_disk.count() + 2, documents.len(), "SKILL.md and README");
+    let named: Vec<String> = documents
+        .iter()
+        .filter(|(file, _)| file.starts_with("skills/"))
+        .flat_map(|(_, text)| commands_in(text))
+        .collect();
+    for meta in cli::metadata() {
+        // An agent does not need them for its work.
+        if matches!(meta.name, "completions" | "skill install") {
+            continue;
+        }
+        let is_named = named.iter().any(|line| {
+            line.strip_prefix(meta.name)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+        });
+        assert!(is_named, "the skill does not say `mediactl {}`", meta.name);
     }
 }
 

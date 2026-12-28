@@ -1,0 +1,6 @@
+{
+ "statusCode": 400,
+ "code": "FST_ERR_VALIDATION",
+ "error": "Bad Request",
+ "message": "body/data/collection must be equal to one of the allowed values"
+}

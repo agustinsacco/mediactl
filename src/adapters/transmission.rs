@@ -1,10 +1,10 @@
 //! Transmission speaks two protocols. Version 4.1 (RPC 6) uses JSON-RPC 2.0 with `snake_case`. Older ones use a protocol
 //! of their own with `kebab-case` methods and mostly `camelCase` fields.
 
+pub mod torrents;
+
 use std::cell::RefCell;
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD;
 use serde_json::{Map, Value, json};
 
 use super::{Adapter, Fingerprint, RawAnswer, RawCall, Report, facts, is_session_token};
@@ -14,7 +14,7 @@ use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::http::{HttpClient, Method, Request, Response};
 use crate::core::output::app_words;
 use crate::core::runtime::Runtime;
-use crate::core::secret::Secret;
+use crate::core::secret::{Secret, basic_login};
 
 const SESSION_HEADER: &str = "X-Transmission-Session-Id";
 const PATH_HINT: &str =
@@ -41,14 +41,7 @@ impl TransmissionClient {
         let user = runtime.secret(service, Field::Username)?;
         let password = runtime.secret(service, Field::Password)?;
         if user.is_some() || password.is_some() {
-            let part =
-                |secret: &Option<Secret>| secret.as_ref().map_or("", Secret::expose).to_owned();
-            let login = Secret::new(
-                &format!("{}:{}", part(&user), part(&password)),
-                &runtime.redactor,
-            );
-            let basic = Secret::new(&STANDARD.encode(login.expose()), &runtime.redactor);
-            let header = Secret::new(&format!("Basic {}", basic.expose()), &runtime.redactor);
+            let header = basic_login(user.as_ref(), password.as_ref(), &runtime.redactor);
             http = http.with_secret_header("Authorization", &header)?;
         }
         // 405: a server without session IDs refuses the GET itself.
@@ -138,12 +131,15 @@ impl TransmissionClient {
                 Some(-32603) | None => ErrorKind::BadResponse,
                 Some(_) => ErrorKind::Rejected,
             };
-            return Err(Error::new(kind, format!("{name}: {}", app_words(words))));
+            return Err(Error::new(
+                kind,
+                format!("{name}: {}", app_words(words, self.http.redactor())),
+            ));
         }
         let content = match fields.remove("result") {
             Some(Value::String(text)) if text == "success" => fields.remove("arguments"),
             Some(Value::String(words)) => {
-                let words = app_words(&words);
+                let words = app_words(&words, self.http.redactor());
                 return Err(Error::new(ErrorKind::Rejected, format!("{name}: {words}")));
             }
             Some(result) => Some(result),
@@ -199,21 +195,23 @@ fn explain_path(error: Error) -> Error {
     }
 }
 
+/// `rate_download` is `rateDownload`.
+fn camel_case(name: &str) -> String {
+    let mut words = name.split('_');
+    let first = words.next().unwrap_or_default().to_owned();
+    words.fold(first, |mut out, word| {
+        let mut characters = word.chars();
+        out.extend(characters.next().map(|first| first.to_ascii_uppercase()));
+        out.push_str(characters.as_str());
+        out
+    })
+}
+
 /// Reads a field by its new name, `active_torrent_count`, in an answer of either protocol.
 pub fn field<'v>(fields: &'v Map<String, Value>, name: &str) -> Option<&'v Value> {
-    let camel = || {
-        let mut words = name.split('_');
-        let first = words.next().unwrap_or_default().to_owned();
-        words.fold(first, |mut out, word| {
-            let mut characters = word.chars();
-            out.extend(characters.next().map(|first| first.to_ascii_uppercase()));
-            out.push_str(characters.as_str());
-            out
-        })
-    };
     fields
         .get(name)
-        .or_else(|| fields.get(&camel()))
+        .or_else(|| fields.get(&camel_case(name)))
         .or_else(|| fields.get(&name.replace('_', "-")))
 }
 

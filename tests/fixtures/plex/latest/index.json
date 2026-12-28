@@ -1,0 +1,277 @@
+[
+ {
+  "name": "identity.json",
+  "method": "GET",
+  "path": "/identity",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
+  }
+ },
+ {
+  "name": "identity-no-accept.xml",
+  "method": "GET",
+  "path": "/identity",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "text/xml;charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
+  }
+ },
+ {
+  "name": "root.json",
+  "method": "GET",
+  "path": "/",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
+  }
+ },
+ {
+  "name": "sessions-empty.json",
+  "method": "GET",
+  "path": "/status/sessions",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
+  }
+ },
+ {
+  "name": "accounts.json",
+  "method": "GET",
+  "path": "/accounts",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
+  }
+ },
+ {
+  "name": "sections.json",
+  "method": "GET",
+  "path": "/library/sections",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
+  }
+ },
+ {
+  "name": "section-all.json",
+  "method": "GET",
+  "path": "/library/sections/1/all",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
+  }
+ },
+ {
+  "name": "metadata.json",
+  "method": "GET",
+  "path": "/library/metadata/1",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
+  }
+ },
+ {
+  "name": "prefs.json",
+  "method": "GET",
+  "path": "/:/prefs",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
+  }
+ },
+ {
+  "name": "prefs-server.txt",
+  "method": "GET",
+  "path": "/:/prefs/get",
+  "status": 400,
+  "seconds": 0,
+  "content_type": "text/html",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
+  }
+ },
+ {
+  "name": "activities.json",
+  "method": "GET",
+  "path": "/activities",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
+  }
+ },
+ {
+  "name": "unknown-path.txt",
+  "method": "GET",
+  "path": "/no/such/path",
+  "status": 404,
+  "seconds": 0,
+  "content_type": "text/html",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
+  }
+ },
+ {
+  "name": "scan.txt",
+  "method": "GET",
+  "path": "/library/sections/1/refresh",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "text/html",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
+  }
+ },
+ {
+  "name": "scan-unknown.txt",
+  "method": "GET",
+  "path": "/library/sections/999/refresh",
+  "status": 404,
+  "seconds": 0,
+  "content_type": "text/html",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
+  }
+ },
+ {
+  "name": "history-empty.json",
+  "method": "GET",
+  "path": "/status/sessions/history/all?sort=viewedAt:desc",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
+  }
+ },
+ {
+  "name": "wrong-token-allowed-network.json",
+  "method": "GET",
+  "path": "/status/sessions",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:07:27 GMT"
+  }
+ },
+ {
+  "name": "transcode-decision.json",
+  "method": "GET",
+  "path": "/video/:/transcode/universal/decision?path=%2Flibrary%2Fmetadata%2F1&mediaIndex=0&partIndex=0&protocol=hls&fastSeek=1&directPlay=0&directStream=0&directStreamAudio=0&hasMDE=1&X-Plex-Session-Identifier=lab-session-1&videoQuality=60&videoResolution=640x360&maxVideoBitrate=700&location=lan&session=lab-session-1&X-Plex-Client-Identifier=lab-client&X-Plex-Product=Lab%20Player&X-Plex-Version=1.0&X-Plex-Platform=Chrome&X-Plex-Device=Linux&X-Plex-Device-Name=Lab%20Device",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:07:30 GMT"
+  }
+ },
+ {
+  "name": "transcode-start.txt",
+  "method": "GET",
+  "path": "/video/:/transcode/universal/start.m3u8?path=%2Flibrary%2Fmetadata%2F1&mediaIndex=0&partIndex=0&protocol=hls&fastSeek=1&directPlay=0&directStream=0&directStreamAudio=0&hasMDE=1&X-Plex-Session-Identifier=lab-session-1&videoQuality=60&videoResolution=640x360&maxVideoBitrate=700&location=lan&session=lab-session-1&X-Plex-Client-Identifier=lab-client&X-Plex-Product=Lab%20Player&X-Plex-Version=1.0&X-Plex-Platform=Chrome&X-Plex-Device=Linux&X-Plex-Device-Name=Lab%20Device",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/vnd.apple.mpegurl",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:07:30 GMT"
+  }
+ },
+ {
+  "name": "sessions-transcode.json",
+  "method": "GET",
+  "path": "/status/sessions",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:07:31 GMT"
+  }
+ },
+ {
+  "name": "sessions-transcode.xml",
+  "method": "GET",
+  "path": "/status/sessions",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "text/xml;charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:07:31 GMT"
+  }
+ },
+ {
+  "name": "transcode-sessions.json",
+  "method": "GET",
+  "path": "/transcode/sessions",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:07:31 GMT"
+  }
+ },
+ {
+  "name": "transcode-stop.txt",
+  "method": "GET",
+  "path": "/video/:/transcode/universal/stop?session=lab-session-1&X-Plex-Client-Identifier=lab-client&X-Plex-Product=Lab%20Player&X-Plex-Version=1.0&X-Plex-Platform=Chrome&X-Plex-Device=Linux&X-Plex-Device-Name=Lab%20Device",
+  "status": 404,
+  "seconds": 0,
+  "content_type": "text/html",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:07:32 GMT"
+  }
+ },
+ {
+  "name": "sessions-after-stop.json",
+  "method": "GET",
+  "path": "/status/sessions",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:07:32 GMT"
+  }
+ },
+ {
+  "name": "history.json",
+  "method": "GET",
+  "path": "/status/sessions/history/all?sort=viewedAt:desc",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:07:32 GMT"
+  }
+ },
+ {
+  "name": "butler.json",
+  "method": "GET",
+  "path": "/butler",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:07:32 GMT"
+  }
+ }
+]

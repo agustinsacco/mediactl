@@ -1,0 +1,156 @@
+name: E2E
+
+# The real apps in containers, oldest and latest version, and the real mediactl against them. Everything here is public:
+# only throwaway credentials exist, and only scrubbed answers and names of commands are uploaded.
+on:
+  push:
+    branches: [e2e, lab, next]
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The same static program as in a release.
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_TERM_COLOR: always
+      TARGET: x86_64-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -q && sudo apt-get install -yq musl-tools
+      - run: rustup toolchain install stable --profile minimal --target "$TARGET" && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --release --locked --target "$TARGET"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mediactl
+          path: target/x86_64-unknown-linux-musl/release/mediactl
+          if-no-files-found: error
+          retention-days: 7
+
+  # Every command and every kind of write, checked in the apps themselves.
+  test:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [oldest, latest]
+        suite: [apps, encode, settings]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      E2E_VERSION: ${{ matrix.version }}
+      SUITE: ${{ matrix.suite }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mediactl
+          path: program
+      - run: chmod +x program/mediactl
+      - run: e2e/up.sh
+      - run: e2e/seed.sh --no-titles
+      - run: e2e/test.sh "$SUITE"
+        env:
+          MEDIACTL_BINARY: ${{ github.workspace }}/program/mediactl
+      - name: Logs of the containers
+        if: failure()
+        run: |
+          for name in $(docker ps -a --format '{{.Names}}'); do
+            echo "::group::$name"; docker logs --tail 60 "$name" 2>&1; echo "::endgroup::"
+          done
+          tail -n 60 "e2e/.work/$E2E_VERSION/plex/Library/Application Support/Plex Media Server/Logs/Plex Media Server.log" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: commands-${{ matrix.version }}-${{ matrix.suite }}
+          path: |
+            e2e/.work/${{ matrix.version }}/test/commands.txt
+            e2e/.work/${{ matrix.version }}/test/schema.json
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # A new command without a test in the lab fails here.
+  every-command:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [oldest, latest]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: commands-${{ matrix.version }}-*
+          path: commands
+      - run: e2e/test/every-command.sh commands
+
+  lab:
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [oldest, latest]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      E2E_VERSION: ${{ matrix.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: shellcheck -x e2e/*.sh e2e/record/*.sh e2e/test/*.sh
+      - run: e2e/up.sh
+      - run: e2e/seed.sh
+      - run: e2e/record.sh fixtures
+      - name: State of the containers
+        if: failure()
+        run: |
+          docker ps -a --format '{{.Names}} {{.Image}} {{.Status}}'
+          for name in $(docker ps -a --format '{{.Names}}'); do
+            echo "::group::$name"; docker logs --tail 60 "$name" 2>&1; echo "::endgroup::"
+          done
+          tail -n 60 "e2e/.work/$E2E_VERSION/plex/Library/Application Support/Plex Media Server/Logs/Plex Media Server.log" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: fixtures-${{ matrix.version }}
+          path: fixtures
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Takes half an hour, so a push runs it only when the commit message asks for it.
+  release-expiry:
+    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[expiry]')
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [oldest, latest]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      E2E_VERSION: ${{ matrix.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: e2e/up.sh
+      - run: e2e/seed.sh
+      - run: e2e/expiry.sh

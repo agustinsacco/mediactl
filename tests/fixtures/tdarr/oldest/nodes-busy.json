@@ -1,0 +1,315 @@
+{
+ "DMk87bWGG": {
+  "_id": "DMk87bWGG",
+  "nodeName": "lab-node",
+  "remoteAddress": "::ffff:172.30.99.10",
+  "config": {
+   "nodeID": "DMk87bWGG",
+   "nodeName": "lab-node",
+   "serverIP": "tdarr",
+   "serverPort": "8266",
+   "handbrakePath": "",
+   "ffmpegPath": "",
+   "mkvpropeditPath": "",
+   "pathTranslators": [
+    {
+     "server": "",
+     "node": ""
+    }
+   ],
+   "logLevel": "INFO",
+   "priority": -1,
+   "platform_arch_isdocker": "linux_x64_docker_true",
+   "processPid": 201,
+   "cronPluginUpdate": ""
+  },
+  "workerLimits": {
+   "healthcheckcpu": 0,
+   "healthcheckgpu": 0,
+   "transcodecpu": 1,
+   "transcodegpu": 0
+  },
+  "schedule": [
+   {
+    "_id": "00-01",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "01-02",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "02-03",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "03-04",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "04-05",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "05-06",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "06-07",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "07-08",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "08-09",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "09-10",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "10-11",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "11-12",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "12-13",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "13-14",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "14-15",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "15-16",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "16-17",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "17-18",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "18-19",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "19-20",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "20-21",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "21-22",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "22-23",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   },
+   {
+    "_id": "23-00",
+    "healthcheckcpu": 0,
+    "healthcheckgpu": 0,
+    "transcodecpu": 0,
+    "transcodegpu": 0
+   }
+  ],
+  "gpuSelect": "-",
+  "allowGpuDoCpu": false,
+  "maxGpuWorkers": 100,
+  "nodePaused": false,
+  "deleteCacheAnyStageError": true,
+  "lowCPUPriority": false,
+  "thoroughHealthCheckCpuExtraInputArgs": "",
+  "thoroughHealthCheckGpuExtraInputArgs": "",
+  "thoroughHealthCheckCpuExtraArgs": "",
+  "thoroughHealthCheckGpuExtraArgs": "",
+  "librariesToNotProcess": {},
+  "scheduleEnabled": false,
+  "workers": {
+   "icky-imago": {
+    "_id": "icky-imago",
+    "workerType": "transcodecpu",
+    "created": true,
+    "idle": false,
+    "isFlowWorker": false,
+    "workDir": "",
+    "sourcefileSizeInGbytes": 0.419853444211185,
+    "originalfileSizeInGbytes": 0.419853444211185,
+    "preset": ", -map 0:v -c:v libx265 -preset slower -x265-params log-level=error",
+    "file": "/media/tdarr/long.mkv",
+    "percentage": 0.04,
+    "fps": 1,
+    "ETA": "Calc...",
+    "status": "Processing",
+    "statusTs": 1798412872843,
+    "job": {
+     "version": "2.17.01",
+     "footprintId": "peTLUQ25jn",
+     "jobId": "pWLpsQ5VP",
+     "start": 1798412865787,
+     "type": "transcode",
+     "fileId": "peTLUQ25jn()2.17.01()transcode()pWLpsQ5VP()1798412865787.txt"
+    },
+    "process": {
+     "_events": {},
+     "_eventsCount": 5,
+     "_closesNeeded": 2,
+     "_closesGot": 0,
+     "connected": true,
+     "signalCode": null,
+     "exitCode": null,
+     "killed": false,
+     "spawnfile": "/usr/bin/node",
+     "_handle": {
+      "pid": 269
+     },
+     "spawnargs": [
+      "/usr/bin/node",
+      "--max-old-space-size=16384",
+      "/app/Tdarr_Node/srcug/workers/worker1.js",
+      "icky-imago",
+      "transcodecpu",
+      false,
+      "tdarr",
+      "8266",
+      "unused",
+      "DMk87bWGG",
+      false
+     ],
+     "pid": 269,
+     "stdin": null,
+     "stdout": null,
+     "stderr": null,
+     "stdio": [
+      null,
+      null,
+      null,
+      null
+     ],
+     "channel": {
+      "_events": {},
+      "_eventsCount": 0
+     },
+     "_handleQueue": null,
+     "_pendingMessage": null
+    },
+    "workerLog": "\nPre-processing - Tdarr_Plugin_lab1_Encode\nEncoding.\n",
+    "startTime": 1798412867624,
+    "CLIType": "ffmpeg",
+    "lastPluginDetails": {
+     "source": "Local",
+     "id": "Tdarr_Plugin_lab1_Encode",
+     "number": "1/1"
+    }
+   }
+  },
+  "resStats": {
+   "process": {
+    "uptime": 200,
+    "heapUsedMB": "15.2",
+    "heapTotalMB": "17.2"
+   },
+   "os": {
+    "cpuPerc": "23.10",
+    "memUsedGB": "2.2",
+    "memTotalGB": "15.3"
+   }
+  },
+  "priority": 0,
+  "queueLengths": {
+   "healthcheckcpu": 0,
+   "healthcheckgpu": 0,
+   "transcodecpu": 0,
+   "transcodegpu": 0
+  }
+ },
+ "no-such-node": {
+  "nodePaused": true
+ }
+}

@@ -51,3 +51,37 @@ Give each a name that starts with the app: `radarr`, `radarr-4k`. For a command 
 ## Files
 
 The config and its directory must not be writable by other users. A config that holds a secret itself must also not be readable by them: `chmod 600`. Otherwise every command fails with `insecure_config`.
+
+## Useful keys of a service
+
+| Key | Use |
+|---|---|
+| `defaults = { profile = "HD-1080p", root_folder = "/movies" }` | Radarr and Sonarr: what `movie add` and `show add` use without a question |
+| `timezone = "Europe/Madrid"` | The zone of the app, when `logs` can't tell it |
+| `logs = { docker = "transmission" }` | Where the log is. Also `{ kubernetes = { namespace = "media", target = "deploy/plex" } }`, `{ journald = "plexmediaserver" }`, `{ file = "/var/log/app.log" }` or `{ command = ["program", "argument"] }` |
+| `also_known_as = ["http://jackett:9117"]` | The address that other apps use for this service. `config apply` needs it to fill in a secret |
+| `plex_tv = false` | Plex: never ask plex.tv |
+| `timeout_seconds = 60` | For a slow app. The default is 30 |
+
+## Optional parts
+
+```toml
+[guard]                                     # for `mediactl encode guard`
+node = "my-gpu-node"
+cancel_running = true                       # also cancel transcodes that run, and queue them again
+
+[checks.disk]                               # for `mediactl check` and `mediactl errors`
+command = ["/usr/local/bin/check-disk"]     # exit code 0 is a pass
+
+[logs.sources.backup]                       # for `mediactl logs backup` and `mediactl errors`
+journald = "backup.service"
+
+[logs]
+ignore = ["Known and harmless: .*"]         # regular expressions, for --errors
+
+[[encode.causes]]
+match = "moov atom not found"
+cause = "the source file is damaged"
+```
+
+A command here runs with the rights of the user, and must only read. Ask the user before you add one.

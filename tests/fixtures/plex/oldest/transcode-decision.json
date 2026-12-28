@@ -1,0 +1,99 @@
+{
+ "MediaContainer": {
+  "size": 1,
+  "allowSync": "1",
+  "directPlayDecisionCode": 3000,
+  "directPlayDecisionText": "App cannot direct play this item. Direct play is disabled.",
+  "generalDecisionCode": 1001,
+  "generalDecisionText": "Direct play not available; Conversion OK.",
+  "identifier": "com.plexapp.plugins.library",
+  "librarySectionID": "1",
+  "librarySectionTitle": "Lab Films",
+  "librarySectionUUID": "cc5164a6-d3b0-42d7-abc8-fbc1e08a8cb2",
+  "mediaTagPrefix": "/system/bundle/media/flags/",
+  "mediaTagVersion": "1698860922",
+  "resourceSession": "lab-session-1",
+  "transcodeDecisionCode": 1001,
+  "transcodeDecisionText": "Direct play not available; Conversion OK.",
+  "Metadata": [
+   {
+    "addedAt": 1798412629,
+    "art": "/library/metadata/1/art/1798412692",
+    "duration": 300023,
+    "guid": "local://1",
+    "key": "/library/metadata/1",
+    "librarySectionID": "1",
+    "librarySectionKey": "/library/sections/1",
+    "librarySectionTitle": "Lab Films",
+    "ratingKey": "1",
+    "thumb": "/library/metadata/1/thumb/1798412692",
+    "title": "Lab Test Film",
+    "type": "movie",
+    "updatedAt": 1798412692,
+    "year": 2020,
+    "Media": [
+     {
+      "audioProfile": "lc",
+      "id": "1",
+      "videoProfile": "constrained baseline",
+      "audioChannels": 1,
+      "audioCodec": "mp3",
+      "bitrate": 665,
+      "container": "mpegts",
+      "duration": 300023,
+      "height": 270,
+      "protocol": "hls",
+      "videoCodec": "h264",
+      "videoFrameRate": "24p",
+      "videoResolution": "SD",
+      "width": 480,
+      "selected": true,
+      "Part": [
+       {
+        "audioProfile": "lc",
+        "id": "1",
+        "videoProfile": "constrained baseline",
+        "bitrate": 665,
+        "container": "mpegts",
+        "duration": 300023,
+        "height": 270,
+        "protocol": "hls",
+        "width": 480,
+        "decision": "transcode",
+        "selected": true,
+        "Stream": [
+         {
+          "bitrate": 599,
+          "codec": "h264",
+          "displayTitle": "720p (H.264 Constrained Baseline)",
+          "extendedDisplayTitle": "720p (H.264 Constrained Baseline)",
+          "frameRate": 24.0,
+          "height": 270,
+          "id": "1",
+          "streamType": 1,
+          "width": 480,
+          "decision": "transcode",
+          "location": "segments-av"
+         },
+         {
+          "bitrate": 66,
+          "bitrateMode": "vbr",
+          "channels": 1,
+          "codec": "mp3",
+          "displayTitle": "Unknown (AAC Mono)",
+          "extendedDisplayTitle": "Unknown (AAC Mono)",
+          "id": "2",
+          "selected": true,
+          "streamType": 2,
+          "decision": "transcode",
+          "location": "segments-av"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

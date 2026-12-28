@@ -1,0 +1,240 @@
+[
+ {
+  "name": "server-config.json",
+  "method": "GET",
+  "path": "/api/v2.0/server/config",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:06:41 GMT"
+  }
+ },
+ {
+  "name": "server-config-no-cookie.txt",
+  "method": "GET",
+  "path": "/api/v2.0/server/config",
+  "status": 401,
+  "seconds": 0,
+  "location": "http://127.0.0.1:9117/UI/Login?ReturnUrl=%2Fapi%2Fv2.0%2Fserver%2Fconfig",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:06:41 GMT"
+  }
+ },
+ {
+  "name": "indexers-configured.json",
+  "method": "GET",
+  "path": "/api/v2.0/indexers?configured=true",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:06:41 GMT"
+  }
+ },
+ {
+  "name": "indexers-all.json",
+  "method": "GET",
+  "path": "/api/v2.0/indexers?configured=false",
+  "status": 200,
+  "seconds": 0.1,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:06:41 GMT"
+  }
+ },
+ {
+  "name": "indexer-config.json",
+  "method": "GET",
+  "path": "/api/v2.0/indexers/mediactl-lab/config",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:06:41 GMT"
+  }
+ },
+ {
+  "name": "indexer-config-unknown.txt",
+  "method": "GET",
+  "path": "/api/v2.0/indexers/no-such-indexer/config",
+  "status": 500,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:06:41 GMT"
+  }
+ },
+ {
+  "name": "indexer-test.txt",
+  "method": "POST",
+  "path": "/api/v2.0/indexers/mediactl-lab/test",
+  "status": 204,
+  "seconds": 0,
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:06:41 GMT"
+  }
+ },
+ {
+  "name": "torznab-caps.xml",
+  "method": "GET",
+  "path": "/api/v2.0/indexers/mediactl-lab/results/torznab/api?t=caps",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/rss+xml; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:06:41 GMT"
+  }
+ },
+ {
+  "name": "torznab-search.xml",
+  "method": "GET",
+  "path": "/api/v2.0/indexers/mediactl-lab/results/torznab/api?t=search&q=Sintel",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/rss+xml; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:06:41 GMT"
+  }
+ },
+ {
+  "name": "torznab-indexers.xml",
+  "method": "GET",
+  "path": "/api/v2.0/indexers/all/results/torznab/api?t=indexers&configured=true",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/xml; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:06:41 GMT"
+  }
+ },
+ {
+  "name": "torznab-unknown-indexer.xml",
+  "method": "GET",
+  "path": "/api/v2.0/indexers/no-such-indexer/results/torznab/api?t=caps",
+  "status": 500,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:06:41 GMT"
+  }
+ },
+ {
+  "name": "results.json",
+  "method": "GET",
+  "path": "/api/v2.0/indexers/all/results?Query=",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:06:41 GMT"
+  }
+ },
+ {
+  "name": "torznab-wrong-key.xml",
+  "method": "GET",
+  "path": "/api/v2.0/indexers/mediactl-lab/results/torznab/api?t=caps&apikey=wrong",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/xml",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:06:41 GMT"
+  }
+ },
+ {
+  "name": "torznab-no-key.xml",
+  "method": "GET",
+  "path": "/api/v2.0/indexers/mediactl-lab/results/torznab/api?t=caps",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/xml",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:06:41 GMT"
+  }
+ },
+ {
+  "name": "login-wrong-password.txt",
+  "method": "POST",
+  "path": "/UI/Dashboard",
+  "status": 302,
+  "seconds": 0,
+  "location": "Dashboard",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:06:41 GMT"
+  }
+ },
+ {
+  "name": "indexer-config-post.txt",
+  "method": "POST",
+  "path": "/api/v2.0/indexers/mediactl-lab/config",
+  "status": 204,
+  "seconds": 0,
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:06:41 GMT"
+  }
+ },
+ {
+  "name": "indexer-config-post-partial.txt",
+  "method": "POST",
+  "path": "/api/v2.0/indexers/mediactl-lab/config",
+  "status": 204,
+  "seconds": 0,
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:06:41 GMT"
+  }
+ },
+ {
+  "name": "indexer-config-post-placeholder.txt",
+  "method": "POST",
+  "path": "/api/v2.0/indexers/mediactl-lab/config",
+  "status": 204,
+  "seconds": 0,
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:06:42 GMT"
+  }
+ },
+ {
+  "name": "server-config-post-cache_ttl.json",
+  "method": "POST",
+  "path": "/api/v2.0/server/config",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:06:42 GMT"
+  }
+ },
+ {
+  "name": "server-config-post-flaresolverr.json",
+  "method": "POST",
+  "path": "/api/v2.0/server/config",
+  "status": 200,
+  "seconds": 0.5,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:07:02 GMT"
+  }
+ },
+ {
+  "name": "server-config-post-invalid.json",
+  "method": "POST",
+  "path": "/api/v2.0/server/config",
+  "status": 500,
+  "seconds": 0,
+  "content_type": "application/json",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:07:22 GMT"
+  }
+ },
+ {
+  "name": "logs.json",
+  "method": "GET",
+  "path": "/api/v2.0/server/logs",
+  "status": 200,
+  "seconds": 0,
+  "content_type": "application/json; charset=utf-8",
+  "headers": {
+   "date": "Sun, 27 Dec 2026 23:07:22 GMT"
+  }
+ }
+]

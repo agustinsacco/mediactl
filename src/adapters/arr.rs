@@ -1,5 +1,13 @@
 //! Radarr and Sonarr. They share one codebase and the same v3 API.
 
+pub mod history;
+pub mod indexers;
+pub mod library;
+pub mod logs;
+pub mod queue;
+pub mod release_cache;
+pub mod releases;
+
 use serde::Deserialize;
 use serde_json::json;
 
@@ -7,11 +15,13 @@ use super::{Adapter, Fingerprint, KeyFile, RawAnswer, RawCall, Report, facts};
 use crate::core::app::{App, Field};
 use crate::core::config::Service;
 use crate::core::error::{Error, ErrorKind, Result};
-use crate::core::http::{HttpClient, Method, Request};
+use crate::core::http::{HttpClient, Method, Request, Response};
 use crate::core::output::app_words;
+use crate::core::redact::Redactor;
 use crate::core::runtime::Runtime;
 
 const KEY_PATTERN: &str = "<ApiKey>([^<]+)</ApiKey>";
+const PORT_PATTERN: &str = "<Port>([0-9]+)</Port>";
 
 pub static RADARR: Arr = Arr {
     app: App::Radarr,
@@ -23,6 +33,7 @@ pub static RADARR: Arr = Arr {
         relative: &["config.xml"],
         absolute: &["~/.config/Radarr/config.xml", "/var/lib/radarr/config.xml"],
         pattern: KEY_PATTERN,
+        port_pattern: Some(PORT_PATTERN),
     }],
 };
 
@@ -36,6 +47,7 @@ pub static SONARR: Arr = Arr {
         relative: &["config.xml"],
         absolute: &["~/.config/Sonarr/config.xml", "/var/lib/sonarr/config.xml"],
         pattern: KEY_PATTERN,
+        port_pattern: Some(PORT_PATTERN),
     }],
 };
 
@@ -61,6 +73,27 @@ impl ArrClient {
         Ok(Self { http })
     }
 
+    /// What the app itself says is wrong, in its words.
+    pub fn health_problems(&self) -> Result<Vec<String>> {
+        let health: Vec<Health> = self.read("health").json()?;
+        let is_problem = |item: &Health| !matches!(item.r#type.as_str(), "ok" | "notice");
+        Ok(health
+            .into_iter()
+            .filter(is_problem)
+            .map(|item| item.message)
+            .collect())
+    }
+
+    /// The name of the service, for messages.
+    pub fn name(&self) -> &str {
+        self.http.name()
+    }
+
+    /// For the words of the app, which can repeat a secret.
+    pub fn redactor(&self) -> &Redactor {
+        self.http.redactor()
+    }
+
     pub fn read(&self, path: &str) -> Request<'_> {
         self.http.read(v3(path))
     }
@@ -68,6 +101,15 @@ impl ArrClient {
     pub fn write(&self, method: Method, path: &str) -> Request<'_> {
         self.http.write(method, v3(path))
     }
+}
+
+/// For a change whose answer says nothing: it is empty or JSON. The page of a login proxy is not, and then nothing
+/// happened.
+pub fn confirm(answer: &Response) -> Result<()> {
+    if answer.body.is_empty() {
+        return Ok(());
+    }
+    answer.json::<serde_json::Value>().map(|_| ())
 }
 
 fn v3(path: &str) -> String {
@@ -90,7 +132,6 @@ struct Health {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct QueueStatus {
-    total_count: u64,
     #[serde(default)]
     errors: bool,
     #[serde(default)]
@@ -115,7 +156,7 @@ impl Arr {
                 format!(
                     "The address of {} belongs to {}, not to {}",
                     client.http.name(),
-                    app_words(other),
+                    app_words(other, client.redactor()),
                     self.app.title()
                 ),
             )
@@ -193,6 +234,17 @@ impl Adapter for Arr {
         } else if queue.warnings {
             warnings.push("the download queue has warnings".into());
         }
+        // The status counts episodes, so a season pack would be many. The queue command counts downloads.
+        let queued = match client.queue() {
+            Ok(downloads) => Some(downloads.len()),
+            Err(error) => {
+                warnings.push(format!(
+                    "the download queue was not counted: {}",
+                    error.message
+                ));
+                None
+            }
+        };
         for root in roots.iter().filter(|root| !root.accessible) {
             warnings.push(format!("the root folder {} is not accessible", root.path));
         }
@@ -200,10 +252,7 @@ impl Adapter for Arr {
         let free = roots.iter().filter_map(|root| root.free_space).min();
         Ok(Report {
             version: Some(system.version),
-            facts: facts([
-                ("queued", json!(queue.total_count)),
-                ("free_bytes", json!(free)),
-            ]),
+            facts: facts([("queued", json!(queued)), ("free_bytes", json!(free))]),
             warnings,
         })
     }

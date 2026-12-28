@@ -1,0 +1,13 @@
+[
+ {
+  "name": "Lab",
+  "enabled": true,
+  "required": [],
+  "ignored": [
+   "CAM"
+  ],
+  "indexerId": 0,
+  "tags": [],
+  "id": 1
+ }
+]
