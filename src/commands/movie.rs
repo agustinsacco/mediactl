@@ -6,7 +6,7 @@ use super::releases::{self, Grab};
 use super::{Limit, OneService, connect_arr, titled};
 use crate::adapters::arr::ArrClient;
 use crate::adapters::arr::files::{FileFilter, FileKind};
-use crate::adapters::arr::library::{Addition, Movie, QualityProfile};
+use crate::adapters::arr::library::{Addition, Movie, QualityProfile, movie_search};
 use crate::adapters::arr::releases::SearchFor;
 use crate::core::app::App;
 use crate::core::error::{Error, ErrorKind, Result};
@@ -92,7 +92,7 @@ pub const METADATA: &[CommandMeta] = &[
     },
     CommandMeta {
         name: "movie replace",
-        description: "Delete the file of one movie and search for another one. Without --yes it changes nothing: it shows the file and ends with exit code 11. To keep the old file until a better one is there, use `movie releases` and `movie grab`",
+        description: "Delete the file of one movie, block its release and search for another one. Without --yes it changes nothing: it shows the file and ends with exit code 11. To keep the old file until a better one is there, use `movie releases` and `movie grab`",
         mutating: true,
         scope: Scope::One(APPS),
         output: Output::Object(REPLACED),
@@ -221,8 +221,10 @@ const REPLACED: &[Field] = &[
     files::EXTRA_FILES,
     files::RECYCLE_BIN,
     files::UNMONITORS,
+    files::RELEASE,
     CHANGED,
     files::DELETED,
+    files::RELEASE_BLOCKED,
     files::SEARCH_STARTED,
     files::COMMAND_ID,
     PROBLEM,
@@ -328,7 +330,9 @@ pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
             releases::search(runtime, &client, target, &args.limit, |_, _| {})
         }
         MovieCommand::Grab(args) => releases::grab(args, App::Radarr, runtime),
-        MovieCommand::Replace(args) => replace(args, &connect_arr(APPS, &args.scope, runtime)?.1),
+        MovieCommand::Replace(args) => {
+            replace(args, &connect_arr(APPS, &args.scope, runtime)?.1, runtime)
+        }
     }
 }
 
@@ -498,7 +502,7 @@ fn search(args: &Search, client: &ArrClient) -> Result<Outcome> {
     Ok(Outcome::new(data, lines.join("\n")))
 }
 
-fn replace(args: &Replace, client: &ArrClient) -> Result<Outcome> {
+fn replace(args: &Replace, client: &ArrClient, runtime: &Runtime<'_>) -> Result<Outcome> {
     let movie = client.movie(args.id)?;
     let name = client.name();
     let search_command = format!("mediactl movie search {} --service {name}", movie.id);
@@ -524,6 +528,8 @@ fn replace(args: &Replace, client: &ArrClient) -> Result<Outcome> {
         kind: FileKind::Movie,
         file,
         extra_files: Some(client.extra_files(movie.id, file.id)?),
+        release: client.movie_release(movie.id, file.id)?,
+        monitored: movie.monitored,
         item: json!({
             "id": movie.id,
             "title": movie.title,
@@ -531,9 +537,10 @@ fn replace(args: &Replace, client: &ArrClient) -> Result<Outcome> {
         }),
         shown: titled(&movie.title, movie.year),
         look: format!("mediactl movie replace {} --service {name}", movie.id),
+        search: movie_search(&[movie.id]),
         search_command,
     };
-    files::replace(target, args.yes, || client.search_movie(movie.id))
+    files::replace(&target, args.yes, runtime)
 }
 
 fn show_list(args: &List, client: &ArrClient) -> Result<Outcome> {

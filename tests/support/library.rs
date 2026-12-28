@@ -71,6 +71,10 @@ pub struct State {
     pub files: Vec<Value>,
     pub extra_files: Vec<Value>,
     pub media_management: Value,
+    /// What happened to a movie or a season, as the app keeps it.
+    pub events: Vec<Value>,
+    /// How often the app answers a search with one that it started itself.
+    pub own_searches: u32,
 }
 
 /// A file as both apps describe it. Give it the fields that matter to the test.
@@ -107,6 +111,22 @@ pub fn give_file(movie: &mut Value, file: Value) {
     movie["movieFile"] = file;
 }
 
+/// The app grabbed file 7 for these episodes, or for a movie without any.
+pub fn grabbed_file_7(state: &mut State, episodes: &[u32]) {
+    let data = json!({"fileId": "7"});
+    let event = |id: u32, kind: &str, data: &Value| json!({"id": id, "eventType": kind, "downloadId": "ABC", "sourceTitle": "Film.2008.CAM-LAB", "data": data});
+    state.events = vec![event(21, "grabbed", &json!({}))];
+    for (id, episode) in (21..).zip(episodes) {
+        let mut grab = event(id, "grabbed", &json!({}));
+        grab["episodeId"] = (*episode).into();
+        state.events.retain(|event| event["id"] != id);
+        state.events.push(grab);
+    }
+    state
+        .events
+        .push(event(31, "downloadFolderImported", &data));
+}
+
 impl Library {
     pub fn new(app: &'static str, version: &'static str) -> Self {
         let list = |name: &str| -> Vec<Value> {
@@ -140,6 +160,8 @@ impl Library {
                 files: Vec::new(),
                 extra_files: Vec::new(),
                 media_management: recorded_json(app, version, "config-mediamanagement.json"),
+                events: Vec::new(),
+                own_searches: 0,
             }),
         }
     }
@@ -260,6 +282,11 @@ impl Library {
             ("POST", ["command"]) => {
                 let mut answer = recorded_json(self.app, self.version, "command-search.json");
                 answer["name"] = request.json()["name"].clone();
+                if state.own_searches > 0 {
+                    state.own_searches -= 1;
+                    answer["id"] = 99.into();
+                    answer["trigger"] = "unspecified".into();
+                }
                 Reply::json(&answer).status(201)
             }
             (method, parts) => self.file_reply(&mut state, method, parts),
@@ -280,6 +307,8 @@ impl Library {
             ("GET", ["extrafile"]) if self.app == "radarr" => {
                 Reply::json(&json!(state.extra_files))
             }
+            ("GET", ["history", "movie" | "series"]) => Reply::json(&json!(state.events)),
+            ("POST", ["history", "failed", _]) => Reply::json(&json!({})),
             ("GET", ["episodefile"]) => Reply::json(&json!(state.files)),
             ("GET", ["episodefile", id]) => found(&state.files, id),
             ("DELETE", ["moviefile" | "episodefile", id]) => delete_file(state, id),

@@ -1,5 +1,7 @@
 //! Movies and shows: what the library holds, what can be added, and the searches of the app itself.
 
+use std::time::Duration;
+
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -137,6 +139,20 @@ pub enum Addition<T> {
 #[derive(Deserialize)]
 struct Command {
     id: u32,
+    /// `manual` for a command that came through the API.
+    trigger: Option<String>,
+}
+
+const OWN_SEARCH_TRIES: u32 = 20;
+const OWN_SEARCH_PAUSE: Duration = Duration::from_millis(500);
+
+/// One command for all: Radarr then searches for one after the other. Several commands would run side by side.
+pub fn movie_search(ids: &[u32]) -> Value {
+    json!({ "name": "MoviesSearch", "movieIds": ids })
+}
+
+pub fn episode_search(ids: &[u32]) -> Value {
+    json!({ "name": "EpisodeSearch", "episodeIds": ids })
 }
 
 impl ArrClient {
@@ -344,21 +360,44 @@ impl ArrClient {
 
     /// Starts a command of the app, for example a search. Returns the ID of the command.
     pub fn start(&self, command: &Value) -> Result<u32> {
-        let started: Command = self
-            .write(Method::POST, "command")
+        self.start_or_join(command).map(|command| command.id)
+    }
+
+    fn start_or_join(&self, command: &Value) -> Result<Command> {
+        self.write(Method::POST, "command")
             .json_body(command)
             .state_command(format!("mediactl queue --service {}", self.name()))
-            .json()?;
-        Ok(started.id)
+            .json()
+    }
+
+    /// Like `start`, for something that is not monitored and that the app may be searching for by itself at this moment.
+    /// The app starts no second command that is equal, and answers with its own one, which skips what is not monitored.
+    /// That one is over soon, so this asks again until the command is really ours.
+    pub fn start_own(&self, command: &Value, pause: &dyn Fn(Duration) -> bool) -> Result<u32> {
+        for _ in 0..OWN_SEARCH_TRIES {
+            let started = self.start_or_join(command)?;
+            if started.trigger.is_none_or(|trigger| trigger == "manual") {
+                return Ok(started.id);
+            }
+            if !pause(OWN_SEARCH_PAUSE) {
+                break;
+            }
+        }
+        Err(Error::new(
+            ErrorKind::Conflict,
+            format!(
+                "{} is busy with a search of its own, which skips what is not monitored",
+                self.name()
+            ),
+        ))
     }
 
     pub fn search_movie(&self, id: u32) -> Result<u32> {
         self.search_movies(&[id])
     }
 
-    /// One command for all: Radarr then searches for one after the other. Several commands would run side by side.
     pub fn search_movies(&self, ids: &[u32]) -> Result<u32> {
-        self.start(&json!({ "name": "MoviesSearch", "movieIds": ids }))
+        self.start(&movie_search(ids))
     }
 
     pub fn search_show(&self, id: u32) -> Result<u32> {
@@ -370,7 +409,7 @@ impl ArrClient {
     }
 
     pub fn search_episodes(&self, ids: &[u32]) -> Result<u32> {
-        self.start(&json!({ "name": "EpisodeSearch", "episodeIds": ids }))
+        self.start(&episode_search(ids))
     }
 
     /// Monitors the show and one season. Sonarr takes only the whole show, so everything else goes back as it came.

@@ -7,9 +7,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::{Value, json};
 use support::library::{
-    Library, State, VERSIONS, give_file, home, media_file, recorded, recorded_json, writes,
+    Library, State, VERSIONS, give_file, grabbed_file_7, home, media_file, recorded, recorded_json,
+    writes,
 };
-use support::{FakeApp, Home, Reply};
+use support::{Clock, FakeApp, Home, Input, Reply};
 
 const NEW_MOVIE: &str = "1627969";
 const NEW_SHOW: &str = "71547";
@@ -1078,6 +1079,96 @@ fn replace_deletes_exactly_the_confirmed_file_and_searches() {
             assert!(again.hint().contains(" search 1"), "{}", again.hint());
             assert_eq!(writes(&fake).len(), 2);
         }
+    }
+}
+
+/// The app may start a search of its own after the block. It skips what is not monitored, and the app answers a second
+/// command that is equal with the first one.
+#[test]
+fn replace_blocks_the_old_release_and_waits_for_its_own_search() {
+    for version in VERSIONS {
+        for (app, argv, files) in REPLACE {
+            let start = |episodes: &'static [u32], monitored: bool| {
+                Library::new(app, version)
+                    .with(files)
+                    .with(|state| {
+                        grabbed_file_7(state, if app == "radarr" { &[] } else { episodes });
+                        state.items[0]["monitored"] = monitored.into();
+                        for episode in &mut state.episodes {
+                            episode["monitored"] = monitored.into();
+                        }
+                        state.own_searches = 2;
+                    })
+                    .start()
+            };
+            let confirmed = [argv, &["--yes", "7"]].concat();
+            let own = recorded_json(app, version, "command-search.json")["id"].clone();
+            for (monitored, searches, command) in [(false, 3, own), (true, 1, json!(99))] {
+                let fake = start(&[1, 2], monitored);
+                let home = home(&[(app, &fake.url)]);
+                let preview = home.run(argv);
+                assert_eq!(
+                    [&preview.json["release"], &preview.json["release_blocked"]],
+                    [&json!("Film.2008.CAM-LAB"), &json!(false)]
+                );
+                let clock = Clock::at("2026-06-15T12:00:00Z").with_pauses(2);
+                let input = Input {
+                    clock: Some(&clock),
+                    ..Input::default()
+                };
+                let run = home.run_with(&confirmed, input);
+                assert_eq!(run.code, 0, "{app} {version}: {}", run.err);
+                assert_eq!(
+                    [&run.json["release_blocked"], &run.json["command_id"]],
+                    [&json!(true), &command]
+                );
+                let sent = writes(&fake);
+                assert!(sent[0].starts_with("DELETE "), "{sent:?}");
+                let last_grab = if app == "radarr" { 21 } else { 22 };
+                assert_eq!(sent[1].trim(), format!("POST history/failed/{last_grab}"));
+                assert_eq!(sent.len(), 2 + searches, "{sent:?}");
+            }
+            if app == "sonarr" {
+                let fake = start(&[1, 2, 3], true);
+                let run = home(&[(app, &fake.url)]).run(&confirmed);
+                assert_eq!(
+                    [&run.json["release"], &run.json["release_blocked"]],
+                    [&Value::Null, &json!(false)],
+                    "a season pack is not blocked for one file"
+                );
+                assert_eq!(writes(&fake).len(), 2);
+            }
+        }
+    }
+}
+
+#[test]
+fn without_the_block_replace_starts_no_search() {
+    for (reply, blocked) in [
+        (Reply::html(), json!(false)),
+        (Reply::dropped(), Value::Null),
+    ] {
+        let fake = Library::new("radarr", "latest")
+            .with(with_movie_files)
+            .with(|state| grabbed_file_7(state, &[]))
+            .start_with(move |request| {
+                request
+                    .path()
+                    .contains("history/failed")
+                    .then(|| reply.clone())
+            });
+        let run = home(&[("radarr", &fake.url)]).run(&[REPLACE_MOVIE, &["--yes", "7"]].concat());
+        assert_eq!((run.code, run.kind().as_str()), (12, "partial"));
+        assert_eq!(
+            ["deleted", "release_blocked", "search_started"].map(|name| run.json[name].clone()),
+            [json!(true), blocked, json!(false)]
+        );
+        assert!(
+            run.hint().contains("mediactl movie search 1"),
+            "{}",
+            run.hint()
+        );
+        assert_eq!(writes(&fake).len(), 2);
     }
 }
 

@@ -89,11 +89,11 @@ What the apps really do, checked against real containers. The lab in `e2e/` prod
 
 | New file | What happens |
 |---|---|
-| Lower quality | Not imported: "Not an upgrade for existing movie file". The old file stays, and the download stays in the queue with a warning |
+| Lower quality | Not imported: "Not an upgrade for existing ... file". The old file stays, and the download stays in the queue with a warning |
 | Same quality, custom format score not lower | Imported. The old file goes to the recycle bin, or is deleted |
 | Better quality | The same (source) |
 
-The order of the qualities is the one of the quality profile. A search of the app itself is stricter: it takes nothing when the profile allows no upgrades or the file meets its cutoff (source).
+The order of the qualities is the one of the quality profile. The import takes the source (WEB-DL, HDTV) from the name, but **the resolution from the picture**: a release with "720p" in its name and a 1080p picture replaces a 1080p file. A search of the app itself is stricter: it takes nothing when the profile allows no upgrades or the file meets its cutoff (source).
 
 ### Deleting a file
 
@@ -104,7 +104,14 @@ The order of the qualities is the one of the quality profile. A search of the ap
 - Subtitles and other extra files of this file go the same way. Radarr lists them in `GET /extrafile?movieId=`. Sonarr has no such call.
 - An unknown ID is 404. The database never uses an ID again (source).
 - The app refuses with 409 when the root folder is missing or empty, and deletes nothing (source).
-- `POST /history/failed/<id>` puts a release on the blocklist, but it can't be told not to search. Whether it searches depends on `autoRedownloadFailed` (source).
+
+### The release behind a file
+
+- The history has an import event with `data.fileId` (a string) and `downloadId`. The `grabbed` events with the same `downloadId` are the release, one for each episode. `GET /history/movie?movieId=` and `GET /history/series?seriesId=&seasonNumber=` have both.
+- `POST /history/failed/<id>` with the ID of the `grabbed` event puts that release on the blocklist. The import event has no info hash. The torrent stays in the client.
+- That call can't be told not to search. With `autoRedownloadFailed` the app starts a search of its own: for the movie or episode, or for the whole season when the grab held all its episodes. That search skips what is not monitored (source).
+- **A command that is equal to a queued or running one is not started.** The app answers with the other one. Who asked does not count, only `trigger` in the answer tells: `manual` for the API, `unspecified` for the app itself (source).
+- **A release that was imported once is not imported again while the app remembers the download.** Radarr 7.1.2 forgets it at a new grab. Radarr 5.0.3 and Sonarr up to 4.0.20 do not, so the movie or episode stays without a file, and the queue does not show it (source).
 
 ### A search for several items
 

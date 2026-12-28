@@ -7,7 +7,7 @@ use super::releases::{self, Grab};
 use super::{Limit, OneService, connect_arr, problem_text, profile_name, titled};
 use crate::adapters::arr::ArrClient;
 use crate::adapters::arr::files::{FileKind, MediaFile};
-use crate::adapters::arr::library::{Addition, Episode, Show};
+use crate::adapters::arr::library::{Addition, Episode, Show, episode_search};
 use crate::adapters::arr::releases::SearchFor;
 use crate::core::app::App;
 use crate::core::error::{Error, ErrorKind, Result};
@@ -123,7 +123,7 @@ pub const METADATA: &[CommandMeta] = &[
     },
     CommandMeta {
         name: "show replace",
-        description: "Delete the file of one episode and search for another one. Without --yes it changes nothing: it shows the file and ends with exit code 11. To keep the old file until a better one is there, use `show releases` and `show grab`",
+        description: "Delete the file of one episode, block its release and search for another one. Without --yes it changes nothing: it shows the file and ends with exit code 11. To keep the old file until a better one is there, use `show releases` and `show grab`",
         mutating: true,
         scope: Scope::One(APPS),
         output: Output::Object(REPLACED),
@@ -279,8 +279,10 @@ const REPLACED: &[Field] = &[
     files::EXTRA_FILES,
     files::RECYCLE_BIN,
     files::UNMONITORS,
+    files::RELEASE,
     CHANGED,
     files::DELETED,
+    files::RELEASE_BLOCKED,
     files::SEARCH_STARTED,
     files::COMMAND_ID,
     PROBLEM,
@@ -450,7 +452,9 @@ pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
         ShowCommand::Grab(args) => releases::grab(args, App::Sonarr, runtime),
         ShowCommand::Monitor(args) => monitor(args, &connect_arr(APPS, &args.scope, runtime)?.1),
         ShowCommand::Files(args) => list_files(args, &connect_arr(APPS, &args.scope, runtime)?.1),
-        ShowCommand::Replace(args) => replace(args, &connect_arr(APPS, &args.scope, runtime)?.1),
+        ShowCommand::Replace(args) => {
+            replace(args, &connect_arr(APPS, &args.scope, runtime)?.1, runtime)
+        }
     }
 }
 
@@ -813,7 +817,7 @@ fn episode_code(season: u32, numbers: &[u32]) -> String {
         })
 }
 
-fn replace(args: &Replace, client: &ArrClient) -> Result<Outcome> {
+fn replace(args: &Replace, client: &ArrClient, runtime: &Runtime<'_>) -> Result<Outcome> {
     let show = client.show(args.id)?;
     let (name, season) = (client.name(), args.season);
     let (wanted, mut same_file) = client.episode_and_season(&show, season, args.episode)?;
@@ -847,6 +851,8 @@ fn replace(args: &Replace, client: &ArrClient) -> Result<Outcome> {
         kind: FileKind::Episode,
         file: &client.episode_file(wanted.episode_file_id)?,
         extra_files: None,
+        release: client.episode_release(show.id, season, wanted.episode_file_id, &ids)?,
+        monitored: show.monitored && same_file.iter().all(|episode| episode.monitored),
         item: json!({
             "id": show.id,
             "title": show.title,
@@ -858,9 +864,10 @@ fn replace(args: &Replace, client: &ArrClient) -> Result<Outcome> {
             "mediactl show replace {} {season} {} --service {name}",
             show.id, args.episode
         ),
+        search: episode_search(&ids),
         search_command: search_command(show.id, season, &numbers, name),
     };
-    files::replace(target, args.yes, || client.search_episodes(&ids))
+    files::replace(&target, args.yes, runtime)
 }
 
 /// `show search` takes one episode, so several episodes need several commands.

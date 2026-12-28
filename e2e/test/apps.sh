@@ -353,7 +353,7 @@ grab_over_a_file() {
     item=$(queue_item $name -LOWER)
     http $name DELETE "$v3/queue/$item?removeFromClient=true&blocklist=false" >/dev/null
     run 0 "$([ $name = radarr ] && echo movie || echo show)" grab "$same"
-    until_true 180 "$name imports the same quality over the file" has_other_file $name "$(jq .id <<<"$old")"
+    until_true 180 "$name imports the same quality over the file" has_other_file "$name" "$(jq .id <<<"$old")"
     [ ! -e "$(on_disk "$(jq -r .path <<<"$old")")" ] || fail "$name left the old file on the disk"
   done
 }
@@ -373,9 +373,10 @@ replace_a_file() {
     file=$(file_now $name)
     id=$(jq .id <<<"$file") path=$(jq -r .path <<<"$file")
     # shellcheck disable=SC2086 # words of a command
+    refuse input_required $replace
+    # shellcheck disable=SC2086
     look 11 $replace
-    same "without --yes it is a question" input_required "$(error kind)"
-    check "it shows the file, and that it goes for good" '.file_id == $file.id and .path == $file.path and .size_bytes == $file.size and .quality == "WEBDL-1080p" and .recycle_bin == null and .unmonitors == false and (.changed | not) and (.deleted | not)' --argjson file "$file"
+    check "it shows the file, and that it goes for good" '(.release | contains("-LAB")) and .file_id == $file.id and .path == $file.path and .size_bytes == $file.size and .quality == "WEBDL-1080p" and .recycle_bin == null and .unmonitors == false and (.changed | not) and (.deleted | not)' --argjson file "$file"
 
     subtitle=${path%.mkv}.en.srt
     printf '1\n00:00:01,000 --> 00:00:02,000\nLab\n' >"$(on_disk "$subtitle")"
@@ -403,7 +404,8 @@ replace_a_file() {
     grabbed=$(grabs $name)
     # shellcheck disable=SC2086
     run 0 $replace --yes "$id"
-    check "replace deletes and searches" '.changed and .deleted and .search_started and .problem == null'
+    check "replace deletes and searches" '.changed and .deleted and .release_blocked and .search_started and .problem == null'
+    arr "$name" 'blocklist?pageSize=20' | app "$name has the release on its blocklist" 'any(.records[]; .sourceTitle | contains("-LAB"))'
     word=$([ $name = radarr ] && echo MoviesSearch || echo EpisodeSearch)
     arr $name "command/$(jq .command_id "$OUT")" | app "$name searches" '.name == $name' --arg name "$word"
     [ ! -e "$(on_disk "$path")" ] || fail "$name left the file on the disk"
@@ -415,7 +417,9 @@ replace_a_file() {
     # The search counts as asked for by a person, so it does not skip what is not monitored.
     has_new_grab() { [ "$(grabs $name)" -gt "$grabbed" ]; }
     until_true 90 "the search of $name finds a release, although it is not monitored" has_new_grab
-    until_true 120 "$name has a file again" has_other_file $name "$id"
+    arr "$name" 'history?pageSize=200&sortKey=date&sortDirection=descending' |
+      app "$name does not take the same release again" 'first(.records[] | select(.eventType == "grabbed")) | .sourceTitle | contains("-NEXT")'
+    until_true 120 "$name has a file again" has_other_file "$name" "$id"
     media_settings $name '.recycleBin = "" | if has("autoUnmonitorPreviouslyDownloadedMovies") then .autoUnmonitorPreviouslyDownloadedMovies = false else .autoUnmonitorPreviouslyDownloadedEpisodes = false end'
   done
   # Nothing to delete.
@@ -706,8 +710,8 @@ part "download a movie" movie_download
 part "download an episode" show_download
 part "facts of files" file_facts
 part "search for several movies" several_movies
-part "a grab over a file" grab_over_a_file
 part "replace a file" replace_a_file
+part "a grab over a file" grab_over_a_file
 part "stuck downloads" stuck_downloads
 part "indexers" indexers
 part "plex" plex

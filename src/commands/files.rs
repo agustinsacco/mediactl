@@ -7,9 +7,12 @@ use serde_json::{Value, json};
 use super::meta::{Field, field};
 use super::problem_text;
 use crate::adapters::arr::ArrClient;
-use crate::adapters::arr::files::{FileFilter, FileKind, MediaFile, changed_since};
+use crate::adapters::arr::files::{
+    DeletionSettings, FileFilter, FileKind, MediaFile, OldRelease, changed_since,
+};
 use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::output::{Outcome, human_bytes, line};
+use crate::core::runtime::Runtime;
 
 pub const FILE_ID: Field = field(
     "file_id",
@@ -161,6 +164,16 @@ pub const UNMONITORS: Field = field(
     "boolean|null",
     "Whether the app stops monitoring it after the deletion, by its settings. The search still runs once. null: the app did not tell",
 );
+pub const RELEASE: Field = field(
+    "release",
+    "string|null",
+    "The release that the file came from. It goes on the blocklist of the app, so that the search takes another one. null: the app does not know it, or it held other episodes too. Then it is not blocked",
+);
+pub const RELEASE_BLOCKED: Field = field(
+    "release_blocked",
+    "boolean|null",
+    "Whether `release` is on the blocklist now. null when that is not known",
+);
 pub const DELETED: Field = field("deleted", "boolean", "Whether the file is deleted");
 pub const SEARCH_STARTED: Field = field(
     "search_started",
@@ -179,12 +192,17 @@ pub struct Replacement<'a> {
     pub kind: FileKind,
     pub file: &'a MediaFile,
     pub extra_files: Option<Vec<String>>,
+    pub release: Option<OldRelease>,
+    /// Whether the app monitors it now.
+    pub monitored: bool,
     /// The fields that say what the file is for.
     pub item: Value,
     /// The same for a person, for example `Film (2008)`.
     pub shown: String,
     /// The command without `--yes`, which shows the file.
     pub look: String,
+    /// The search as the app takes it.
+    pub search: Value,
     /// The command that only searches.
     pub search_command: String,
 }
@@ -192,21 +210,107 @@ pub struct Replacement<'a> {
 /// Without a confirmation it shows what would happen and changes nothing. The confirmation is the ID of the file that
 /// was shown, so another file is never deleted.
 pub fn replace(
-    target: Replacement<'_>,
+    target: &Replacement<'_>,
     confirmed: Option<u32>,
-    search: impl FnOnce() -> Result<u32>,
+    runtime: &Runtime<'_>,
 ) -> Result<Outcome> {
-    let Replacement { client, file, .. } = target;
+    let &Replacement { client, file, .. } = target;
     let settings = client.deletion_settings()?;
-    let mut data = target.item;
+    let (mut data, details) = describe(target, &settings);
+
+    let Some(id) = confirmed else {
+        let text = format!(
+            "would delete the file of {}\n{details}\nwould then search for another one",
+            target.shown
+        );
+        let error = Error::new(
+            ErrorKind::InputRequired,
+            "This deletes a file, and it is not confirmed. Nothing was changed",
+        )
+        .with_hint(format!(
+            "To delete exactly this file: {} --yes {}",
+            target.look, file.id
+        ));
+        return Ok(Outcome::new(data, text).with_error(error));
+    };
+    if id != file.id {
+        return Err(changed_since(client.name(), id, &target.look));
+    }
+    client
+        .delete_file(target.kind, id, &target.look)
+        .map_err(|error| match error.kind {
+            ErrorKind::UnknownOutcome => error.with_hint(format!(
+                "Look before you try again: {}. If file {id} is gone, start the search: {}",
+                target.look, target.search_command
+            )),
+            _ => error,
+        })?;
+    let release = target.release.as_ref();
+    // Without the block the search would take the same release again, so then it does not start.
+    let blocked = release.map_or(Ok(()), |release| client.block(release));
+    let release_blocked = release.map_or(Some(false), |_| super::has_changed(&blocked));
+    let is_blocked = blocked.is_ok();
+    let result = blocked.and_then(|()| {
+        if target.monitored && settings.unmonitors == Some(false) {
+            client.start(&target.search)
+        } else {
+            client.start_own(&target.search, &|time| runtime.pause(time))
+        }
+    });
+    let search_started = if is_blocked {
+        super::has_changed(&result)
+    } else {
+        Some(false)
+    };
+    data["changed"] = true.into();
+    data["deleted"] = true.into();
+    data["release_blocked"] = release_blocked.into();
+    data["search_started"] = search_started.into();
+    data["command_id"] = result.as_ref().ok().copied().into();
+    let text = format!(
+        "deleted=true  search_started={}  {}\n{details}",
+        search_started.map_or("unknown".to_owned(), |started| started.to_string()),
+        target.shown
+    );
+    let Err(error) = result else {
+        return Ok(Outcome::new(data, text));
+    };
+    let error = match error.kind {
+        ErrorKind::UnknownOutcome if is_blocked => error,
+        _ => error.with_hint(format!("Start the search: {}", target.search_command)),
+    };
+    data["problem"] = error.to_value();
+    let partial = Error {
+        kind: ErrorKind::Partial,
+        message: format!(
+            "The file was deleted, but {}: {}",
+            if is_blocked {
+                "the search after it did not work"
+            } else {
+                "its release was not blocked, so no search was started"
+            },
+            error.message
+        ),
+        hint: error.hint.clone(),
+    };
+    Ok(Outcome::new(data, format!("{text}\n{}", problem_text(&error))).with_error(partial))
+}
+
+/// The result before anything changed, and the same for a person.
+fn describe(target: &Replacement<'_>, settings: &DeletionSettings) -> (Value, String) {
+    let file = target.file;
+    let release = target.release.as_ref();
+    let mut data = target.item.clone();
     add_facts(&mut data, Some(file));
     for (name, value) in [
-        ("service", json!(client.name())),
+        ("service", json!(target.client.name())),
         ("path", json!(file.path)),
         ("size_bytes", json!(file.size)),
         ("extra_files", json!(target.extra_files)),
         ("recycle_bin", json!(settings.recycle_bin())),
         ("unmonitors", json!(settings.unmonitors)),
+        ("release", json!(release.map(|release| &release.title))),
+        ("release_blocked", json!(false)),
         ("changed", json!(false)),
         ("deleted", json!(false)),
         ("search_started", json!(false)),
@@ -233,63 +337,11 @@ pub fn replace(
     if settings.unmonitors == Some(true) {
         lines.push("  ! the app then stops monitoring it, so it searches only once".to_owned());
     }
-    let details = lines.join("\n");
-
-    let Some(id) = confirmed else {
-        let text = format!(
-            "would delete the file of {}\n{details}\nwould then search for another one. It can be the same release again",
-            target.shown
-        );
-        let error = Error::new(
-            ErrorKind::InputRequired,
-            "This deletes a file, and it is not confirmed. Nothing was changed",
-        )
-        .with_hint(format!(
-            "To delete exactly this file: {} --yes {}",
-            target.look, file.id
-        ));
-        return Ok(Outcome::new(data, text).with_error(error));
-    };
-    if id != file.id {
-        return Err(changed_since(client.name(), id, &target.look));
-    }
-    client
-        .delete_file(target.kind, id, &target.look)
-        .map_err(|error| match error.kind {
-            ErrorKind::UnknownOutcome => error.with_hint(format!(
-                "Look before you try again: {}. If file {id} is gone, start the search: {}",
-                target.look, target.search_command
-            )),
-            _ => error,
-        })?;
-    let result = search();
-    let search_started = super::has_changed(&result);
-    data["changed"] = true.into();
-    data["deleted"] = true.into();
-    data["search_started"] = search_started.into();
-    data["command_id"] = result.as_ref().ok().copied().into();
-    let text = format!(
-        "deleted=true  search_started={}  {}\n{details}",
-        search_started.map_or("unknown".to_owned(), |started| started.to_string()),
-        target.shown
-    );
-    let Err(error) = result else {
-        return Ok(Outcome::new(data, text));
-    };
-    let error = match error.kind {
-        ErrorKind::UnknownOutcome => error,
-        _ => error.with_hint(format!("Start the search: {}", target.search_command)),
-    };
-    data["problem"] = error.to_value();
-    let partial = Error {
-        kind: ErrorKind::Partial,
-        message: format!(
-            "The file was deleted, but the search after it did not work: {}",
-            error.message
-        ),
-        hint: error.hint.clone(),
-    };
-    Ok(Outcome::new(data, format!("{text}\n{}", problem_text(&error))).with_error(partial))
+    lines.push(match release {
+        Some(release) => format!("  blocks its release {}", line(&release.title)),
+        None => "  ! blocks no release (not known, or with other episodes), so the search can take it again".to_owned(),
+    });
+    (data, lines.join("\n"))
 }
 
 fn file_line(file: &MediaFile) -> String {

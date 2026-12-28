@@ -3,11 +3,13 @@
 use std::time::Duration;
 
 use serde::Deserialize;
+use serde_json::{Map, Value};
 
 use super::ArrClient;
 use super::releases::{QualityOf, count};
 use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::http::Method;
+use crate::core::output::without_links;
 
 /// A recycle bin on another disk means that the app copies the whole file before it answers.
 const DELETE_TIMEOUT: Duration = Duration::from_secs(300);
@@ -154,6 +156,49 @@ struct ExtraFile {
     relative_path: Option<String>,
 }
 
+/// The release that a file came from, as the history of the app knows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OldRelease {
+    /// The event of the grab. Only this one has what the app needs to block the release.
+    grab_id: u32,
+    pub title: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FileEvent {
+    id: u32,
+    event_type: String,
+    source_title: Option<String>,
+    download_id: Option<String>,
+    /// Only Sonarr has it: one event for each episode.
+    episode_id: Option<u32>,
+    #[serde(default)]
+    data: Map<String, Value>,
+}
+
+/// Finds the grab behind the import of this file. `None` when the app did not grab it, or when the download brought
+/// other episodes too: to block a season pack makes Sonarr search for the whole season.
+fn grab_of(events: &[FileEvent], file_id: u32, episode_ids: &[u32]) -> Option<(u32, String)> {
+    let file_id = file_id.to_string();
+    let download = events
+        .iter()
+        .find(|event| event.data.get("fileId").and_then(Value::as_str) == Some(&file_id))?
+        .download_id
+        .as_deref()
+        .filter(|id| !id.is_empty())?;
+    let grabs = || {
+        events.iter().filter(|event| {
+            event.event_type == "grabbed" && event.download_id.as_deref() == Some(download)
+        })
+    };
+    if grabs().any(|grab| grab.episode_id.is_some_and(|id| !episode_ids.contains(&id))) {
+        return None;
+    }
+    let last = grabs().max_by_key(|grab| grab.id)?;
+    Some((last.id, last.source_title.clone()?))
+}
+
 #[derive(Deserialize)]
 struct Language {
     id: i32,
@@ -196,6 +241,45 @@ impl ArrClient {
             .filter(|extra| extra.movie_file_id == Some(file_id))
             .filter_map(|extra| extra.relative_path)
             .collect())
+    }
+
+    pub fn movie_release(&self, movie_id: u32, file_id: u32) -> Result<Option<OldRelease>> {
+        let events: Vec<FileEvent> = self
+            .read("history/movie")
+            .query("movieId", movie_id)
+            .json()?;
+        Ok(self.old_release(grab_of(&events, file_id, &[])))
+    }
+
+    /// `episode_ids`: all episodes in the file.
+    pub fn episode_release(
+        &self,
+        show_id: u32,
+        season: u32,
+        file_id: u32,
+        episode_ids: &[u32],
+    ) -> Result<Option<OldRelease>> {
+        let events: Vec<FileEvent> = self
+            .read("history/series")
+            .query("seriesId", show_id)
+            .query("seasonNumber", season)
+            .json()?;
+        Ok(self.old_release(grab_of(&events, file_id, episode_ids)))
+    }
+
+    fn old_release(&self, grab: Option<(u32, String)>) -> Option<OldRelease> {
+        grab.map(|(grab_id, title)| OldRelease {
+            grab_id,
+            title: without_links(&title, self.redactor()),
+        })
+    }
+
+    /// Puts the release on the blocklist. By its settings the app may then search by itself.
+    pub fn block(&self, release: &OldRelease) -> Result<()> {
+        self.write(Method::POST, &format!("history/failed/{}", release.grab_id))
+            .state_command(format!("mediactl api {} blocklist", self.name()))
+            .send()
+            .and_then(|answer| super::confirm(&answer))
     }
 
     /// Deletes exactly this file, never the one that took its place. It is sent once. `look` shows the file.
@@ -281,6 +365,30 @@ mod tests {
             assert_eq!(filter.keeps(&file(&cam)), keeps_cam, "{filter:?}");
             assert!(filter.keeps(&file(&unknown)), "{filter:?}");
             assert!(filter.keeps(&file(&json!({}))), "{filter:?}");
+        }
+    }
+
+    #[test]
+    fn a_release_is_found_only_when_it_brought_nothing_else() {
+        let events: Vec<FileEvent> = serde_json::from_value(json!([
+            {"id": 1, "eventType": "grabbed", "downloadId": "A", "episodeId": 1, "sourceTitle": "Pack"},
+            {"id": 2, "eventType": "grabbed", "downloadId": "A", "episodeId": 2, "sourceTitle": "Pack"},
+            {"id": 3, "eventType": "downloadFolderImported", "downloadId": "A", "episodeId": 1, "data": {"fileId": "7"}},
+            {"id": 4, "eventType": "grabbed", "downloadId": "B", "episodeId": 3, "sourceTitle": "One"},
+            {"id": 5, "eventType": "downloadFolderImported", "downloadId": "B", "episodeId": 3, "data": {"fileId": "8"}},
+            {"id": 6, "eventType": "downloadFolderImported", "episodeId": 4, "data": {"fileId": "9"}},
+            {"id": 7, "eventType": "downloadFolderImported", "downloadId": "C", "episodeId": 5, "data": {"fileId": "10"}},
+        ]))
+        .unwrap();
+        for (file, episodes, expected) in [
+            (7, &[1, 2][..], Some((2, "Pack".to_owned()))),
+            (7, &[1], None),
+            (8, &[3], Some((4, "One".to_owned()))),
+            (9, &[4], None),
+            (10, &[5], None),
+            (11, &[3], None),
+        ] {
+            assert_eq!(grab_of(&events, file, episodes), expected, "{file}");
         }
     }
 

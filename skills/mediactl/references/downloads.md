@@ -65,7 +65,7 @@ mediactl show grab 9f2c41d07ab3
 | a better quality, or the same | It imports the new file and removes the old one |
 | a lower quality than the file | It downloads it, but does not import it. It stays in the queue as "Not an upgrade" |
 
-The app reads the quality from the name of the release, in the order of the quality profile. So a file that is bad although its name says "1080p" can be replaced by another 1080p release. A normal `movie search` finds nothing when `cutoff_met` is true, or when the profile allows no upgrades.
+The order is the one of the quality profile. So a file that is bad although it counts as "WEBDL-1080p" can be replaced by another WEBDL-1080p release. A normal `movie search` finds nothing when `cutoff_met` is true, or when the profile allows no upgrades.
 
 Only when the old file must go first, for example because every good release has a lower quality:
 
@@ -75,14 +75,14 @@ mediactl movie replace 12 --yes 345    # deletes file 345 and searches
 mediactl show replace 7 2 5            # season 2, episode 5
 ```
 
-**This deletes a file of the user.** Show the user the preview: `path`, `size_bytes`, `quality`, `languages`, `extra_files`. Run it with `--yes` only after the user agreed to exactly this file.
+**This deletes a file of the user.** Show the user the preview: `path`, `size_bytes`, `quality`, `languages`, `extra_files`, `release`. Run it with `--yes` only after the user agreed to exactly this file.
 
 - `recycle_bin: null` means that it is gone for good. Say so.
 - `episodes` with more than one number: one file holds them all, and all are gone until the search finds them.
 - `unmonitors: true`: the app searches once and does not look again by itself. Tell the user.
-- The search can take the same release again, because it is not blocked. Look at `mediactl queue`. To choose the release yourself, use `releases` and `grab` after it.
+- `release` goes on the blocklist of the app, so the search takes another one. `release: null`: nothing is blocked. The search can then take the same bad release again. Look at `mediactl queue`, and use `releases` and `grab` to choose another one.
 - Exit code 9: there is another file now. Look at it again, and ask again.
-- Exit code 12: the file is deleted, but the search did not start. Run the command in the hint, not `replace`.
+- Exit code 12: the file is deleted, but the block or the search did not work. `release_blocked` and `search_started` say which. Run the command in the hint, not `replace`.
 - One file per call. Do not run it in a loop over a list without the consent of the user for each file.
 
 ## A download is stuck
