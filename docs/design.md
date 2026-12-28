@@ -19,7 +19,7 @@ This document is the contract. Code, tests and the agent skill follow it. Change
 - **Blocking I/O with `std::thread::scope`** for fan-out. No async runtime: the tool makes a handful of requests, and threads keep the code and the binary small.
 - **HTTP:** `ureq` 3.6 with `default-features = false` and `rustls-no-provider`, `gzip`, `socks-proxy`; `rustls` 0.23 with `ring`, `std`, `tls12`. ureq's own `rustls` feature is not used, because it builds a C library.
 - **Trust roots:** the system store. The bundled Mozilla roots are used only when the system store is empty, as in a minimal container, so a CA that the machine's admin removed stays removed. `ca_file` adds to either. There is no option to turn verification off.
-- `clap` derive and `clap_complete`, `serde`/`serde_json`, `toml` to read and `toml_edit` to change the config without losing comments, `jiff` for time, `regex` (linear time, safe for user patterns), `roxmltree` for XML, `zip` with inflate only, `sha2`, `base64`, `url`, `dialoguer` for prompts, `nix` for a safe process-group kill.
+- `clap` derive and `clap_complete`, `serde`/`serde_json`, `toml` to read and `toml_edit` to change the config without losing comments, `jiff` for time, `regex` (linear time, safe for user patterns), `roxmltree` for XML, `zip` with inflate only, `sha2`, `base64`, `url`, `dialoguer` for prompts, `nix` for a safe process-group kill, `signal-hook` (without its default features) for Ctrl-C and SIGTERM.
 - Tests: `assert_cmd`, `tempfile`, `proptest`, `jsonschema`, and an in-repo fake HTTP server on `std::net`.
 - Lints: `clippy::pedantic` as warnings with a short allow list, `-D warnings` in CI. No `unwrap`/`expect`/`panic` outside tests, except on a documented invariant.
 
@@ -69,23 +69,29 @@ Exit 20 (`problems_found`) is an outcome, not an error: a complete report found 
 
 A panic prints only `internal error at <file>:<line>` and exits 1.
 
+SIGINT ends mediactl with exit code 130, SIGTERM with 143. A program that mediactl started is stopped first, with its whole process group.
+
 ### Output
 
 - Global options are exactly `--output auto|text|json` (`-o`) and `--json` as an alias. `MEDIACTL_OUTPUT` is the default. `auto` looks only at stdout: text on a terminal, JSON in a pipe. The format is decided from argv and the environment before clap runs, so usage errors use it too.
+- `completions` and `skill show` give a text for another program. They print it as plain text in a pipe too, unless `--json` or `--output json` is given, so `source <(mediactl completions bash)` works. `MEDIACTL_OUTPUT` does not change that. Their errors have the usual format. The metadata marks such a command, and `schema` shows it as `piped_output: "text"`.
 - stdout holds only the result. Notes and progress go to stderr.
 - JSON: `snake_case` names, times as RFC 3339 UTC, sizes in bytes with a `_bytes` suffix, durations with a `_seconds` suffix, ratios from 0 to 1. A missing value is `null`, not absent.
-- Lists are `{"items": [...], "total": N, "truncated": bool}`. `total` counts matches before the limit. Every command that can return many items has `--limit`.
+- Lists are `{"items": [...], "total": N, "truncated": bool}`. `total` counts matches before the limit. Every command that can return many items has `--limit`. `status`, `doctor`, `discover` and `secret list` have none, because the config and the machine bound them.
 - A command that changes something returns `"changed": bool`.
 - An error in JSON mode is one line, the last line of stderr: `{"error":{"kind","message","hint"}}`.
-- Text: one item per line, `key=value` facts, two-space columns, no colour, no box drawing. Control characters are removed, also bidirectional overrides.
+- Text: one item per line, `key=value` facts, two-space columns, no colour, no box drawing. Control characters are removed, also bidirectional overrides, and before secrets are hidden, because one of them can split a secret. The words of an app in a message are one line of at most 300 characters.
 
 ### Runtime
 
-A command gets a `&Runtime`: environment, config, output format, redactor, stdin, `interactive` (stdin and stderr are terminals), and a clock. It returns `Outcome { data: serde_json::Value, text: String, exit: u8 }`. It never prints by itself, never reads globals and never exits. This makes every command testable in one process. The Runtime also has:
+A command gets a `&Runtime`: environment, config, output format, redactor, stdin, `interactive` (stdin and stderr are terminals), and a clock. It returns `Outcome { data: serde_json::Value, text: String, exit: u8, error: Option<Error> }`. With an `error`, the result is printed first and the error sets the exit code: that is how `partial` works. It never prints by itself, never reads globals and never exits. This makes every command testable in one process. The Runtime also has:
 
 - `note(text)`: stderr, redacted.
 - `prompt(question)` and `prompt_secret(question)`: `input_required` when `interactive` is false. A secret prompt fails if echo cannot be turned off. It never reads a visible line.
-- `emit(Outcome)`: for a command that produces a series of results (`encode guard --watch`).
+- `emit(Outcome)`: for a command that produces a series of results (`encode guard --watch`). It returns `Outcome::nothing()` at the end.
+- `pause(duration)`: waits between two results. It returns false early when a signal arrived, and the command then finishes.
+- `http(service)`: a client for the address of the service, with its `headers` and `proxy`.
+- `http_to(service, origin)`: a client for another HTTPS origin, for the plex.tv exception only.
 
 ### Service selection
 
@@ -103,8 +109,8 @@ In `status` and `doctor`, each item is a service, with `problem: null | {kind,me
 ### HTTP client
 
 - Only `core/http` builds a client: `proxy(None)` unless the service sets `proxy`, no redirects, status codes are not errors, and an explicit body limit on every read. ureq's defaults do the opposite of each.
-- Requests go only to the configured origin and below its path prefix. Absolute, protocol-relative, backslash and `..` paths are `usage` errors, also when percent-encoded.
-- **The plex.tv exception.** `plex users` calls `https://plex.tv/api/servers/<machine id>/shared_servers`. The origin is a constant in the Plex adapter. The request carries only the Plex token in a header, never the service's `headers`. It uses HTTPS and follows no redirect. `--local`, or `plex_tv = false` on the service, skips it. If it fails, `shares` is `null` with a `problem`, and the server's own accounts are still returned.
+- Requests go only to the configured origin and below its path prefix. Absolute, protocol-relative, backslash and `..` paths are `usage` errors, also when percent-encoded. A scheme starts with a letter, so the Plex path `:/prefs` is a path.
+- **The plex.tv exception.** `plex users` calls `https://plex.tv/api/servers/<machine id>/shared_servers`. The origin is a constant in the Plex adapter. `main` gives it to the Runtime, so a test can use a fake, but no environment variable, option or config key can change it. The request carries only the Plex token in a header, never the service's `headers`, and does not use its `proxy`. It uses HTTPS and follows no redirect. `--local`, or `plex_tv = false` on the service, skips it. If it fails, `shares` is `null` with a `problem`, and the server's own accounts are still returned.
 - Proxies from the environment are not used, because an unexpected proxy would see credentials. `proxy` is a key of a service.
 - **Retries.** The adapter marks each request as a read or a write. The method does not decide: Tdarr and Transmission read with POST, and a Plex GET can start a scan. A read is retried twice on 502, 503, 504 and a reset connection. Writes, and everything sent by `api`, are never retried. A write that was sent and got 502, 503, 504, a reset or no answer is `unknown_outcome`. A refused connection was never sent, so it stays `unreachable`.
 - **Status to kind.** 400 and 422: `rejected`. 401 and 403: `auth`. 404: `not_found`. 409: `conflict`. 429, 502, 503, 504: `unreachable`. Other 5xx: `bad_response`. A redirect: `auth` when the target path looks like a login, else `bad_response` with the hint to set the final address as `url`. The message shows the target without its query. An adapter can ask for the raw answer when it needs one (Transmission's 409, Jackett's login).
@@ -116,7 +122,7 @@ In `status` and `doctor`, each item is a service, with `problem: null | {kind,me
 
 ### Child processes
 
-One function in `core/child` starts every external program: secret `command`, `[checks]`, log sources, `docker`, `kubectl`, `journalctl`, `cpu_command`. No shell. stdin is null. stdout and stderr are pipes, each read on its own thread with a byte cap. The child gets its own process group. At the time limit the whole group is killed and the readers are dropped, so a grandchild that keeps the pipe open cannot hang mediactl. Limits: secrets 30 s, discovery 5 s, checks and log sources `timeout_seconds` (60). `MEDIACTL_*` variables are removed from the child's environment. The stderr of a secret command is never shown, only its exit code.
+One function in `core/child` starts every external program: secret `command`, `[checks]`, log sources, `docker`, `kubectl`, `journalctl`, `cpu_command`. No shell. stdin is null. stdout and stderr are pipes, each read on its own thread. The output is collected up to a byte cap, or given to the caller piece by piece with the name of its stream. The child gets its own process group. At the time limit the whole group is killed and the readers are dropped, so a grandchild that keeps the pipe open cannot hang mediactl. SIGINT and SIGTERM do the same at once, because the terminal does not reach another process group. Limits: secrets 30 s, discovery 5 s, checks and log sources `timeout_seconds` (60). `MEDIACTL_*` variables are removed from the child's environment. The stderr of a secret command is never shown, only its exit code.
 
 ### Secrets
 
@@ -135,10 +141,11 @@ Every reference form accepts `match` and `encoding = "text"|"base64"`. A relativ
 
 **The redactor** works on the string values of `data` before serialization and on `text` before printing, never on serialized JSON.
 
-- A secret of 6 or more characters is hidden wherever it appears: plain, percent-encoded, JSON-escaped and Base64. Service names, types and mediactl's own fixed words are not changed, so a password such as `transmission` cannot break the result.
+- A secret of 6 or more characters is hidden wherever it appears: plain, percent-encoded, JSON-escaped and Base64. Any mix of plain and percent-encoded characters counts. Service names, types and mediactl's own fixed words are not changed, so a password such as `transmission` cannot break the result.
 - A shorter secret is hidden by field name and as a whole value. `doctor` warns `weak_secret`.
 - Also hidden: values of secret-looking fields, pairs of `name`, `id` or `key` with `value` whose name looks secret, and secret-looking parameters inside text.
-- Everything derived from a secret is registered before use: the Basic header value, the Jackett cookie, any token an app returns at login.
+- Everything derived from a secret is registered before use: the Basic header value, the Jackett cookie, any token an app returns at login. A session ID or login cookie must look like one: 16 or more letters, digits or `-_+=%~`. Anything else is `bad_response`, so an app can't choose a text that is then hidden for other services.
+- In a message, the path of a file that holds a secret stays readable. It says where the secret is.
 
 Secrets live in a `Secret` type. Its `Debug` prints `<redacted>`, and it has no `Display` and no `Serialize`.
 
@@ -215,7 +222,7 @@ Service names match `^[a-z][a-z0-9-]{0,40}$`. The environment name is `MEDIACTL_
 
 | Command | Behavior |
 |---|---|
-| `discover [--host H]...` | Default ports on 127.0.0.1 and each `--host`, containers from `docker inspect`, services from `kubectl get services -A`. Each candidate must pass an unauthenticated fingerprint. A container or service that does not answer is still reported, with `reachable: false`. Kubernetes candidates try the load balancer address, then a node port, then the cluster address. Reports address, version (`null` when the app gives it only with a credential), needed secrets, the place of local key files (never their content), and the container or workload for logs. No network scan, no credentials sent |
+| `discover [--host H]...` | Default ports on 127.0.0.1 and each `--host`, containers from `docker inspect`, services from `kubectl get services -A`. Each candidate must pass an unauthenticated fingerprint. A container or service that does not answer is still reported, with `reachable: false`. Kubernetes candidates try the load balancer address, then a node port, then the cluster address. Reports address, version (`null` when the app gives it only with a credential), needed secrets (an optional login is `required` when the app refused a call without one), the place of local key files (never their content), and the container or workload for logs. No network scan, no credentials sent |
 | `init` M | Wizard on a terminal. Otherwise `--yes`, `--add NAME=URL`, `--secret-ref NAME.FIELD=REF` (`env:VAR`, `file:/path` or a JSON object in the forms of Secrets, never a value), `--secrets-stdin` (one JSON object `{"NAME.FIELD": "value"}`), `--local-keys`, `--no-discover`, `--replace`, `--dry-run`. Idempotent. Never overwrites without `--replace`. Keeps comments. Returns `missing` and `next_steps` |
 | `doctor` | Tests address, credential, version, file permissions, secret strength |
 | `secret set <service>.<field>` M | Hidden prompt, or stdin minus one trailing newline. Never argv. An empty value is `input_required` |
@@ -309,7 +316,7 @@ Service names match `^[a-z][a-z0-9-]{0,40}$`. The environment name is `MEDIACTL_
 **Export owns only `D/<service>/`.** It never renames, changes or deletes anything else in D.
 
 1. Build every file in memory. Replace each secret with `{"secret": true}`: in Radarr and Sonarr every field whose `privacy` is not `normal`; in Jackett every `password` and `hiddendata` item and every item whose `id` looks secret; elsewhere every key that looks secret, at any depth.
-2. Search the bytes for every registered secret. A hit aborts before anything is written, and names the file and key, never the value.
+2. Search each file for every registered secret: one of 6 or more characters anywhere, and any secret that is a whole JSON string value, also a shorter one or one that is equal to a word of mediactl's own. A hit aborts before anything is written, and names the file and key, never the value.
 3. Refuse with `conflict` when `D/<service>` is a symlink, or exists without the `.mediactl-export` file that export writes.
 4. Write `D/.<service>.new-<random>/`, rename the old directory to `D/.<service>.old`, rename the new one in, then remove the old one. The next export repairs what a crash left.
 
@@ -324,7 +331,9 @@ An indexer, download client or connection whose test fails is saved disabled and
 `api <service> <path> [-X M] [-d JSON|@file|-]` M, `schema [command]`, `skill show [file]`, `skill install [--dir D]` M, `completions <shell>`.
 
 - `api` is always `mutating`: a GET on a Plex refresh path starts a scan. The method is GET, or POST with `-d`.
-- `path` for each app. Radarr and Sonarr: below `/api/v3/`, unless it starts with `api/`, `ping` or `feed`. Tdarr: below `/api/v2/`. Plex, Jackett, FlareSolverr: below the service URL; Jackett gets its key added. Transmission: the RPC method, `-d` is its arguments, and `-X` is `usage`.
+- `path` for each app. Radarr and Sonarr: below `/api/v3/`, unless it starts with `api/`, `ping` or `feed`. Tdarr: below `/api/v2/`, unless it starts with `api/`. Plex, Jackett, FlareSolverr: below the service URL.
+- Jackett gets its key added, except on the management API: every path below `api/v2.0/` but the search results (`indexers/<id>/results`). That one gets the login cookie. It needs `admin_password` when Jackett has a password; without it the call is `not_configured`.
+- Transmission: the RPC method, `-d` is its arguments, and `-X` is `usage`.
 - A JSON answer is returned as it is, apart from redaction. Any other body is `{"body","content_type"}`. A `-d` body that contains `<redacted>` is refused with `usage`, because sending it would overwrite a real secret.
 - A body that holds a credential goes through `-d -` or `-d @file`. The skill says so.
 - `skill install` replaces only `<dir>/mediactl/`, and only when the SKILL.md in it is mediactl's own.
@@ -333,7 +342,8 @@ An indexer, download client or connection whose test fails is saved disabled and
 
 An adapter knows one app: type, default port and path, container image names, secret fields and where to find them, key files, fingerprint, `check`, `report`, authenticated requests, and log source. Radarr and Sonarr share one.
 
-- **Transmission** speaks two protocols. The 409 handshake header `X-Transmission-Rpc-Version` of 6 or more selects JSON-RPC 2.0 with `snake_case`. Anything else gets the original protocol. An expired session ID is renewed once per call.
+- **Radarr and Sonarr** answer the same calls, so `doctor` and `status` compare the `appName` with the configured type. Another name is `bad_response`.
+- **Transmission** speaks two protocols. The 409 handshake header `X-Transmission-Rpc-Version` of 6 or more selects JSON-RPC 2.0 with `snake_case`. Anything else gets the original protocol. An expired session ID is renewed once per call. An answer without `result` and without `error` is not from Transmission.
 - **Jackett** answers errors with HTTP 200 and an `<error code>` element. Codes below 200 are `auth`. Its management API ignores the API key and needs a cookie from the admin login.
 - **Tdarr** may run without a login, so its key is optional.
 - **Built-in log sources over HTTP:** Radarr and Sonarr log files (all rotated files), Plex log bundle, Jackett (latest 200 entries, needs `admin_password`), Tdarr server log (latest 100 KB). Transmission and FlareSolverr have none.

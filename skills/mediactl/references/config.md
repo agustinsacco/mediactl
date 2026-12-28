@@ -1,0 +1,53 @@
+# The config file
+
+`~/.config/mediactl/config.toml`, or the file in `MEDIACTL_CONFIG`. mediactl never reads a config from the current directory, because a config can run commands. Prefer `mediactl init` over editing the file. It keeps comments.
+
+```toml
+version = 1
+ca_file = "/etc/ssl/home-ca.pem"            # optional: trust a private certificate authority
+
+[services.radarr]                           # the name starts with the app, or set type = "radarr"
+url = "http://192.0.2.10:7878"
+api_key = { env = "RADARR_API_KEY" }
+
+[services.transmission]
+url = "http://192.0.2.10:9091/transmission/rpc"
+username = "admin"
+password = { file = "/run/secrets/transmission" }
+
+[services.plex]
+url = "https://plex.example.com"
+token = { command = ["op", "read", "op://home/plex/token"] }
+headers = { CF-Access-Client-Id = { env = "CF_ID" } }   # for a proxy in front of the app
+timeout_seconds = 10
+```
+
+An unknown key is an error. Leave out the apps that the user does not have.
+
+## Secrets
+
+A secret is read from the first of these that is there:
+
+1. The field in the config.
+2. The variable `MEDIACTL_<NAME>_<FIELD>`, for example `MEDIACTL_RADARR_4K_API_KEY` for `api_key` of `radarr-4k`.
+3. The private file that `mediactl secret set` writes.
+
+| Form in the config | Meaning |
+|---|---|
+| `{ env = "NAME" }` | An environment variable |
+| `{ file = "/path" }` | A file. A relative path starts at the directory of the config |
+| `{ command = ["program", "argument"] }` | The output of a program. There is no shell |
+
+A file or a program can give more than the secret. Add `match` with one group to pick it out, and `encoding = "base64"` to decode it:
+
+```toml
+api_key = { file = "/srv/radarr/config.xml", match = "<ApiKey>([^<]+)" }
+```
+
+## More than one of an app
+
+Give each a name that starts with the app: `radarr`, `radarr-4k`. For a command that needs one of them, set `default = true` on the usual one. `enabled = false` turns a service off without removing it.
+
+## Files
+
+The config and its directory must not be writable by other users. A config that holds a secret itself must also not be readable by them: `chmod 600`. Otherwise every command fails with `insecure_config`.
