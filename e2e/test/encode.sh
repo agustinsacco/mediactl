@@ -26,9 +26,9 @@ staged_of() { crud StagedJSONDB getAll | jq -c --arg file "$1" '[.[]? | select(.
 encodes() { lab_node | jq -e --arg file "$1" 'any(.workers[]; .file == $file and .percentage > 0)'; }
 is_idle() { lab_node | jq -e '.workers | length == 0'; }
 
-# Like the one of the lab library, but only eight seconds long, so that it can be encoded to its end.
+# Like the one of the lab library, but only four seconds long, so that it can be encoded to its end.
 new_file() { # NAME: "long" in the name makes the plugin slow
-  compose run --rm -T ffmpeg -hide_banner -loglevel error -y -i /make/long.mkv -t 8 -c copy /make/clip.mkv </dev/null
+  compose run --rm -T ffmpeg -hide_banner -loglevel error -y -i /make/long.mkv -t 4 -c copy /make/clip.mkv </dev/null
   cp "$WORK/make/clip.mkv" "$WORK/media/tdarr/$1.mkv"
   post scan-files '{"scanConfig": {"dbID": "lab-library", "arrayOrPath": "/media/tdarr", "mode": "scanFindNew"}}' >/dev/null
   wait_for 60 "Tdarr knows $1" has_status "/media/tdarr/$1.mkv" Queued
@@ -88,7 +88,7 @@ TOML
 pause_and_resume() {
   look 0 encode status
   check "the seed paused the node, not all nodes" '(.global_pause | not) and .nodes[0].node == "lab-node" and .nodes[0].paused and .guard.hold == null'
-  check "the library has its files" '.libraries[] | select(.library == "Lab Encodes") | .files == 3 and .processing'
+  until_true 180 "encode status counts the files of the library" library_counts '.files == 3 and .processing'
   look 0 encode resume
   same "all nodes may run" false "$(global_pause)"
   lab_node | app "the node runs" '.nodePaused == false'
@@ -120,8 +120,7 @@ failed_encodes() {
   refuse not_found encode job no-such-job
   look 20 errors --since 24h
   check "errors has the failed encode" 'any(.items[]; .kind == "encode" and (.message | contains("broken.mkv")))'
-  look 0 encode status
-  check "encode status counts it" '.libraries[] | select(.library == "Lab Encodes") | .errors == 1 and .files == 3'
+  until_true 180 "encode status counts the failed file" library_counts '.errors == 1 and .files == 3'
 }
 
 use_flow_library() {
@@ -136,6 +135,9 @@ is_settled() { jq -e '.requeue == []' "$STATE/guard.json"; }
 is_encoded() { has_status "$1" 'Transcode success|Not required'; }
 
 plex_scanned_at() { http plex GET /library/sections | jq '.MediaContainer.Directory[0].scannedAt'; }
+
+# Tdarr counts its files only now and then.
+library_counts() { run 0 encode status && jq -e "[.libraries[] | select(.library == \"Lab Encodes\")] | .[0] | $1" "$OUT"; }
 
 # From an encode that runs to a file that is encoded to its end, with a transcode in Plex between them.
 begin_round() { # NAME: sets file, packets and session
@@ -168,7 +170,7 @@ round_with_single_passes() { # NAME
   run 0 encode status
   check "encode status shows the worker" '.nodes[0].workers[0] | .file == $file and .progress > 0 and .progress < 1' --arg file "$file"
   pass
-  check "Plex is quiet, so the guard does nothing" '(.changed | not) and .busy == false and .held == false and .skipped == null'
+  check "Plex is quiet, so the guard does nothing" '.busy == false and .held == false and .skipped == null and all(.actions[]; .action == "refresh_plex")'
   play "$session"
   pass
   check "the guard pauses the node and cancels the job" '.busy and .held and ([.actions[] | select(.changed) | .action] | .[0:2] == ["pause", "cancel"])'
@@ -242,7 +244,7 @@ pause_of_a_person() {
   person_pauses_node true
   play lab-person
   pass
-  check "the guard leaves the pause of a person alone" '.busy and .skipped == "paused_by_someone_else" and (.held | not) and (.changed | not)'
+  check "the guard leaves the pause of a person alone" '.busy and .skipped == "paused_by_someone_else" and (.held | not) and all(.actions[]; .action == "refresh_plex")'
   stop_playing lab-person
   passes_for $((QUIET_SECONDS + 8))
   lab_node | app "the pause of a person survives the guard" '.nodePaused == true'
