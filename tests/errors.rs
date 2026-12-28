@@ -714,6 +714,121 @@ fn a_wrong_login_reaches_the_old_transmission_once() {
     assert_eq!(app.seen().len(), 1);
 }
 
+/// One indexer that fails is in three logs, with two lines for each failure in Radarr and Sonarr.
+#[test]
+fn one_failing_indexer_is_one_item_with_every_count_and_service() {
+    let link = |id: &str| {
+        format!("http://jackett:9117/api/v2.0/indexers/{id}/results/torznab/api?t=search")
+    };
+    let record = |logger: &str, message: String| json!({"time": "2026-12-27T23:30:00Z", "level": "warn", "logger": logger, "message": message, "id": 1});
+    let records = vec![
+        record(
+            "HttpClient",
+            format!(
+                "HTTP Error - Res: HTTP/1.1 [GET] {}: 400.BadRequest",
+                link("one")
+            ),
+        ),
+        record(
+            "Torznab",
+            format!(
+                "My One HTTP request failed: [400:BadRequest] [GET] at [{}]",
+                link("one")
+            ),
+        ),
+        record(
+            "Torznab",
+            format!(
+                "My Two HTTP request failed: [400:BadRequest] [GET] at [{}]",
+                link("two")
+            ),
+        ),
+        record("Import", format!("Can't import {}", link("one"))),
+    ];
+    let start = || {
+        let records = records.clone();
+        FakeApp::start(move |request| match request.path() {
+            "/api/v3/log" => table_page(&records, request),
+            _ => quiet(request),
+        })
+    };
+    let (radarr, sonarr) = (start(), start());
+    let home = Home::with_config(&format!(
+        "{}{}[services.jackett]\nurl = \"http://127.0.0.1:1\"\napi_key = \"{JACKETT_KEY}\"\ntimezone = \"UTC\"\nlogs = {{ file = \"jackett.log\" }}\n",
+        arr_config("radarr", &radarr.url),
+        arr_config("sonarr", &sonarr.url)
+    ));
+    let log = "2026-12-27 23:00:00.1 Error Jackett.Common.IndexerException: Exception (one): The tracker is down\n\
+               2026-12-27 23:10:00.1 Warn [one] Invalid Release: 'https://example.org/a'. No size provided.\n\
+               2026-12-27 23:20:00.1 Warn [one] Invalid Release: 'https://example.org/a'. No categories provided.\n";
+    std::fs::write(home.config_dir().join("jackett.log"), log).unwrap();
+
+    let result = run(&home, &["errors"]);
+    let items = result.json["items"].as_array().unwrap();
+    let of = |indexer: Value| -> Vec<&Value> {
+        items
+            .iter()
+            .filter(|item| item["indexer"] == indexer)
+            .collect()
+    };
+    assert_eq!(
+        of(json!("one")),
+        [&json!({
+            "kind": "log",
+            "service": "jackett",
+            "message": "Error Jackett.Common.IndexerException: Exception (one): The tracker is down",
+            "count": 6,
+            "last_at": "2026-12-27T23:30:00Z",
+            "indexer": "one",
+            "services": ["jackett", "radarr", "sonarr"],
+            "messages": 6
+        })]
+    );
+    assert_eq!(of(json!("two"))[0]["services"], json!(["radarr", "sonarr"]));
+    // A link in the words of another part of the app proves nothing.
+    assert_eq!(of(Value::Null).len(), 2);
+    assert_eq!(result.json["kinds"], json!({"log": 4}));
+    assert_eq!(items[0]["indexer"], "one", "the most frequent first");
+    let text = run(&home, &["errors", "-o", "text"]).out;
+    assert!(text.contains("jackett,radarr,sonarr  6x"), "{text}");
+}
+
+#[test]
+fn the_default_is_short_and_says_what_it_leaves_out() {
+    let home = Home::with_config(
+        "[logs.sources.nas]\nfile = \"nas.log\"\n[checks.disk]\ncommand = [\"disk\"]\n",
+    );
+    home.add_program("disk", "exit 1");
+    let mut log = String::new();
+    for (index, letter) in ('g'..='z').chain('G'..='Z').enumerate() {
+        for _ in 0..=index {
+            log += &format!("2026-12-27T23:00:00Z ERROR: {letter} failed\n");
+        }
+    }
+    std::fs::write(home.config_dir().join("nas.log"), log).unwrap();
+    let result = run(&home, &["errors"]);
+    let items = found(&result);
+    assert_eq!(items.len(), 20);
+    assert_eq!(
+        (items[0].0.as_str(), items[1].2, items[19].2),
+        ("check", 40, 22)
+    );
+    assert_eq!(
+        (
+            &result.json["total"],
+            &result.json["truncated"],
+            &result.json["kinds"]
+        ),
+        (&json!(41), &json!(true), &json!({"check": 1, "log": 40}))
+    );
+    let text = run(&home, &["errors", "-o", "text"]).out;
+    assert!(
+        text.contains("20 of 41. Add --limit for more\nIn all: 1 check, 40 log"),
+        "{text}"
+    );
+    assert_eq!(found(&run(&home, &["errors", "--limit", "41"])).len(), 41);
+}
+
 #[test]
 fn the_limit_keeps_what_is_wrong_now() {
     let radarr = recorded_arr("radarr", "latest");

@@ -228,7 +228,7 @@ fn a_shared_option_has_the_same_words_and_its_own_default() {
     assert_eq!(
         defaults("--limit"),
         [
-            "errors 100",
+            "errors 20",
             "queue 100",
             "history 50",
             "torrents 100",

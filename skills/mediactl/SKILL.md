@@ -41,7 +41,7 @@ One CLI for a media stack. A user may have only some of the apps, or two of one 
 
 ## Find out what is wrong
 
-`mediactl errors` reads health, queues, torrents, failed downloads and encodes, checks and logs. Exit code 20 means that it found something, or could not read a part.
+`mediactl errors` reads health, queues, torrents, failed downloads and encodes, checks and logs. It shows 20 items: first what is wrong now, last the most frequent log lines. `kinds` and `total` count all of them, and `--limit` shows more. All log lines about one Jackett indexer are one item with `indexer` and `services`. Exit code 20 means that it found something, or could not read a part.
 
 - `sections` lists what was read. A section with a `problem` was not read. Say so, and do not report that all is well.
 - `health`, `queue` and `torrent` are wrong now. The other kinds happened since `--since`.
