@@ -258,7 +258,7 @@ impl<'r, 'h> Guard<'r, 'h> {
         };
         let mut view = TdarrView {
             is_globally_paused,
-            node: node.map(|node| node_view(node, &staged)),
+            node: node.map(|node| node_view(node, &staged)).transpose()?,
             ..TdarrView::default()
         };
         for file in &state.requeue {

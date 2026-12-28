@@ -25,8 +25,27 @@ const GIB: f64 = 1_073_741_824.0;
 pub struct EncodeNode {
     pub id: String,
     pub name: String,
-    pub is_paused: bool,
+    /// `None` when Tdarr does not tell it in a known form. Then the workers can be missing too.
+    pub is_paused: Option<bool>,
     pub workers: Vec<Worker>,
+}
+
+impl EncodeNode {
+    /// `None` for an entry that is no node: an old Tdarr makes one without a name for an update of a node that it does
+    /// not know. Checked.
+    fn from_entry(id: String, entry: Value) -> Option<Self> {
+        let name = entry["nodeName"].as_str().filter(|name| !name.is_empty())?;
+        let name = name.to_owned();
+        // One odd entry must not hide the other nodes.
+        let state: NodeState = serde_json::from_value(entry).unwrap_or_default();
+        let workers = state.workers.into_iter();
+        Some(Self {
+            id,
+            name,
+            is_paused: state.is_paused,
+            workers: workers.map(|(id, raw)| raw.into_worker(id)).collect(),
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -42,6 +61,13 @@ pub struct Worker {
     pub progress: Option<f64>,
     pub fps: Option<f64>,
     pub eta: Option<String>,
+}
+
+impl Worker {
+    /// A free worker is in the list too, without a file and a job.
+    pub const fn is_active(&self) -> bool {
+        self.file.is_some() || self.job.is_some()
+    }
 }
 
 /// What Tdarr needs to find the report of a job.
@@ -150,24 +176,11 @@ impl TdarrClient {
 
     /// The connected nodes, by name.
     pub fn encode_nodes(&self) -> Result<Vec<EncodeNode>> {
-        let raw: BTreeMap<String, RawNode> = self.read("get-nodes").json()?;
-        let mut nodes = raw
+        let entries: BTreeMap<String, Value> = self.read("get-nodes").json()?;
+        let mut nodes: Vec<EncodeNode> = entries
             .into_iter()
-            // An old Tdarr makes an entry without a name for an update of a node that it does not know. Checked.
-            .filter_map(|(id, node)| Some((id, node.name.clone()?, node)))
-            .map(|(id, name, node)| {
-                let is_paused = node
-                    .is_paused
-                    .ok_or_else(|| self.unexpected("did not tell whether a node is paused"))?;
-                let workers = node.workers.into_iter();
-                Ok(EncodeNode {
-                    id,
-                    name,
-                    is_paused,
-                    workers: workers.map(|(id, raw)| raw.into_worker(id)).collect(),
-                })
-            })
-            .collect::<Result<Vec<_>>>()?;
+            .filter_map(|(id, entry)| EncodeNode::from_entry(id, entry))
+            .collect();
         nodes.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
         Ok(nodes)
     }
@@ -515,10 +528,8 @@ fn job_query(filters: &Value, size: usize) -> Value {
     })
 }
 
-#[derive(Deserialize)]
-struct RawNode {
-    #[serde(rename = "nodeName")]
-    name: Option<String>,
+#[derive(Default, Deserialize)]
+struct NodeState {
     #[serde(rename = "nodePaused")]
     is_paused: Option<bool>,
     #[serde(default)]

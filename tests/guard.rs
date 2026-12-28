@@ -649,6 +649,29 @@ fn the_config_must_say_which_node() {
 }
 
 #[test]
+fn the_guard_needs_to_know_only_its_own_node() {
+    let lab = Lab::cancelling("latest");
+    lab.tdarr.state().nodes["other-id"]
+        .as_object_mut()
+        .unwrap()
+        .remove("nodePaused");
+    lab.set_transcoding(true);
+    assert_eq!(actions(&lab.pass()), ["pause", "cancel", "requeue"]);
+
+    let lab = Lab::cancelling("latest");
+    let id = lab.tdarr.node_id();
+    let mut state = lab.tdarr.state();
+    state.nodes[&id]
+        .as_object_mut()
+        .unwrap()
+        .remove("nodePaused");
+    drop(state);
+    lab.set_transcoding(true);
+    assert_eq!(lab.pass().kind(), "bad_response");
+    assert_eq!(lab.tdarr.changes(), Vec::<String>::new());
+}
+
+#[test]
 fn several_services_need_a_name_below_guard() {
     let lab = Lab::cancelling("latest");
     let more = "[services.plex-b]\nurl = \"http://192.0.2.1:32400\"\ntoken = \"some-token-0123\"\n";

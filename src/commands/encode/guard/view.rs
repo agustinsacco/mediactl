@@ -21,14 +21,23 @@ pub fn has_transcodes(node: &EncodeNode) -> bool {
     transcodes(node).next().is_some()
 }
 
-pub fn node_view(node: EncodeNode, staged: &[Staged]) -> NodeView {
-    NodeView {
+pub fn node_view(node: EncodeNode, staged: &[Staged]) -> Result<NodeView> {
+    let is_paused = node.is_paused.ok_or_else(|| {
+        Error::new(
+            ErrorKind::BadResponse,
+            format!(
+                "Tdarr did not tell whether the node {} is paused",
+                node.name
+            ),
+        )
+    })?;
+    Ok(NodeView {
         jobs: transcodes(&node)
             .filter_map(|(worker, id)| job(worker, id, staged))
             .collect(),
         id: node.id,
-        is_paused: node.is_paused,
-    }
+        is_paused,
+    })
 }
 
 /// Health checks are short and change no file, so the guard lets them end.

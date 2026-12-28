@@ -378,7 +378,7 @@ An adapter knows one app: type, default port and path, container image names, se
 - **Radarr and Sonarr** answer the same calls, so `doctor` and `status` compare the `appName` with the configured type. Another name is `bad_response`.
 - **Transmission** speaks two protocols. The 409 handshake header `X-Transmission-Rpc-Version` of 6 or more selects JSON-RPC 2.0 with `snake_case`. Anything else gets the original protocol. An expired session ID is renewed once per call. An answer without `result` and without `error` is not from Transmission.
 - **Jackett** answers errors with HTTP 200 and an `<error code>` element. Codes below 200 are `auth`. Its management API ignores the API key and needs a cookie from the admin login.
-- **Tdarr** may run without a login, so its key is optional.
+- **Tdarr** may run without a login, so its key is optional. `get-nodes` has one reader for all commands. A node whose entry does not say whether it is paused stays in the list with `paused: null`, and `status` has a warning. Only the guard fails, and only when it is its own node. A worker without a file and a job is not active.
 - **Built-in log sources over HTTP:** Radarr and Sonarr log files (all rotated files), Plex log bundle, Jackett (latest 200 entries, needs `admin_password`), Tdarr server log (latest 100 KB). Transmission and FlareSolverr have none.
 
 ## 7. Logs

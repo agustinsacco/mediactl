@@ -249,6 +249,58 @@ fn an_entry_of_an_unknown_node_is_not_a_node() {
     );
 }
 
+/// Every command reads the nodes in the same way, and one entry that is not as expected hides no other node.
+#[test]
+fn a_node_with_an_odd_entry_is_shown_as_not_known_everywhere() {
+    for version in VERSIONS {
+        for odd in [
+            json!({"nodeName": "odd-node", "workers": {}}),
+            json!({"nodeName": "odd-node", "nodePaused": "yes", "workers": {}}),
+            json!({"nodeName": "odd-node", "nodePaused": false, "workers": 5}),
+        ] {
+            let tdarr = FakeTdarr::new(version);
+            tdarr.state().nodes["odd-id"] = odd.clone();
+            let home = home(&tdarr);
+            let status = run(&home, &["status"]);
+            let service = status.service("tdarr");
+            assert_eq!(service["problem"], Value::Null, "{version} {odd}");
+            assert_eq!(service["facts"]["nodes"], 3);
+            assert_eq!(service["facts"]["paused_nodes"], json!([]));
+            assert!(
+                service["warnings"].to_string().contains("odd-node"),
+                "{service}"
+            );
+            assert_eq!(run(&home, &["doctor"]).service("tdarr")["ok"], true);
+
+            let encode = run(&home, &["encode", "status"]);
+            assert_eq!(encode.code, 0, "{}", encode.err);
+            let nodes = encode.json["nodes"].as_array().unwrap();
+            let paused: Vec<_> = nodes
+                .iter()
+                .map(|node| (node["node"].as_str().unwrap(), &node["paused"]))
+                .collect();
+            assert_eq!(
+                paused,
+                [
+                    (NODE, &json!(false)),
+                    ("odd-node", &Value::Null),
+                    (OTHER_NODE, &json!(false))
+                ]
+            );
+        }
+    }
+}
+
+#[test]
+fn a_worker_without_a_file_and_a_job_is_not_active() {
+    let tdarr = FakeTdarr::new("latest");
+    let id = tdarr.node_id();
+    tdarr.state().nodes[&id]["workers"]["idle"] = json!({"idle": true, "job": {}, "file": ""});
+    let home = home(&tdarr);
+    let status = run(&home, &["status"]);
+    assert_eq!(status.service("tdarr")["facts"]["active_jobs"], 2);
+}
+
 #[test]
 fn errors_name_the_cause_from_the_report() {
     for version in VERSIONS {

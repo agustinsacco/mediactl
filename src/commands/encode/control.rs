@@ -49,7 +49,7 @@ pub fn run(runtime: &Runtime, service: &Service, is_pause: bool) -> Result<Outco
     let results: Vec<Result<bool>> = nodes
         .iter()
         .map(|node| {
-            if node.is_paused == is_pause {
+            if node.is_paused == Some(is_pause) {
                 return Ok(false);
             }
             tdarr.set_node_paused(&node.id, is_pause).map(|()| true)
@@ -73,7 +73,7 @@ pub fn run(runtime: &Runtime, service: &Service, is_pause: bool) -> Result<Outco
     let items: Vec<Value> = nodes
         .iter()
         .zip(&results)
-        .map(|(node, result)| node_value(node, result))
+        .map(|(node, result)| node_value(node, result, is_pause))
         .collect();
     let data = json!({
         "changed": changed || hold_cleared || was_put_aside,
@@ -92,12 +92,12 @@ pub fn run(runtime: &Runtime, service: &Service, is_pause: bool) -> Result<Outco
     }
 }
 
-fn node_value(node: &EncodeNode, result: &Result<bool>) -> Value {
+fn node_value(node: &EncodeNode, result: &Result<bool>, is_pause: bool) -> Value {
     let is_changed = *result == Ok(true);
     json!({
         "node": node.name,
         "id": node.id,
-        "paused": node.is_paused != is_changed,
+        "paused": if is_changed { Some(is_pause) } else { node.is_paused },
         "changed": is_changed,
         "problem": problem(result),
     })

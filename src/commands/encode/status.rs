@@ -22,7 +22,7 @@ pub const OUTPUT: &[Field] = &[
     field(
         "nodes",
         "array",
-        "Each connected node: node, id, paused, and workers with worker, type, file, job (for `encode job`, once Tdarr has its report), progress (0 to 1), fps, eta (Tdarr's own text, not a duration)",
+        "Each connected node: node, id, paused (null when Tdarr does not tell), and workers with worker, type, file, job (for `encode job`, once Tdarr has its report), progress (0 to 1), fps, eta (Tdarr's own text, not a duration)",
     ),
     field(
         "libraries",
@@ -137,7 +137,11 @@ fn worker_value(worker: &Worker) -> Value {
 }
 
 fn node_text(node: &EncodeNode) -> String {
-    let state = if node.is_paused { "paused" } else { "running" };
+    let state = match node.is_paused {
+        Some(true) => "paused",
+        Some(false) => "running",
+        None => "not known",
+    };
     let mut lines = vec![format!(
         "{}  {state}  workers={}",
         line(&node.name),
