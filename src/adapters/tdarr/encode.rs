@@ -15,7 +15,6 @@ use crate::core::http::{Method, Request};
 
 /// The status of a file that waits for a worker.
 pub const QUEUED: &str = "Queued";
-const STATE_COMMAND: &str = "mediactl encode status";
 /// One page. A longer list is read again as a whole, because the meaning of `start` is not documented.
 const PAGE: usize = 1000;
 /// Tdarr counts sizes in GiB, whatever the names of its fields say. Checked against `file_size`.
@@ -492,6 +491,28 @@ impl TdarrClient {
         Ok(Some(answer.json::<Value>()?).filter(|document| !document.is_null()))
     }
 
+    /// The command that shows what became of a change.
+    pub fn state_command(&self) -> String {
+        format!("mediactl encode status --service {}", self.http.name())
+    }
+
+    /// For the look at Tdarr after a change. The change was sent, so a failure must not read as if nothing happened.
+    pub fn after_change<T>(&self, seen: Result<T>) -> Result<T> {
+        seen.map_err(|error| {
+            Error::new(
+                ErrorKind::UnknownOutcome,
+                format!(
+                    "The change was sent, and then Tdarr could not be read: {}",
+                    error.message
+                ),
+            )
+            .with_hint(format!(
+                "Look before you try again: {}",
+                self.state_command()
+            ))
+        })
+    }
+
     fn update(&self, collection: &str, id: &str, fields: &Value) -> Result<()> {
         self.change(
             "cruddb",
@@ -503,7 +524,7 @@ impl TdarrClient {
         let answer = self
             .write(Method::POST, path)
             .json_body(&json!({ "data": data }))
-            .state_command(STATE_COMMAND)
+            .state_command(self.state_command())
             .send()?;
         // Tdarr says "OK" or nothing. A login page with the status 200 must not count as done.
         if answer.text().trim_start().starts_with('<') {

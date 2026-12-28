@@ -298,7 +298,7 @@ Service names match `^[a-z][a-z0-9-]{0,40}$`. The environment name is `MEDIACTL_
 | Command | Behavior |
 |---|---|
 | `encode status` | Global pause, nodes with workers and progress, libraries with counts and space saved, latest failed jobs |
-| `encode pause`, `encode resume` M | The global switch and every node |
+| `encode pause`, `encode resume` M | The global switch and every node. Tdarr says "OK" whatever it did, so after a change they are read again, and the result shows what Tdarr has. A node that is not as asked has a `problem`. When the second read fails, `paused` and `changed` are `null` |
 | `encode errors [--since 7d]` | Files still in error, whatever their age, then failed jobs since that time, with a one-line cause |
 | `encode job <id> [--full]` | The job report. The ID is the job, or `<footprint>/<job>`, which also works on a Tdarr without a list of jobs. `file`, `status`, `ended_at` and `node` come from that list, so there they are `null` |
 | `encode guard [--watch]` M | One guard pass, or a loop |

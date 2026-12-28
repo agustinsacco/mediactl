@@ -8,7 +8,7 @@ mod status;
 pub use errors::{FailedEncode, failed_since};
 pub use guard::{GuardWarning, guarded_tdarr, warnings_since};
 
-use super::meta::{CHANGED, CommandMeta, Field, Output, PROBLEM, Scope, field};
+use super::meta::{CommandMeta, Field, Output, PROBLEM, Scope, field};
 use super::{Limit, OneService, SINCE};
 use crate::adapters::tdarr::TdarrClient;
 use crate::core::app::App;

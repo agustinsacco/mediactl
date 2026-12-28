@@ -224,6 +224,131 @@ fn a_node_that_refuses_makes_the_result_partial() {
     }
 }
 
+fn node<'r>(run: &'r Run, name: &str) -> &'r Value {
+    let nodes = run.json["nodes"].as_array();
+    let nodes = nodes.unwrap_or_else(|| panic!("no result: {}", run.err));
+    nodes.iter().find(|node| node["node"] == name).unwrap()
+}
+
+/// Tdarr says "OK" to everything, also to a node that is not there.
+#[test]
+fn pause_and_resume_show_what_tdarr_has_and_not_what_they_asked_for() {
+    for version in VERSIONS {
+        let tdarr = FakeTdarr::new(version);
+        let home = home(&tdarr);
+        tdarr.state().is_deaf = true;
+        let paused = run(&home, &["encode", "pause"]);
+        assert_eq!((paused.code, paused.kind().as_str()), (12, "partial"));
+        assert_eq!(paused.json["global_pause"], true);
+        for name in [NODE, OTHER_NODE] {
+            let node = node(&paused, name);
+            assert_eq!(
+                (&node["paused"], &node["changed"], &node["problem"]["kind"]),
+                (&json!(false), &json!(false), &json!("bad_response")),
+                "{version} {node}"
+            );
+        }
+        tdarr.state().is_deaf = false;
+        assert_eq!(run(&home, &["encode", "pause"]).code, 0);
+        tdarr.state().is_deaf = true;
+        let resumed = run(&home, &["encode", "resume"]);
+        assert_eq!(resumed.code, 12);
+        assert_eq!(resumed.json["global_pause"], false);
+        assert_eq!(node(&resumed, NODE)["paused"], true);
+    }
+}
+
+#[test]
+fn a_node_that_changed_without_an_answer_is_shown_as_changed() {
+    let tdarr = FakeTdarr::new("latest");
+    tdarr.state().lost = vec![("update-node", Reply::text(502, ""))];
+    let paused = run(&home(&tdarr), &["encode", "pause"]);
+    assert_eq!(paused.code, 0, "{}", paused.err);
+    let node = node(&paused, NODE);
+    assert_eq!(
+        (&node["paused"], &node["changed"], &node["problem"]),
+        (&json!(true), &json!(true), &Value::Null)
+    );
+}
+
+#[test]
+fn a_node_that_nobody_can_look_at_after_the_change_is_not_known() {
+    let tdarr = FakeTdarr::new("latest");
+    tdarr.state().nodes_after_change = Some(Reply::text(500, ""));
+    let paused = run(&home(&tdarr), &["encode", "pause"]);
+    assert_eq!((paused.code, paused.kind().as_str()), (12, "partial"));
+    assert_eq!(
+        (&paused.json["changed"], &paused.json["global_pause"]),
+        (&json!(true), &json!(true)),
+        "the switch can be read"
+    );
+    let node = node(&paused, NODE);
+    assert_eq!(
+        (&node["paused"], &node["changed"], &node["problem"]["kind"]),
+        (&Value::Null, &Value::Null, &json!("unknown_outcome"))
+    );
+
+    // The switch was on already, so nothing is known to have changed.
+    let tdarr = FakeTdarr::new("latest");
+    tdarr.state().settings["pauseAllNodes"] = true.into();
+    tdarr.state().nodes_after_change = Some(Reply::text(500, ""));
+    let paused = run(&home(&tdarr), &["encode", "pause"]);
+    assert_eq!(paused.kind(), "unknown_outcome");
+    assert!(
+        paused
+            .hint()
+            .contains("mediactl encode status --service tdarr"),
+        "{}",
+        paused.hint()
+    );
+}
+
+/// Seen on a real Tdarr: a node has another ID after its machine restarted.
+#[test]
+fn a_node_that_comes_back_with_another_id_during_the_command_is_looked_at() {
+    let tdarr = FakeTdarr::new("latest");
+    let mut nodes = tdarr.state().nodes.clone();
+    let node_now = nodes.as_object_mut().unwrap().remove(&tdarr.node_id());
+    nodes["new-id"] = node_now.unwrap();
+    tdarr.state().nodes_after_change = Some(Reply::json(&nodes));
+    let paused = run(&home(&tdarr), &["encode", "pause"]);
+    assert_eq!(paused.code, 12);
+    let node = node(&paused, NODE);
+    assert_eq!(
+        (&node["id"], &node["paused"], &node["changed"]),
+        (&json!("new-id"), &json!(false), &json!(false))
+    );
+    assert_eq!(node["problem"]["kind"], "bad_response");
+}
+
+#[test]
+fn a_node_that_connects_during_the_command_is_shown() {
+    let tdarr = FakeTdarr::new("latest");
+    let mut nodes = tdarr.state().nodes.clone();
+    for node in nodes.as_object_mut().unwrap().values_mut() {
+        node["nodePaused"] = true.into();
+    }
+    nodes["late-id"] = json!({"nodeName": "late-node", "nodePaused": false, "workers": {}});
+    tdarr.state().nodes_after_change = Some(Reply::json(&nodes));
+    let paused = run(&home(&tdarr), &["encode", "pause"]);
+    assert_eq!(paused.code, 12);
+    let late = node(&paused, "late-node");
+    assert_eq!(
+        (&late["paused"], &late["changed"], &late["problem"]["kind"]),
+        (&json!(false), &json!(false), &json!("bad_response"))
+    );
+    assert_eq!(node(&paused, NODE)["problem"], Value::Null);
+}
+
+#[test]
+fn a_switch_that_stays_as_it_was_is_a_failure() {
+    let tdarr = FakeTdarr::new("latest");
+    tdarr.state().is_switch_deaf = true;
+    let paused = run(&home(&tdarr), &["encode", "pause"]);
+    assert_eq!((paused.code, &paused.json["changed"]), (12, &json!(true)));
+    assert_eq!(paused.json["global_pause"], false);
+}
+
 #[test]
 fn an_entry_of_an_unknown_node_is_not_a_node() {
     let tdarr = FakeTdarr::new("oldest");

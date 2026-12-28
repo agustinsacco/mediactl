@@ -150,6 +150,16 @@ pub fn any_changed(parts: impl IntoIterator<Item = Option<bool>>) -> Option<bool
     (!is_open).then_some(false)
 }
 
+/// The error of a command of which every part failed. An `unreachable` says that nothing was sent, so it must not hide a
+/// part that may have happened.
+pub fn first_unknown_or_first<'e>(
+    errors: impl IntoIterator<Item = &'e Error>,
+) -> Option<&'e Error> {
+    let errors: Vec<&Error> = errors.into_iter().collect();
+    let is_unknown = |error: &&&Error| error.kind == ErrorKind::UnknownOutcome;
+    errors.iter().find(is_unknown).or(errors.first()).copied()
+}
+
 /// `problem` of an item: `null`, or the error.
 pub fn problem<T>(result: &Result<T>) -> Value {
     result.as_ref().err().map_or(Value::Null, Error::to_value)
