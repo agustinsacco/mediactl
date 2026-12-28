@@ -115,9 +115,9 @@ impl Adapter for Tdarr {
         let none = nodes
             .is_empty()
             .then(|| "no nodes are connected".to_owned());
-        let unknown = names(None).into_iter().map(|name| {
-            format!("Tdarr does not say whether the node {name} is paused, so its jobs can be missing here")
-        });
+        let unknown = names(None)
+            .into_iter()
+            .map(|name| format!("Tdarr does not say whether the node {name} is paused"));
         Ok(Report {
             version: client.read("status").json::<Status>()?.version,
             facts: facts([

@@ -380,10 +380,16 @@ fn an_entry_of_an_unknown_node_is_not_a_node() {
 #[test]
 fn a_node_with_an_odd_entry_is_shown_as_not_known_everywhere() {
     for version in VERSIONS {
-        for odd in [
-            json!({"nodeName": "odd-node", "workers": {}}),
-            json!({"nodeName": "odd-node", "nodePaused": "yes", "workers": {}}),
-            json!({"nodeName": "odd-node", "nodePaused": false, "workers": 5}),
+        for (odd, is_known) in [
+            (json!({"nodeName": "odd-node", "workers": {}}), false),
+            (
+                json!({"nodeName": "odd-node", "nodePaused": "yes", "workers": {}}),
+                false,
+            ),
+            (
+                json!({"nodeName": "odd-node", "nodePaused": true, "workers": 5}),
+                true,
+            ),
         ] {
             let tdarr = FakeTdarr::new(version);
             tdarr.state().nodes["odd-id"] = odd.clone();
@@ -392,9 +398,15 @@ fn a_node_with_an_odd_entry_is_shown_as_not_known_everywhere() {
             let service = status.service("tdarr");
             assert_eq!(service["problem"], Value::Null, "{version} {odd}");
             assert_eq!(service["facts"]["nodes"], 3);
-            assert_eq!(service["facts"]["paused_nodes"], json!([]));
-            assert!(
+            let (paused_nodes, paused) = if is_known {
+                (json!(["odd-node"]), json!(true))
+            } else {
+                (json!([]), Value::Null)
+            };
+            assert_eq!(service["facts"]["paused_nodes"], paused_nodes, "{odd}");
+            assert_eq!(
                 service["warnings"].to_string().contains("odd-node"),
+                !is_known,
                 "{service}"
             );
             assert_eq!(run(&home, &["doctor"]).service("tdarr")["ok"], true);
@@ -402,19 +414,51 @@ fn a_node_with_an_odd_entry_is_shown_as_not_known_everywhere() {
             let encode = run(&home, &["encode", "status"]);
             assert_eq!(encode.code, 0, "{}", encode.err);
             let nodes = encode.json["nodes"].as_array().unwrap();
-            let paused: Vec<_> = nodes
+            let shown: Vec<_> = nodes
                 .iter()
                 .map(|node| (node["node"].as_str().unwrap(), &node["paused"]))
                 .collect();
             assert_eq!(
-                paused,
+                shown,
                 [
                     (NODE, &json!(false)),
-                    ("odd-node", &Value::Null),
+                    ("odd-node", &paused),
                     (OTHER_NODE, &json!(false))
                 ]
             );
         }
+    }
+}
+
+#[test]
+fn an_odd_worker_hides_neither_the_pause_of_its_node_nor_the_other_workers() {
+    for version in VERSIONS {
+        let tdarr = FakeTdarr::new(version);
+        let id = tdarr.node_id();
+        let home = home(&tdarr);
+        let workers = |home: &Home| {
+            let encode = run(home, &["encode", "status"]).json;
+            let nodes = encode["nodes"].as_array().unwrap().iter();
+            let node = nodes.into_iter().find(|node| node["id"] == id).unwrap();
+            assert_eq!(node["paused"], true, "{version}");
+            node["workers"].clone()
+        };
+        tdarr.state().nodes[&id]["nodePaused"] = true.into();
+        let before = workers(&home);
+        let facts = run(&home, &["status"]).service("tdarr")["facts"].clone();
+        assert_eq!(facts["paused_nodes"], json!([NODE]));
+        assert_ne!(before, json!([]), "{version}");
+        {
+            let mut state = tdarr.state();
+            let workers = &mut state.nodes[&id]["workers"];
+            workers["odd-a"] = json!({"file": "/media/a.mkv", "percentage": "half"});
+            workers["odd-b"] = json!(5);
+        }
+        assert_eq!(workers(&home), before, "{version}");
+        let status = run(&home, &["status"]);
+        let service = status.service("tdarr");
+        assert_eq!(service["facts"], facts, "{version}");
+        assert_eq!(service["warnings"], json!([]), "{version}");
     }
 }
 

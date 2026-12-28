@@ -24,7 +24,7 @@ const GIB: f64 = 1_073_741_824.0;
 pub struct EncodeNode {
     pub id: String,
     pub name: String,
-    /// `None` when Tdarr does not tell it in a known form. Then the workers can be missing too.
+    /// `None` when Tdarr does not tell it, or not as a boolean.
     pub is_paused: Option<bool>,
     pub workers: Vec<Worker>,
 }
@@ -32,17 +32,20 @@ pub struct EncodeNode {
 impl EncodeNode {
     /// `None` for an entry that is no node: an old Tdarr makes one without a name for an update of a node that it does
     /// not know. Checked.
-    fn from_entry(id: String, entry: Value) -> Option<Self> {
+    fn from_entry(id: String, entry: &Value) -> Option<Self> {
         let name = entry["nodeName"].as_str().filter(|name| !name.is_empty())?;
-        let name = name.to_owned();
-        // One odd entry must not hide the other nodes.
-        let state: NodeState = serde_json::from_value(entry).unwrap_or_default();
-        let workers = state.workers.into_iter();
+        // One odd part must not hide the others: a worker that can't be read is left out.
+        let workers = entry["workers"].as_object().into_iter().flatten();
         Some(Self {
+            name: name.to_owned(),
+            is_paused: entry["nodePaused"].as_bool(),
+            workers: workers
+                .filter_map(|(id, worker)| {
+                    let raw = RawWorker::deserialize(worker).ok()?;
+                    Some(raw.into_worker(id.clone()))
+                })
+                .collect(),
             id,
-            name,
-            is_paused: state.is_paused,
-            workers: workers.map(|(id, raw)| raw.into_worker(id)).collect(),
         })
     }
 }
@@ -178,7 +181,7 @@ impl TdarrClient {
         let entries: BTreeMap<String, Value> = self.read("get-nodes").json()?;
         let mut nodes: Vec<EncodeNode> = entries
             .into_iter()
-            .filter_map(|(id, entry)| EncodeNode::from_entry(id, entry))
+            .filter_map(|(id, entry)| EncodeNode::from_entry(id, &entry))
             .collect();
         nodes.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
         Ok(nodes)
@@ -547,14 +550,6 @@ fn job_query(filters: &Value, size: usize) -> Value {
     json!({
         "start": 0, "pageSize": size, "filters": filters, "sorts": [{ "id": "start", "desc": true }], "opts": {},
     })
-}
-
-#[derive(Default, Deserialize)]
-struct NodeState {
-    #[serde(rename = "nodePaused")]
-    is_paused: Option<bool>,
-    #[serde(default)]
-    workers: BTreeMap<String, RawWorker>,
 }
 
 #[derive(Deserialize)]
