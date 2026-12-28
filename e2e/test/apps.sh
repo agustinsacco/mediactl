@@ -420,8 +420,10 @@ replace_a_file() {
     has_new_grab() { [ "$(grabs "$name")" -gt "$grabbed" ]; }
     until_true 90 "the search of $name finds a release, although it is not monitored" has_new_grab
     arr "$name" 'history?pageSize=200&sortKey=date&sortDirection=descending' |
-      app "$name does not take the same release again" 'first(.records[] | select(.eventType == "grabbed")) | .sourceTitle | contains("-NEXT")'
+      app "$name takes another release" 'first(.records[] | select(.eventType == "grabbed")) | .sourceTitle | contains("-NEXT")'
     until_true 120 "$name has a file again" has_other_file "$name" "$id"
+    arr "$name" "release?$([ $name = radarr ] && echo "movieId=$(movie_id 10378)" || echo "episodeId=$(first_episode | jq .id)")" |
+      app "$name refuses the old release from its indexer" 'any(.[]; .indexer == "Lab" and (.title | endswith("-LAB")) and any(.rejections[]; test("(?i)blocklist")))'
     media_settings $name '.recycleBin = "" | if has("autoUnmonitorPreviouslyDownloadedMovies") then .autoUnmonitorPreviouslyDownloadedMovies = false else .autoUnmonitorPreviouslyDownloadedEpisodes = false end'
   done
   # Nothing to delete.

@@ -39,10 +39,11 @@ RELEASES = [
     # For a title that has its -LAB file already: the next one that a search takes, one of the same quality, and one of a
     # lower quality. The app takes the resolution from the picture, so only the source is lower.
     # Radarr refuses more than 800 MB for this short film in a search, so -NEXT is smaller.
-    ("Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-NEXT", "movie", 3 * GIB // 4, 20, "good"),
+    # It has more seeders than -LAB, because the second indexer still offers -LAB when the first one is blocked.
+    ("Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-NEXT", "movie", 3 * GIB // 4, 5000, "good"),
     ("Big.Buck.Bunny.2008.1080p.HDTV.H264-LOWER", "movie", 1 * GIB, 4, "good"),
     ("Big.Buck.Bunny.2008.1080p.WEB-DL.DD5.1.H264-SAME", "movie", 1 * GIB, 3, "good"),
-    ("Pioneer.One.S01E01.1080p.WEB-DL.DD5.1.H264-NEXT", "episode", 1 * GIB, 20, "good"),
+    ("Pioneer.One.S01E01.1080p.WEB-DL.DD5.1.H264-NEXT", "episode", 1 * GIB, 5000, "good"),
     ("Pioneer.One.S01E01.1080p.HDTV.H264-LOWER", "episode", 1 * GIB, 4, "good"),
     ("Pioneer.One.S01E01.1080p.WEB-DL.DD5.1.H264-SAME", "episode", 1 * GIB, 3, "good"),
 ]

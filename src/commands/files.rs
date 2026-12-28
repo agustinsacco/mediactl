@@ -167,7 +167,7 @@ pub const UNMONITORS: Field = field(
 pub const RELEASE: Field = field(
     "release",
     "string|null",
-    "The release that the file came from. It goes on the blocklist of the app, so that the search takes another one. null: the app does not know it, or it held other episodes too. Then it is not blocked",
+    "The release that the file came from. It goes on the blocklist of the app. When its indexer gives no info hash, the same torrent from another indexer is not blocked. null: the app does not know it, or it held other episodes too. Then nothing is blocked",
 );
 pub const RELEASE_BLOCKED: Field = field(
     "release_blocked",

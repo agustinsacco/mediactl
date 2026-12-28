@@ -109,9 +109,10 @@ The order of the qualities is the one of the quality profile. The import takes t
 
 - The history has an import event with `data.fileId` (a string) and `downloadId`. The `grabbed` events with the same `downloadId` are the release, one for each episode. `GET /history/movie?movieId=` and `GET /history/series?seriesId=&seasonNumber=` have both.
 - `POST /history/failed/<id>` with the ID of the `grabbed` event puts that release on the blocklist. The import event has no info hash. The torrent stays in the client.
+- When the indexer gives an info hash with its search results, the block is for that torrent. **Without one it is only for the indexer that the release came from**, and the app takes the same torrent from another indexer (seen in both versions of Sonarr).
 - That call can't be told not to search. With `autoRedownloadFailed` the app starts a search of its own: for the movie or episode, or for the whole season when the grab held all its episodes. That search skips what is not monitored (source).
 - **A command that is equal to a queued or running one is not started.** The app answers with the other one. Who asked does not count, only `trigger` in the answer tells: `manual` for the API, `unspecified` for the app itself (source).
-- **A release that was imported once is not imported again while the app remembers the download.** Radarr 7.1.2 forgets it at a new grab. Radarr 5.0.3 and Sonarr up to 4.0.20 do not, so the movie or episode stays without a file, and the queue does not show it (source).
+- **A release that was imported once is not imported again while the app remembers the download.** Radarr 7.1.2 forgets it at a new grab. Radarr 5.0.3 and Sonarr up to 4.0.20 do not, so the movie or episode stays without a file, and the queue does not show it (source, and seen in both versions of Sonarr).
 
 ### A search for several items
 
