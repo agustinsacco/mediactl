@@ -183,7 +183,7 @@ plex_applies() {
 fresh_apply() {
   look 21 config diff --dir "$FILES"
   check "everything is new" '[.items[] | select(.action == "create")] | length > 10'
-  until_true 120 "Plex takes its settings" plex_applies
+  until_true 300 "Plex takes its settings" plex_applies
   invoke config apply --dir "$FILES" --yes --allow-scripts
   [ "$CODE" = 12 ] || fail "apply to a fresh stack ended with $CODE" "$(last_output)"
   check "no item failed for another reason than a missing secret or a failed test" \

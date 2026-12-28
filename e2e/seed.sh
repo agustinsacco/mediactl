@@ -80,7 +80,7 @@ create_plex_library() {
 }
 
 seed_plex() {
-  wait_for 120 "Plex library" create_plex_library || die "Plex said: $(head -c 600 "$WORK/plex-create.txt")"
+  wait_for 300 "Plex library" create_plex_library || die "Plex said: $(head -c 600 "$WORK/plex-create.txt")"
   wait_for 180 "Plex library item" plex_has_item
   log "seeded plex"
 }
