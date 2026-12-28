@@ -7,7 +7,7 @@ use jiff::Timestamp;
 use serde_json::{Value, json};
 
 use super::meta::{CommandMeta, Field, Output, Scope, field};
-use super::{Limit, ManyServices, problem, problem_text};
+use super::{Limit, ManyServices, SINCE, problem, problem_text};
 use crate::core::app::App;
 use crate::core::error::{EXIT_PROBLEMS_FOUND, Error, Result};
 use crate::core::output::{Outcome, line, list};
@@ -100,11 +100,10 @@ const ITEM: &[Field] = &[
 
 #[derive(Debug, clap::Args)]
 pub struct Args {
-    /// How far back: 30m, 24h, 7d, 2026-01-31, or 2026-01-31T18:00:00Z
-    #[arg(long, value_name = "TIME", default_value = "24h")]
+    #[arg(long, value_name = "TIME", help = SINCE, default_value = "24h")]
     since: String,
     #[command(flatten)]
-    limit: Limit,
+    limit: Limit<DEFAULT_LIMIT>,
     #[command(flatten)]
     scope: ManyServices,
 }
@@ -147,7 +146,7 @@ pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
     let items = group(join_same_causes(entries));
     let is_complete = read.iter().all(|section| section.problem.is_none());
     let ok = items.is_empty() && is_complete;
-    let (items, total) = args.limit.cut(items, DEFAULT_LIMIT);
+    let (items, total) = args.limit.cut(items);
 
     let mut data = list(items.iter().map(item).collect(), total);
     data["ok"] = ok.into();

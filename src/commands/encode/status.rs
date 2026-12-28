@@ -22,12 +22,12 @@ pub const OUTPUT: &[Field] = &[
     field(
         "nodes",
         "array",
-        "Each connected node: node, id, paused, and workers with worker, type, file, job (for encode job, once Tdarr has its report), progress (0 to 1), fps, eta (Tdarr's own text, not a duration)",
+        "Each connected node: node, id, paused, and workers with worker, type, file, job (for `encode job`, once Tdarr has its report), progress (0 to 1), fps, eta (Tdarr's own text, not a duration)",
     ),
     field(
         "libraries",
         "array",
-        "Each library: library, name, processing, files, queued, transcoded, not_required, errors, saved_bytes (negative when the new files are larger)",
+        "Each library: library, id, processing, files, queued, transcoded, not_required, errors, saved_bytes (negative when the new files are larger)",
     ),
     field(
         "saved_bytes",
@@ -161,8 +161,8 @@ fn node_text(node: &EncodeNode) -> String {
 fn library_value((library, stats): (&Library, &LibraryStats)) -> Value {
     let of = |status: &str| stats.by_status.get(status).copied().unwrap_or(0);
     json!({
-        "library": library.id,
-        "name": library.name,
+        "library": library.name,
+        "id": library.id,
         "processing": library.is_processed,
         "files": stats.files,
         "queued": of(QUEUED),

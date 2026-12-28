@@ -192,7 +192,7 @@ struct Find {
     /// The title, or a part of it. Quote it when it has spaces
     title: String,
     #[command(flatten)]
-    limit: Limit,
+    limit: Limit<FOUND_LIMIT>,
     #[command(flatten)]
     scope: OneService,
 }
@@ -227,7 +227,7 @@ struct List {
     /// Only movies with this text in the title
     title: Option<String>,
     #[command(flatten)]
-    limit: Limit,
+    limit: Limit<LIST_LIMIT>,
     #[command(flatten)]
     scope: OneService,
 }
@@ -237,7 +237,7 @@ struct Releases {
     /// The ID in Radarr, from `movie list`
     id: u32,
     #[command(flatten)]
-    limit: Limit,
+    limit: Limit<{ releases::DEFAULT_LIMIT }>,
     #[command(flatten)]
     scope: OneService,
 }
@@ -270,7 +270,7 @@ fn find(args: &Find, client: &ArrClient) -> Result<Outcome> {
     if title.is_empty() {
         return Err(Error::usage("The title is empty"));
     }
-    let (movies, total) = args.limit.cut(client.find_movies(title)?, FOUND_LIMIT);
+    let (movies, total) = args.limit.cut(client.find_movies(title)?);
     let items = movies.iter().map(found_item).collect();
     let rows: Vec<Vec<String>> = movies
         .iter()
@@ -391,7 +391,7 @@ fn show_list(args: &List, client: &ArrClient) -> Result<Outcome> {
     let profiles = client.quality_profiles()?;
     movies.retain(|movie| super::has_text(&movie.title, args.title.as_deref()));
     movies.sort_by_cached_key(|movie| (movie.title.to_lowercase(), movie.year));
-    let (movies, total) = args.limit.cut(movies, LIST_LIMIT);
+    let (movies, total) = args.limit.cut(movies);
     let items = movies
         .iter()
         .map(|movie| listed_item(movie, profile_name(&profiles, movie)))

@@ -48,7 +48,7 @@ fn times(run: &Run) -> Vec<&str> {
     let items = run.json["items"].as_array().unwrap();
     items
         .iter()
-        .map(|item| item["time"].as_str().unwrap_or("?"))
+        .map(|item| item["at"].as_str().unwrap_or("?"))
         .collect()
 }
 
@@ -889,7 +889,7 @@ fn a_command_gives_its_output() {
     assert_eq!(coverage(&local)[1], false, "nothing tells its zone");
     let plain = home.run(&["logs", "plain", "--errors"]);
     assert_eq!(texts(&plain), ["ERROR no time"]);
-    assert_eq!(plain.json["items"][0]["time"], Value::Null);
+    assert_eq!(plain.json["items"][0]["at"], Value::Null);
 }
 
 #[test]

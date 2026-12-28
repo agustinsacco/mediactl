@@ -15,7 +15,7 @@ use crate::commands::meta::{
     CommandMeta, Field, OLDEST_AT, Output, PROBLEM, REACHES_SINCE, SINCE_APPLIED, Scope,
     TIME_ZONE_SOURCE, field,
 };
-use crate::commands::{OneService, problem, problem_text};
+use crate::commands::{OneService, SINCE, problem, problem_text};
 use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::output::{Outcome, line, list};
 use crate::core::runtime::{Runtime, in_parallel};
@@ -98,8 +98,7 @@ const ITEM: &[Field] = &[
 
 #[derive(Debug, clap::Args)]
 pub struct Args {
-    /// How far back: 30m, 24h, 7d, 2026-01-31, or 2026-01-31T18:00:00Z
-    #[arg(long, value_name = "TIME", default_value = "24h")]
+    #[arg(long, value_name = "TIME", help = SINCE, default_value = "24h")]
     since: String,
     /// Only users with this in their name
     #[arg(long, value_name = "NAME")]

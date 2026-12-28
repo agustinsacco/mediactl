@@ -28,7 +28,7 @@ pub const METADATA: &[CommandMeta] = &[
     },
     CommandMeta {
         name: "config diff",
-        description: "Show what config apply would change in the apps. Changes nothing. Exit code 21 when there is a difference",
+        description: "Show what `config apply` would change in the apps. Changes nothing. Exit code 21 when there is a difference",
         mutating: false,
         scope: Scope::Many(&APPS),
         output: Output::List {
@@ -39,7 +39,7 @@ pub const METADATA: &[CommandMeta] = &[
     },
     CommandMeta {
         name: "config apply",
-        description: "Create and update settings in the apps as the files say. Never deletes, and never turns on the processing of a Tdarr library. Look at config diff first",
+        description: "Create and update settings in the apps as the files say. Never deletes, and never turns on the processing of a Tdarr library. Look at `config diff` first",
         mutating: true,
         scope: Scope::Many(&APPS),
         output: Output::List {
@@ -143,7 +143,7 @@ struct DiffArgs {
     #[command(flatten)]
     place: Place,
     #[command(flatten)]
-    limit: Limit,
+    limit: Limit<{ apply::DEFAULT_LIMIT }>,
 }
 
 #[derive(Debug, clap::Args)]

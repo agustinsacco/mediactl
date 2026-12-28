@@ -9,7 +9,7 @@ pub use errors::{FailedEncode, failed_since};
 pub use guard::{GuardWarning, guarded_tdarr, warnings_since};
 
 use super::meta::{CHANGED, CommandMeta, Field, Output, PROBLEM, Scope, field};
-use super::{Limit, OneService};
+use super::{Limit, OneService, SINCE};
 use crate::adapters::tdarr::TdarrClient;
 use crate::core::app::App;
 use crate::core::config::Service;
@@ -57,7 +57,7 @@ pub const METADATA: &[CommandMeta] = &[
     },
     CommandMeta {
         name: "encode job",
-        description: "Show the report of one job: the lines that matter, or all of it with --full. The IDs are in encode errors and encode status",
+        description: "Show the report of one job: the lines that matter, or all of it with --full. The IDs are in `encode errors` and `encode status`",
         mutating: false,
         scope: TDARR,
         output: Output::Object(errors::JOB_OUTPUT),
@@ -93,18 +93,17 @@ enum EncodeCommand {
 
 #[derive(Debug, clap::Args)]
 struct ErrorsArgs {
-    /// Leave out jobs that started before this: 30m, 24h, 7d, a date, or an RFC 3339 time. A file that is still in error is always listed
-    #[arg(long, value_name = "TIME", default_value = "7d")]
+    #[arg(long, value_name = "TIME", help = SINCE, default_value = "7d")]
     since: String,
     #[command(flatten)]
-    limit: Limit,
+    limit: Limit<{ errors::DEFAULT_LIMIT }>,
     #[command(flatten)]
     scope: OneService,
 }
 
 #[derive(Debug, clap::Args)]
 struct JobArgs {
-    /// The ID of the job, from encode errors
+    /// The ID of the job, from `encode errors`
     #[arg(value_name = "ID")]
     id: String,
     /// The whole report
@@ -121,7 +120,7 @@ pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
         EncodeCommand::Resume(scope) => control::run(runtime, selected(scope, runtime)?, false),
         EncodeCommand::Errors(args) => {
             let service = selected(&args.scope, runtime)?;
-            errors::run(runtime, service, &args.since, &args.limit)
+            errors::run(runtime, service, &args.since, args.limit.limit)
         }
         EncodeCommand::Job(args) => {
             let service = selected(&args.scope, runtime)?;

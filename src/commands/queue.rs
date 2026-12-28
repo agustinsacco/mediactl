@@ -126,7 +126,7 @@ pub struct Args {
     #[command(subcommand)]
     command: Option<QueueCommand>,
     #[command(flatten)]
-    limit: Limit,
+    limit: Limit<DEFAULT_LIMIT>,
     #[command(flatten)]
     scope: ManyServices,
 }
@@ -147,7 +147,7 @@ struct Retry {
 pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
     match &args.command {
         // Ignoring them could remove a download of another service.
-        Some(_) if args.limit.limit.is_some() || !args.scope.services.is_empty() => {
+        Some(_) if args.limit.limit != DEFAULT_LIMIT || !args.scope.services.is_empty() => {
             Err(Error::usage("The options must come after retry")
                 .with_hint("Example: mediactl queue retry 12 --service radarr"))
         }
@@ -171,7 +171,7 @@ fn show(args: &Args, runtime: &Runtime) -> Result<Outcome> {
         .collect();
     // The limit must not hide what needs attention.
     downloads.sort_by_key(|(_, download)| !download.is_stuck());
-    let (downloads, total) = args.limit.cut(downloads, DEFAULT_LIMIT);
+    let (downloads, total) = args.limit.cut(downloads);
     let items = downloads
         .iter()
         .map(|(service, download)| item(service, download))

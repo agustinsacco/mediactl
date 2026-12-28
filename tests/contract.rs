@@ -188,6 +188,65 @@ fn the_schema_follows_the_cli_spec() {
 }
 
 #[test]
+fn a_shared_option_has_the_same_words_and_its_own_default() {
+    let schema = Home::new().run(&["schema"]).json;
+    let found = |option: &str| -> Vec<(String, String, String)> {
+        let commands = schema["commands"].as_array().unwrap().iter();
+        commands
+            .flat_map(|command| {
+                let args = command["args"].as_array().unwrap().iter();
+                args.map(move |arg| (command["name"].as_str().unwrap(), arg))
+            })
+            .filter(|(_, arg)| arg["name"] == option)
+            .map(|(command, arg)| {
+                let text = |key: &str| arg[key].as_str().unwrap_or("none").to_owned();
+                (command.to_owned(), text("default"), text("description"))
+            })
+            .collect()
+    };
+    let defaults = |option: &str| -> Vec<String> {
+        let all = found(option);
+        assert!(
+            all.iter().all(|(_, _, words)| *words == all[0].2),
+            "{all:?}"
+        );
+        all.iter()
+            .map(|(command, default, _)| format!("{command} {default}"))
+            .collect()
+    };
+    assert_eq!(
+        defaults("--since"),
+        [
+            "errors 24h",
+            "history 7d",
+            "logs 1h",
+            "plex history 7d",
+            "plex access 24h",
+            "encode errors 7d"
+        ]
+    );
+    assert_eq!(
+        defaults("--limit"),
+        [
+            "errors 100",
+            "queue 100",
+            "history 50",
+            "torrents 100",
+            "logs 200",
+            "movie find 20",
+            "movie list 100",
+            "movie releases 40",
+            "show find 20",
+            "show list 100",
+            "show releases 40",
+            "plex history 100",
+            "encode errors 20",
+            "config diff 500"
+        ]
+    );
+}
+
+#[test]
 fn exit_codes_are_stable() {
     // These are public. A program branches on them.
     let expected = [

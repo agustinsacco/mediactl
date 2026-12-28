@@ -5,11 +5,11 @@ use jiff::Timestamp;
 use regex::{Regex, RegexBuilder};
 use serde_json::{Value, json};
 
-use super::Limit;
 use super::meta::{
     CommandMeta, Field, OLDEST_AT, Output, REACHES_SINCE, SINCE_APPLIED, Scope, TIME_ZONE_SOURCE,
     field,
 };
+use super::{Limit, SINCE};
 use crate::core::app::App;
 use crate::core::error::{Error, Result};
 use crate::core::output::{Outcome, list, printable};
@@ -41,7 +41,7 @@ pub const METADATA: &[CommandMeta] = &[CommandMeta {
 
 const ITEM: &[Field] = &[
     field(
-        "time",
+        "at",
         "string|null",
         "null when it is not known. Then text starts with the time as the app wrote it",
     ),
@@ -68,8 +68,7 @@ pub struct Args {
     /// A service, or a source in [logs.sources]
     #[arg(value_name = "NAME")]
     name: String,
-    /// How far back: 30m, 24h, 7d, 2026-01-31, or 2026-01-31T18:00:00Z
-    #[arg(long, value_name = "TIME", default_value = "1h")]
+    #[arg(long, value_name = "TIME", help = SINCE, default_value = "1h")]
     since: String,
     /// Only lines that match this regular expression. It sees the text as it is shown, without secrets
     #[arg(long, value_name = "REGEX")]
@@ -78,7 +77,7 @@ pub struct Args {
     #[arg(long)]
     errors: bool,
     #[command(flatten)]
-    limit: Limit,
+    limit: Limit<DEFAULT_LIMIT>,
 }
 
 pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
@@ -86,7 +85,7 @@ pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
     let pattern = args.grep.as_deref().map(pattern).transpose()?;
     let config = runtime.config()?;
     let target = Target::find(config, &args.name)?;
-    let mut newest = Newest::new(args.limit.limit.unwrap_or(DEFAULT_LIMIT));
+    let mut newest = Newest::new(args.limit.limit);
     let coverage = logs::read(runtime, &target, since, &mut |line| {
         let is_wanted = (!args.errors || logs::is_problem(config, &target, &line))
             && pattern
@@ -134,7 +133,7 @@ fn pattern(text: &str) -> Result<Regex> {
 
 fn item(line: &LogLine) -> Value {
     json!({
-        "time": line.time.map(|time| time.to_string()),
+        "at": line.time.map(|time| time.to_string()),
         "level": line.level.map(Level::as_str),
         "text": line.text,
         "cut": line.is_cut,

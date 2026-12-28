@@ -246,7 +246,7 @@ struct Find {
     /// The title, or a part of it. Quote it when it has spaces
     title: String,
     #[command(flatten)]
-    limit: Limit,
+    limit: Limit<FOUND_LIMIT>,
     #[command(flatten)]
     scope: OneService,
 }
@@ -317,7 +317,7 @@ struct List {
     /// Only shows with this text in the title
     title: Option<String>,
     #[command(flatten)]
-    limit: Limit,
+    limit: Limit<LIST_LIMIT>,
     #[command(flatten)]
     scope: OneService,
 }
@@ -331,7 +331,7 @@ struct Releases {
     /// The number of the episode in the season
     episode: Option<u32>,
     #[command(flatten)]
-    limit: Limit,
+    limit: Limit<{ releases::DEFAULT_LIMIT }>,
     #[command(flatten)]
     scope: OneService,
 }
@@ -370,7 +370,7 @@ fn find(args: &Find, client: &ArrClient) -> Result<Outcome> {
     if title.is_empty() {
         return Err(Error::usage("The title is empty"));
     }
-    let (shows, total) = args.limit.cut(client.find_shows(title)?, FOUND_LIMIT);
+    let (shows, total) = args.limit.cut(client.find_shows(title)?);
     let items = shows.iter().map(found_item).collect();
     let rows: Vec<Vec<String>> = shows
         .iter()
@@ -518,7 +518,7 @@ fn show_list(args: &List, client: &ArrClient) -> Result<Outcome> {
     let profiles = client.quality_profiles()?;
     shows.retain(|show| super::has_text(&show.title, args.title.as_deref()));
     shows.sort_by_cached_key(|show| (show.title.to_lowercase(), show.year));
-    let (shows, total) = args.limit.cut(shows, LIST_LIMIT);
+    let (shows, total) = args.limit.cut(shows);
     let items = shows
         .iter()
         .map(|show| listed_item(show, profile_name(&profiles, show.quality_profile_id)))

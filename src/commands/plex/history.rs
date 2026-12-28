@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 
 use super::{connect, is_user, name_of};
 use crate::commands::meta::{CommandMeta, Field, Output, Scope, field};
-use crate::commands::{Limit, OneService};
+use crate::commands::{Limit, OneService, SINCE};
 use crate::core::error::Result;
 use crate::core::output::{Outcome, columns, list};
 use crate::core::runtime::Runtime;
@@ -12,7 +12,7 @@ const DEFAULT_LIMIT: usize = 100;
 
 pub const META: CommandMeta = CommandMeta {
     name: "plex history",
-    description: "Show what was played to the end, the newest first. For plays that were stopped earlier, see plex access",
+    description: "Show what was played to the end, the newest first. For plays that were stopped earlier, see `plex access`",
     mutating: false,
     scope: Scope::One(super::APPS),
     output: Output::List {
@@ -49,14 +49,13 @@ const ITEM: &[Field] = &[
 
 #[derive(Debug, clap::Args)]
 pub struct Args {
-    /// How far back: 30m, 24h, 7d, 2026-01-31, or 2026-01-31T18:00:00Z
-    #[arg(long, value_name = "TIME", default_value = "7d")]
+    #[arg(long, value_name = "TIME", help = SINCE, default_value = "7d")]
     since: String,
     /// Only users with this in their name
     #[arg(long, value_name = "NAME")]
     user: Option<String>,
     #[command(flatten)]
-    limit: Limit,
+    limit: Limit<DEFAULT_LIMIT>,
     #[command(flatten)]
     scope: OneService,
 }
@@ -82,7 +81,7 @@ pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
             })
         })
         .collect();
-    let (items, total) = args.limit.cut(items, DEFAULT_LIMIT);
+    let (items, total) = args.limit.cut(items);
     Ok(Outcome::new(
         list(items.clone(), total),
         shown(&items, total),

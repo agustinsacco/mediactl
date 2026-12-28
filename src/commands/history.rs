@@ -2,7 +2,7 @@ use clap::builder::PossibleValuesParser;
 use serde_json::{Value, json};
 
 use super::meta::{CommandMeta, Field, Output, Scope, field};
-use super::{Limit, ManyServices, many_list};
+use super::{Limit, ManyServices, SINCE, many_list};
 use crate::adapters::arr::ArrClient;
 use crate::adapters::arr::history::{Event, TYPE_NAMES};
 use crate::core::app::App;
@@ -69,14 +69,13 @@ const ITEM: &[Field] = &[
 
 #[derive(Debug, clap::Args)]
 pub struct Args {
-    /// How far back: a span such as 24h or 7d, a date, or a time
-    #[arg(long, value_name = "WHEN", default_value = "7d")]
+    #[arg(long, value_name = "TIME", help = SINCE, default_value = "7d")]
     since: String,
     /// Only events of this type
     #[arg(long = "type", value_name = "TYPE", value_parser = PossibleValuesParser::new(TYPE_NAMES))]
     kind: Option<String>,
     #[command(flatten)]
-    limit: Limit,
+    limit: Limit<DEFAULT_LIMIT>,
     #[command(flatten)]
     scope: ManyServices,
 }
@@ -97,7 +96,7 @@ pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
         .filter(|(_, event)| args.kind.is_none() || event.kind == args.kind.as_deref())
         .collect();
     events.sort_by_key(|(_, event)| std::cmp::Reverse(event.at));
-    let (events, total) = args.limit.cut(events, DEFAULT_LIMIT);
+    let (events, total) = args.limit.cut(events);
     let items: Vec<Value> = events
         .iter()
         .map(|(service, event)| item(service, event))

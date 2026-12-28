@@ -50,7 +50,7 @@ pub fn run(args: &Args, _runtime: &Runtime) -> Result<Outcome> {
         "errors": ErrorKind::ALL.map(error),
         "outcomes": [
             { "code": EXIT_PROBLEMS_FOUND, "name": "problems_found", "description": "The report is complete and found problems" },
-            { "code": EXIT_CHANGES_PENDING, "name": "changes_pending", "description": "config diff found something that config apply would change" },
+            { "code": EXIT_CHANGES_PENDING, "name": "changes_pending", "description": "`config diff` found something that `config apply` would change" },
         ],
         "service_types": App::ALL.map(service_type),
     });

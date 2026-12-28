@@ -11,14 +11,14 @@ use serde_json::{Value, json};
 use super::{Field, PROBLEM, field};
 use crate::adapters::tdarr::TdarrClient;
 use crate::adapters::tdarr::encode::{FileInError, JobRecord, JobRef};
-use crate::commands::{Limit, problem, problem_text};
+use crate::commands::{problem, problem_text};
 use crate::core::config::{EncodeCause, Service};
 use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::output::{Outcome, app_words, line, list};
 use crate::core::runtime::{Runtime, in_parallel};
 use crate::core::time::parse_since;
 
-const DEFAULT_LIMIT: usize = 20;
+pub const DEFAULT_LIMIT: usize = 20;
 /// A report can have some MB, so only a few are read at the same time.
 const REPORTS_AT_ONCE: usize = 4;
 const MOST_REPORT_LINES: usize = 40;
@@ -28,7 +28,7 @@ pub const ITEM: &[Field] = &[
     field(
         "id",
         "string|null",
-        "The job, for encode job. null when Tdarr has no report of it",
+        "The job, for `encode job`. null when Tdarr has no report of it",
     ),
     field("file", "string", "The file in the library"),
     field(
@@ -115,7 +115,7 @@ pub fn failed_since(
     runtime: &Runtime,
     service: &Service,
     since: Timestamp,
-    limit: &Limit,
+    limit: usize,
 ) -> Result<(Vec<FailedEncode>, usize)> {
     failures(runtime, service, since, Some(since), limit)
 }
@@ -126,12 +126,14 @@ fn failures(
     service: &Service,
     since: Timestamp,
     files_since: Option<Timestamp>,
-    limit: &Limit,
+    limit: usize,
 ) -> Result<(Vec<FailedEncode>, usize)> {
     let tdarr = TdarrClient::new(runtime, service)?;
     let jobs = tdarr.failed_jobs(since)?;
     let files = tdarr.files_in_error()?;
-    let (found, total) = limit.cut(merge(jobs, &files, files_since), DEFAULT_LIMIT);
+    let mut found = merge(jobs, &files, files_since);
+    let total = found.len();
+    found.truncate(limit);
     let causes = &runtime.config()?.encode_causes;
     let failed = found
         .chunks(REPORTS_AT_ONCE)
@@ -234,7 +236,7 @@ fn with_cause(tdarr: &TdarrClient, found: &Found, causes: &[EncodeCause]) -> Fai
     failed
 }
 
-pub fn run(runtime: &Runtime, service: &Service, since: &str, limit: &Limit) -> Result<Outcome> {
+pub fn run(runtime: &Runtime, service: &Service, since: &str, limit: usize) -> Result<Outcome> {
     let since = parse_since(since, runtime.now(), &runtime.time_zone)?;
     let (failed, total) = failures(runtime, service, since, None, limit)?;
     let text = if failed.is_empty() {

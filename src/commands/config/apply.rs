@@ -10,7 +10,7 @@ use crate::core::runtime::{Runtime, in_parallel};
 use crate::settings::directory::{exported_services, load};
 use crate::settings::{self, APPS, Action, Change, Files, Plan, Reason, Sent, Target};
 
-const DEFAULT_LIMIT: usize = 500;
+pub const DEFAULT_LIMIT: usize = 500;
 
 /// A service with its files, and the app as it is now.
 struct Planned<'s> {
@@ -134,7 +134,7 @@ fn listed(
     Ok((data, failed.collect()))
 }
 
-pub fn diff(place: &Place, limit: &Limit, runtime: &Runtime) -> Result<Outcome> {
+pub fn diff(place: &Place, limit: &Limit<DEFAULT_LIMIT>, runtime: &Runtime) -> Result<Outcome> {
     let all = plan(place, runtime)?;
     let services: Vec<&Service> = all.services.iter().map(|planned| planned.service).collect();
     let results: Vec<Result<()>> = all
@@ -142,7 +142,7 @@ pub fn diff(place: &Place, limit: &Limit, runtime: &Runtime) -> Result<Outcome> 
         .iter()
         .map(|planned| planned.app.as_ref().map(|_| ()).map_err(Clone::clone))
         .collect();
-    let (changes, total) = limit.cut(all.changes().collect(), DEFAULT_LIMIT);
+    let (changes, total) = limit.cut(all.changes().collect());
     let items = changes
         .iter()
         .map(|(service, change)| change_item(service, change))

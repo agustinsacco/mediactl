@@ -13,7 +13,7 @@ use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::output::{Outcome, human_bytes, list, without_links};
 use crate::core::runtime::Runtime;
 
-const DEFAULT_LIMIT: usize = 40;
+pub const DEFAULT_LIMIT: usize = 40;
 
 pub const REF: Field = field(
     "ref",
@@ -63,7 +63,7 @@ pub const GRABBED: &[Field] = &[
 #[derive(Debug, clap::Args)]
 pub struct Grab {
     /// The ref of a release, from the releases command
-    #[arg(value_name = "REF")]
+    #[arg(id = "ref", value_name = "REF")]
     reference: String,
     #[command(flatten)]
     scope: OneService,
@@ -74,12 +74,12 @@ pub fn search(
     runtime: &Runtime,
     client: &ArrClient,
     target: SearchFor,
-    limit: &Limit,
+    limit: &Limit<DEFAULT_LIMIT>,
     more: impl Fn(&Release, &mut Value),
 ) -> Result<Outcome> {
     let cache = ReleaseCache::open(runtime)?;
     runtime.note("Asking all indexers. This can take up to 3 minutes.");
-    let (releases, total) = limit.cut(client.search_releases(target)?, DEFAULT_LIMIT);
+    let (releases, total) = limit.cut(client.search_releases(target)?);
     let mut items = Vec::new();
     let mut rows = Vec::new();
     for release in &releases {

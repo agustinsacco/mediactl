@@ -132,11 +132,32 @@ impl ArrClient {
 
     /// Downloads exactly this release. It is sent once.
     pub fn grab(&self, guid: &str, indexer_id: u32) -> Result<()> {
+        let queue = format!("mediactl queue --service {}", self.name());
         self.write(Method::POST, "release")
             .json_body(&json!({ "guid": guid, "indexerId": indexer_id }))
-            .state_command(format!("mediactl queue --service {}", self.name()))
-            .json::<Map<String, Value>>()
-            .map(|_| ())
+            .state_command(queue.clone())
+            .accept_status(&[500])
+            .send()
+            .and_then(|answer| {
+                let mut answer_fields: Map<String, Value> = answer.json()?;
+                if answer.status != 500 {
+                    return Ok(());
+                }
+                // The app says with a 500 that the download client is down or refuses the release.
+                let words = answer_fields.remove("message");
+                let words = words.as_ref().and_then(Value::as_str).unwrap_or_default();
+                Err(Error::new(
+                    ErrorKind::Rejected,
+                    format!(
+                        "{} could not start the download: {}",
+                        self.name(),
+                        app_words(&without_links(words))
+                    ),
+                )
+                .with_hint(format!(
+                    "Look at the queue before you try again: {queue}. If the download client works, choose another release"
+                )))
+            })
             .map_err(|error| match error.kind {
                 ErrorKind::NotFound => Error::new(
                     ErrorKind::NotFound,

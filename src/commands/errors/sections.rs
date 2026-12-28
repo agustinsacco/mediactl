@@ -8,7 +8,6 @@ use super::{Entry, Kind};
 use crate::adapters::adapter;
 use crate::adapters::arr::ArrClient;
 use crate::adapters::transmission::TransmissionClient;
-use crate::commands::Limit;
 use crate::commands::check::{CheckResult, run_checks};
 use crate::commands::encode::{FailedEncode, failed_since, guarded_tdarr, warnings_since};
 use crate::core::app::App;
@@ -222,10 +221,7 @@ impl Section<'_> {
         service: &Service,
         since: Timestamp,
     ) -> Result<Vec<Entry>> {
-        let limit = Limit {
-            limit: Some(MOST_ENCODES),
-        };
-        let (failed, total) = failed_since(runtime, service, since, &limit)?;
+        let (failed, total) = failed_since(runtime, service, since, MOST_ENCODES)?;
         let mut entries: Vec<Entry> = failed
             .iter()
             .filter(|failed| !failed.was_only_cancelled())

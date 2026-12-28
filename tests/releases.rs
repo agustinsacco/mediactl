@@ -348,6 +348,10 @@ fn a_grab_without_an_answer_is_not_sent_again() {
 #[test]
 fn a_refused_grab_keeps_the_words_of_the_app_but_no_link() {
     for version in VERSIONS {
+        let refusal = match version {
+            "oldest" => "invalid or corrupt torrent file",
+            _ => "unrecognized info",
+        };
         for (name, kind, words) in [
             (
                 "grab-not-in-cache.json",
@@ -356,20 +360,26 @@ fn a_refused_grab_keeps_the_words_of_the_app_but_no_link() {
             ),
             (
                 "grab-client-down.json",
-                "bad_response",
+                "rejected",
                 "Resource temporarily unavailable",
             ),
             (
                 "grab-link-is-html.json",
-                "bad_response",
+                "rejected",
                 "Invalid torrent file specified",
             ),
+            ("grab-client-refuses.json", "rejected", refusal),
         ] {
             let (fake, run) = grab_with(recorded("radarr", version, name));
             assert_eq!(run.kind(), kind, "{name}");
             assert!(run.err.contains(words), "{}", run.err);
+            assert!(!run.err.contains("NzbDrone"), "no stack trace: {}", run.err);
             assert_eq!(writes(&fake).len(), 1);
         }
+    }
+    for reply in [Reply::html().status(500), Reply::text(500, "")] {
+        let (_, run) = grab_with(reply);
+        assert_eq!(run.kind(), "bad_response", "nobody knows what happened");
     }
     let (_, run) = grab_with(
         Reply::json(&json!({"message": "Failed [http://t.example/dl/pass-in-the-path/1.torrent]"}))

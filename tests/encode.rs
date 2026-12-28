@@ -6,7 +6,6 @@ use std::net::TcpListener;
 use std::time::Duration;
 
 use jiff::Timestamp;
-use mediactl::commands::Limit;
 use mediactl::commands::encode::failed_since;
 use mediactl::core::files::FileLock;
 use serde_json::{Value, json};
@@ -87,6 +86,7 @@ fn status_shows_nodes_libraries_and_failures() {
             "0.04 percent"
         );
         let library = &data["libraries"][0];
+        assert_ne!(library["library"], library["id"]);
         // The numbers of an old Tdarr can be behind its files.
         let errors = if version == "oldest" { 2 } else { 1 };
         assert_eq!(
@@ -366,9 +366,7 @@ fn a_file_still_in_error_is_listed_whatever_its_age() {
             let service = runtime.config().unwrap().services().next().unwrap();
             let since = |time: &str| {
                 let since: Timestamp = time.parse().unwrap();
-                failed_since(runtime, service, since, &Limit { limit: None })
-                    .unwrap()
-                    .1
+                failed_since(runtime, service, since, usize::MAX).unwrap().1
             };
             let all = failed_jobs(version).max(1);
             assert_eq!((since("2026-12-27T00:00:00Z"), since(NOW)), (all, 0));
@@ -750,8 +748,7 @@ fn the_report_of_all_errors_can_use_the_failed_encodes() {
     home(&tdarr).with_runtime(|runtime| {
         let service = runtime.config().unwrap().services().next().unwrap();
         let since: Timestamp = "2026-12-27T00:00:00Z".parse().unwrap();
-        let (failed, total) =
-            failed_since(runtime, service, since, &Limit { limit: None }).unwrap();
+        let (failed, total) = failed_since(runtime, service, since, usize::MAX).unwrap();
         assert_eq!((failed.len(), total), (6, 6));
         let cause = failed[0].cause.clone().unwrap();
         assert_eq!(cause.as_deref(), Some("encoder not available on this node"));

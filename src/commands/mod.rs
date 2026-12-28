@@ -63,12 +63,16 @@ pub struct ManyServices {
     pub services: Vec<String>,
 }
 
+/// The help of every `--since`.
+pub const SINCE: &str = "How far back: 30m, 24h, 7d, 2026-01-31, or 2026-01-31T18:00:00Z";
+
 /// `--limit` of a command that can return many items.
 #[derive(Debug, Clone, clap::Args)]
-pub struct Limit {
+pub struct Limit<const DEFAULT: usize> {
+    // `default_value_t` keeps its text in one static for every DEFAULT.
     /// The most items to return
-    #[arg(long, value_name = "N", value_parser = parse_limit)]
-    pub limit: Option<usize>,
+    #[arg(long, value_name = "N", value_parser = parse_limit, default_value = DEFAULT.to_string())]
+    pub limit: usize,
 }
 
 fn parse_limit(text: &str) -> std::result::Result<usize, &'static str> {
@@ -78,11 +82,11 @@ fn parse_limit(text: &str) -> std::result::Result<usize, &'static str> {
         .ok_or("give a whole number above 0")
 }
 
-impl Limit {
+impl<const DEFAULT: usize> Limit<DEFAULT> {
     /// Keeps the first items. Returns them with the number that there was, for `list`.
-    pub fn cut<T>(&self, mut items: Vec<T>, default: usize) -> (Vec<T>, usize) {
+    pub fn cut<T>(&self, mut items: Vec<T>) -> (Vec<T>, usize) {
         let total = items.len();
-        items.truncate(self.limit.unwrap_or(default));
+        items.truncate(self.limit);
         (items, total)
     }
 }
@@ -204,9 +208,8 @@ mod tests {
 
     #[test]
     fn a_limit_keeps_the_first_items_and_counts_all() {
-        let (items, total) = Limit { limit: Some(2) }.cut(vec![1, 2, 3], 10);
+        let (items, total) = Limit::<10> { limit: 2 }.cut(vec![1, 2, 3]);
         assert_eq!((items, total), (vec![1, 2], 3));
-        assert_eq!(Limit { limit: None }.cut(vec![1, 2, 3], 1), (vec![1], 3));
         for wrong in ["0", "-1", "x", ""] {
             assert!(parse_limit(wrong).is_err(), "{wrong}");
         }

@@ -59,7 +59,7 @@ const ITEM: &[Field] = &[
 #[derive(Debug, clap::Args)]
 pub struct Args {
     #[command(flatten)]
-    limit: Limit,
+    limit: Limit<DEFAULT_LIMIT>,
     #[command(flatten)]
     scope: OneService,
 }
@@ -71,7 +71,7 @@ pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
     let mut torrents = TransmissionClient::connect(runtime, service)?.torrents(runtime)?;
     // The limit must not hide what needs attention.
     torrents.sort_by_key(|torrent| (torrent.error.is_none(), torrent.left_bytes == Some(0)));
-    let (torrents, total) = args.limit.cut(torrents, DEFAULT_LIMIT);
+    let (torrents, total) = args.limit.cut(torrents);
     let rows: Vec<Vec<String>> = torrents.iter().map(row).collect();
     let items = torrents.iter().map(item).collect();
     Ok(Outcome::new(
