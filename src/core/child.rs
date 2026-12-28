@@ -21,6 +21,9 @@ use super::interrupt::{self, Hold};
 pub const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(5);
 pub const SECRET_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// The pause before each further SIGKILL to a group.
+const KILL_PAUSES: [Duration; 2] = [Duration::from_millis(2), Duration::from_millis(10)];
+
 pub struct ChildSpec<'a> {
     /// The program and its arguments, exactly as they are passed on.
     pub argv: &'a [String],
@@ -213,6 +216,22 @@ impl Group {
         Ok(())
     }
 
+    /// On macOS a process that is being forked can miss a signal to its group: with one SIGKILL within 1.5 ms after the
+    /// first output of a shell, the `sleep` that it started was still running in 556 of 9800 rounds. So the signal is
+    /// sent again. Only for a child that is not reaped yet: until then its process ID can't belong to another group.
+    fn kill(&self, pause: &mut dyn FnMut(Duration)) {
+        let Ok(id) = i32::try_from(self.child.id()) else {
+            return;
+        };
+        let group = Pid::from_raw(id);
+        // An error is no problem: then only zombies are left at this moment.
+        let _ = killpg(group, Signal::SIGKILL);
+        for wait in KILL_PAUSES {
+            pause(wait);
+            let _ = killpg(group, Signal::SIGKILL);
+        }
+    }
+
     fn wait_until(&mut self, deadline: Instant, give_up: impl Fn() -> bool) -> Option<ExitStatus> {
         let mut pause = Duration::from_millis(1);
         loop {
@@ -235,11 +254,7 @@ impl Drop for Group {
         if self.ended {
             return;
         }
-        // The child is not reaped yet, so its process ID can't belong to another group.
-        if let Ok(id) = i32::try_from(self.child.id()) {
-            // It fails only when the group is already gone.
-            let _ = killpg(Pid::from_raw(id), Signal::SIGKILL);
-        }
+        self.kill(&mut thread::sleep);
         // Bounded, because a process that hangs in the kernel does not end at once.
         self.wait_until(Instant::now() + Duration::from_secs(1), || false);
     }
@@ -284,6 +299,7 @@ fn spawn_reader(
 mod tests {
     use super::*;
     use crate::core::error::ErrorKind;
+    use nix::errno::Errno;
 
     fn sh(script: &str, timeout_ms: u64, limit: usize) -> ChildOutput {
         let argv = ["/bin/sh", "-c", script].map(String::from);
@@ -344,20 +360,29 @@ mod tests {
     fn assert_group_is_gone(id: &[u8]) {
         let group = Pid::from_raw(std::str::from_utf8(id).unwrap().trim().parse().unwrap());
         let started = Instant::now();
-        while killpg(group, None) != Err(nix::errno::Errno::ESRCH) {
-            assert!(started.elapsed() < Duration::from_secs(10), "it still runs");
+        loop {
+            let found = killpg(group, None);
+            match found {
+                Err(Errno::ESRCH) => return,
+                // macOS: only zombies are left, which launchd has not reaped yet. A process of this user that still
+                // runs gives no error.
+                Err(Errno::EPERM) if cfg!(target_os = "macos") => return,
+                _ => {}
+            }
+            assert!(
+                started.elapsed() < Duration::from_secs(10),
+                "group {group} is still there: {found:?}"
+            );
             thread::sleep(Duration::from_millis(10));
         }
     }
 
-    #[test]
-    fn a_program_is_stopped_when_the_caller_has_enough() {
-        let argv = ["/bin/sh", "-c", "echo $$; sleep 25; echo late"].map(String::from);
-        let started = Instant::now();
+    /// Stops the script this long after its first output, and returns that output.
+    fn stop_after_output(script: &str, delay: Duration) -> Vec<u8> {
         let mut seen = Vec::new();
         let output = run_until(
             &ChildSpec {
-                argv: &argv,
+                argv: &["/bin/sh", "-c", script].map(String::from),
                 env: &Env::default(),
                 config_dir: Path::new("/"),
                 timeout: Duration::from_secs(20),
@@ -365,13 +390,60 @@ mod tests {
             },
             &mut |_, chunk| {
                 seen.extend_from_slice(chunk);
+                // `sleep` is not exact enough for these times.
+                let started = Instant::now();
+                while started.elapsed() < delay {
+                    std::hint::spin_loop();
+                }
                 ControlFlow::Break(())
             },
         )
         .unwrap();
         assert!(output.is_none());
+        seen
+    }
+
+    #[test]
+    fn a_program_is_stopped_when_the_caller_has_enough() {
+        let started = Instant::now();
+        let seen = stop_after_output("echo $$; sleep 25; echo late", Duration::ZERO);
         assert!(started.elapsed() < Duration::from_secs(10));
         assert_group_is_gone(&seen);
+    }
+
+    /// The shell forks `sleep` in these moments. With one signal only, this fails on macOS. Linux has no such gap, so
+    /// there it passes with one signal too, and the test below proves that the signal is sent again.
+    #[test]
+    fn a_program_that_is_being_forked_is_stopped_too() {
+        for round in 0..100 {
+            let delay = Duration::from_micros(round * 5);
+            assert_group_is_gone(&stop_after_output("echo $$; sleep 25; echo late", delay));
+        }
+    }
+
+    /// A process that joins the group after a signal stands for one that missed it. Only on Linux, because it is not
+    /// known whether macOS lets a process join a group whose leader is dead.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_process_that_missed_the_first_signal_is_stopped() {
+        let group = Group::start(&ChildSpec {
+            argv: &["/bin/sleep", "25"].map(String::from),
+            env: &Env::default(),
+            config_dir: Path::new("/"),
+            timeout: Duration::from_secs(20),
+            max_output_bytes: 0,
+        })
+        .unwrap();
+        let id = i32::try_from(group.child.id()).unwrap();
+        let mut late = Vec::new();
+        group.kill(&mut |_| {
+            let mut command = Command::new("/bin/sleep");
+            late.push(command.arg("25").process_group(id).spawn().unwrap());
+        });
+        assert_eq!(late.len(), KILL_PAUSES.len());
+        for mut process in late {
+            assert_eq!(exit_of(process.wait().unwrap()), Exit::Signal(9));
+        }
     }
 
     #[test]
