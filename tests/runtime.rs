@@ -193,3 +193,31 @@ fn output_of_others_hides_the_secrets_of_every_service() {
     let runs = fs::read_to_string(home.directory.path().join("home/runs")).unwrap();
     assert_eq!(runs.lines().count(), 1, "the command runs once");
 }
+
+/// A dump of the headers has the login as Base64, and a command such as `logs` never connects to Transmission itself.
+#[test]
+fn what_is_made_from_a_secret_is_hidden_with_it() {
+    let mut home = Home::with_config(
+        "[services.transmission]\nurl = \"http://127.0.0.1:1\"\nusername = \"admin\"\npassword = { env = \"SEEDBOX\" }\n\
+         [services.plex]\nurl = \"http://127.0.0.1:1\"\ntoken = { env = \"SEEDBOX\" }\nheaders = { X-Auth = { env = \"BEARER\" }, Authorization = { env = \"BASIC\" } }\n",
+    );
+    home.set_env("SEEDBOX", "transmission-pass/word");
+    home.set_env("BEARER", "Bearer proxy-token-0123456789");
+    home.set_env("BASIC", "Basic cHJveHk6cHJveHktcGFzcw==");
+    home.with_runtime(|runtime| {
+        runtime.hide_all_secrets().unwrap();
+        for text in [
+            r#"{"authorization": ["Basic YWRtaW46dHJhbnNtaXNzaW9uLXBhc3Mvd29yZA=="]}"#,
+            "got YWRtaW46dHJhbnNtaXNzaW9uLXBhc3Mvd29yZA",
+            "login admin:transmission-pass/word",
+            r#"["proxy-token-0123456789"]"#,
+            r#"["cHJveHk6cHJveHktcGFzcw"]"#,
+            "login proxy:proxy-pass",
+        ] {
+            let shown = runtime.redactor.text(text);
+            for part in ["YWRtaW46", "pass", "proxy-token", "cHJveHk6"] {
+                assert!(!shown.contains(part), "{shown}");
+            }
+        }
+    });
+}

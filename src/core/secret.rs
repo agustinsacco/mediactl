@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use base64::Engine as _;
 use base64::alphabet;
+use base64::engine::general_purpose::STANDARD;
 use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
 use regex::Regex;
 use serde::{Deserialize, Deserializer};
@@ -265,6 +266,38 @@ fn decode_base64(text: &str) -> Option<String> {
         .decode(compact)
         .ok()?;
     String::from_utf8(bytes).ok()
+}
+
+/// The login of a service as an app expects it in a header. Each part of it is hidden from now on.
+#[must_use]
+pub fn basic_login(
+    user: Option<&Secret>,
+    password: Option<&Secret>,
+    redactor: &Redactor,
+) -> Secret {
+    let part = |secret: Option<&Secret>| secret.map_or("", Secret::expose).to_owned();
+    let login = Secret::new(&format!("{}:{}", part(user), part(password)), redactor);
+    let basic = Secret::new(&STANDARD.encode(login.expose()), redactor);
+    Secret::new(&format!("Basic {}", basic.expose()), redactor)
+}
+
+/// A header of the config can hold a scheme before the secret, and a log can have the secret without it.
+pub fn hide_header(value: &str, redactor: &Redactor) {
+    redactor.add(value);
+    let Some((scheme, secret)) = value.trim().split_once(' ') else {
+        return;
+    };
+    if scheme.eq_ignore_ascii_case("bearer") {
+        redactor.add(secret.trim());
+    } else if scheme.eq_ignore_ascii_case("basic") {
+        redactor.add(secret.trim());
+        if let Some(login) = decode_base64(secret) {
+            redactor.add(&login);
+            if let Some((_, password)) = login.split_once(':') {
+                redactor.add(password);
+            }
+        }
+    }
 }
 
 /// `label` never stands before a colon: the redactor takes what follows `api_key:` for a secret.

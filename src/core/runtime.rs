@@ -234,11 +234,31 @@ impl<'h> Runtime<'h> {
         let fields = fields
             .filter(|field| field.is_hidden())
             .filter_map(|field| self.secret(service, field).err());
-        let headers = service.headers.iter().filter_map(|(name, reference)| {
-            let field = format!("headers.{name}");
-            self.resolve(service, &field, Some(reference), true).err()
-        });
-        fields.chain(headers).collect()
+        let headers = service
+            .headers
+            .iter()
+            .filter_map(|(name, reference)| self.header(service, name, reference).err());
+        let problems = fields.chain(headers).collect();
+        // Transmission gets both in one header. A user name that can't be read is no secret, and no reason for a note.
+        if let Ok(Some(password)) = self.secret(service, Field::Password) {
+            let user = self.secret(service, Field::Username).ok().flatten();
+            let _ = secret::basic_login(user.as_ref(), Some(&password), &self.redactor);
+        }
+        problems
+    }
+
+    /// A header of the config. What stands in it behind `Basic` or `Bearer` is hidden too.
+    fn header(
+        &self,
+        service: &Service,
+        name: &str,
+        reference: &SecretRef,
+    ) -> Result<Option<Secret>> {
+        let value = self.resolve(service, &format!("headers.{name}"), Some(reference), true)?;
+        if let Some(value) = &value {
+            secret::hide_header(value.expose(), &self.redactor);
+        }
+        Ok(value)
     }
 
     fn resolve(
@@ -290,8 +310,7 @@ impl<'h> Runtime<'h> {
             retry_reads: true,
         })?;
         for (name, reference) in &service.headers {
-            let field = format!("headers.{name}");
-            if let Some(value) = self.resolve(service, &field, Some(reference), true)? {
+            if let Some(value) = self.header(service, name, reference)? {
                 client = client.with_secret_header(name, &value)?;
             }
         }
