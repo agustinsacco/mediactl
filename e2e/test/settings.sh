@@ -137,9 +137,11 @@ plex_pref() { http plex GET /:/prefs | jq -r --arg id "$1" '.MediaContainer.Sett
 
 access() {
   local other=https://other.example:443
-  http plex GET /:/prefs | app "Plex shows the preferences that change the access" '[.MediaContainer.Setting[] | select(.hidden | not) | .id] as $shown | $names - $shown == []' --argjson names '[
+  http plex GET /:/prefs | jq -c --argjson names '[
     "allowMediaDeletion", "ButlerDatabaseBackupPath", "customCertificateDomain", "customCertificateKey", "customCertificatePath", "customConnections",
-    "DisableTLSv1_0", "DlnaEnabled", "LanNetworksBandwidth", "RelayEnabled", "secureConnections", "TreatWanIpAsLocal", "WebHooksEnabled"]'
+    "DisableTLSv1_0", "DlnaEnabled", "LanNetworksBandwidth", "RelayEnabled", "secureConnections", "TreatWanIpAsLocal", "WebHooksEnabled"]' \
+    '.MediaContainer.Setting | {missing: ($names - map(.id)), hidden: (map(select(.hidden) | .id) as $hidden | $names - ($names - $hidden))}' |
+    app "Plex shows the preferences that change the access" '. == {missing: [], hidden: []}'
   curl -sS -o /dev/null --fail -X PUT -G "$PLEX/:/prefs" --data-urlencode "customConnections=$other"
   jackett_server '.cors |= not'
   run 21 config diff --dir "$FILES"

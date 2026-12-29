@@ -656,8 +656,10 @@ TOML
   look 20 check
   check "check says which one failed, and why" '(.ok | not) and ([.items[] | {name, passed, exit_code}] == [{name: "good", passed: true, exit_code: 0}, {name: "bad", passed: false, exit_code: 3}] or [.items[] | {name, passed, exit_code}] == [{name: "bad", passed: false, exit_code: 3}, {name: "good", passed: true, exit_code: 0}])'
   run 0 check good
+  # Radarr names a broken indexer for only 60 seconds after a failure, so it has to fail again.
+  run 0 indexers --service radarr
   http radarr POST $v3/command '{"name": "CheckHealth"}' >/dev/null
-  indexer_is_sick() { arr radarr health | jq -e 'any(.[]; .source | test("Indexer"))'; }
+  indexer_is_sick() { arr radarr health | jq -e 'any(.[]; .message | contains("Lab"))'; }
   until_true 90 "Radarr notices the broken indexer" indexer_is_sick
   look 20 errors
   check "errors reads every section" 'all(.sections[]; .problem == null)'
