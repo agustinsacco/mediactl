@@ -8,7 +8,7 @@ use std::path::Path;
 use std::sync::{Arc, LazyLock, PoisonError, RwLock};
 
 use base64::Engine as _;
-use base64::engine::general_purpose::{STANDARD_NO_PAD, URL_SAFE_NO_PAD};
+use base64::engine::general_purpose::{GeneralPurpose, STANDARD_NO_PAD, URL_SAFE_NO_PAD};
 use regex::{Captures, Regex, RegexBuilder};
 use serde_json::Value;
 
@@ -67,6 +67,21 @@ static COOKIE: LazyLock<Regex> =
 
 static URL_LOGIN: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"(://)([^/\s@"'<>]+)@"#).expect(CONSTANT_PATTERN));
+
+/// The path of an announce link: many private trackers put the passkey of the user before or behind `announce`. The link
+/// can stand alone, or percent-encoded in a magnet link. The host stays, and so does a path that is only `/announce`.
+static ANNOUNCE_BEFORE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(&format!(
+        r#"(?i)((?:://|%3A%2F%2F)(?:{MASK}|%3A|[^\s/%"'<>?&])+(?:/|%2F))(?:{MASK}|[^\s"'<>?&])+?((?:/|%2F)(?:announce|scrape)\b)"#
+    ))
+    .expect(CONSTANT_PATTERN)
+});
+static ANNOUNCE_BEHIND: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(&format!(
+        r#"(?i)((?:://|%3A%2F%2F)(?:{MASK}|[^\s"'<>?&])+(?:/|%2F)(?:announce|scrape)(?:\.php)?)(?:(/|%2F|%3F)(?:{MASK}|[^\s"'<>&])+|(\?)(?:{MASK}|[^\s"'<>])+)"#
+    ))
+    .expect(CONSTANT_PATTERN)
+});
 
 #[must_use]
 pub fn is_secret_name(name: &str) -> bool {
@@ -325,6 +340,8 @@ impl State {
         let text = PARAMETER_EQUALS.replace_all(&text, hide);
         let text = PARAMETER_ASSIGNED.replace_all(&text, hide);
         let text = AUTHORIZATION.replace_all(&text, hide);
+        let text = ANNOUNCE_BEHIND.replace_all(&text, format!("${{1}}${{2}}${{3}}{MASK}"));
+        let text = ANNOUNCE_BEFORE.replace_all(&text, format!("${{1}}{MASK}${{2}}"));
         COOKIE.replace_all(&text, hide).into_owned()
     }
 }
@@ -392,8 +409,13 @@ fn forms(secret: &str) -> BTreeSet<String> {
             .into_iter()
             .filter(|shown| !shown.is_empty()),
     );
-    forms.insert(URL_SAFE_NO_PAD.encode(secret));
-    forms.insert(STANDARD_NO_PAD.encode(secret));
+    for engine in [&URL_SAFE_NO_PAD, &STANDARD_NO_PAD] {
+        forms.insert(engine.encode(secret));
+        // A part of a short secret would be a few letters, which any text can have.
+        if secret.chars().count() >= STRONG_SECRET_CHARS {
+            forms.extend(inside_base64(secret, engine));
+        }
+    }
     forms.extend(json_forms(secret));
     forms.insert(
         secret
@@ -403,6 +425,17 @@ fn forms(secret: &str) -> BTreeSet<String> {
             .replace('"', "&quot;"),
     );
     forms
+}
+
+/// The secret inside a longer Base64 text, such as `user:password`. Base64 writes 3 bytes as 4 characters, so there are
+/// three ways, by the number of bytes before it. The characters at the two edges also hold bits of the other text, so
+/// they are left out: at least 7 characters stay.
+fn inside_base64(secret: &str, engine: &GeneralPurpose) -> [String; 3] {
+    [0, 1, 2].map(|before| {
+        let bytes = [&[0; 2][..before], secret.as_bytes()].concat();
+        let written = engine.encode(&bytes);
+        written[(before * 8).div_ceil(6)..bytes.len() * 8 / 6].to_owned()
+    })
 }
 
 fn json_forms(secret: &str) -> Vec<String> {
@@ -568,6 +601,79 @@ mod tests {
             redactor.remote_value(&json!({"abcdef123": {"password": "x"}, "ok": 1})),
             json!({MASK: {"password": MASK}, "ok": 1})
         );
+    }
+
+    #[test]
+    fn a_secret_inside_a_longer_base64_text_is_hidden() {
+        let secret = "k3y+with/\u{e4}?>-0123456789";
+        let redactor = with(&[secret]);
+        for engine in [&STANDARD_NO_PAD, &URL_SAFE_NO_PAD] {
+            for before in ["", "x", "xx", "admin:", "someone:", "me:"] {
+                for after in ["", ".", "..", " and more"] {
+                    let text = engine.encode(format!("{before}{secret}{after}"));
+                    let shown = redactor.text(&text);
+                    let left = shown.replace(MASK, "").len();
+                    // Two characters at each edge hold bits of both.
+                    let others = (before.len() + after.len()) * 4 / 3 + 4;
+                    assert!(shown.contains(MASK) && left <= others, "{text}: {shown}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_part_of_a_base64_text_never_hides_harmless_text() {
+        // Shorter than 6 characters: only as a whole value, as always.
+        let redactor = with(&["dog"]);
+        for harmless in ["ZG9n and more", "xZG9nx", "RvZ", "Rv"] {
+            assert_eq!(redactor.text(harmless), harmless);
+        }
+        for secret in ["123456", "secret", "\u{e4}\u{e4}\u{e4}\u{e4}\u{e4}\u{e4}"] {
+            for engine in [&STANDARD_NO_PAD, &URL_SAFE_NO_PAD] {
+                let parts = inside_base64(secret, engine);
+                assert!(parts.iter().all(|part| part.len() >= 7), "{parts:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_passkey_in_an_announce_link_is_hidden() {
+        let redactor = with(&[]);
+        for (text, expected) in [
+            (
+                "Tracker https://t.example:443/abc123/announce failed",
+                "Tracker https://t.example:443/<redacted>/announce failed",
+            ),
+            (
+                "http://t.example/x/abc123/announce.php?a=1&b=2 end",
+                "http://t.example/<redacted>/announce.php?<redacted> end",
+            ),
+            (
+                "udp://t.example:6969/announce/abc123",
+                "udp://t.example:6969/announce/<redacted>",
+            ),
+            (
+                "magnet:?xt=urn:btih:aa&tr=http%3A%2F%2Ft.example%3A80%2Fabc123%2Fannounce&tr=http://o.example/abc123/announce",
+                "magnet:?xt=urn:btih:aa&tr=http%3A%2F%2Ft.example%3A80%2F<redacted>%2Fannounce&tr=http://o.example/<redacted>/announce",
+            ),
+        ] {
+            assert_eq!(redactor.text(text), expected);
+            assert_eq!(redactor.text(expected), expected);
+        }
+        // A secret that is known, or that has a name, was hidden before.
+        assert_eq!(
+            with(&["key-0123456789"])
+                .text("http://t.example/key-0123456789/announce?passkey=ab&x=1"),
+            "http://t.example/<redacted>/announce?<redacted>"
+        );
+        for harmless in [
+            "udp://t.example:1337/announce",
+            "http://jackett:9117/api/v2.0/indexers/one/results 400",
+            "https://news.example/announcements/12",
+            "They announce it at http://t.example/a/b",
+        ] {
+            assert_eq!(redactor.text(harmless), harmless);
+        }
     }
 
     #[test]

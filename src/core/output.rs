@@ -111,7 +111,7 @@ pub fn render_error(error: &Error, format: Format, redactor: &Redactor) -> Strin
     }
 }
 
-/// JSON leaves DEL, C1 and bidirectional characters as they are. A terminal would act on them.
+/// JSON leaves DEL, C1, bidirectional and invisible characters as they are. A terminal would act on them, or hide them.
 fn json_text(data: &Value, pretty: bool) -> String {
     let text = if pretty {
         format!("{data:#}")
@@ -124,8 +124,10 @@ fn json_text(data: &Value, pretty: bool) -> String {
     text.chars()
         .fold(String::with_capacity(text.len()), |mut out, character| {
             if is_unsafe(character) && character != '\n' {
-                // Every one of them is in the basic plane. Writing to a String can't fail.
-                let _ = write!(out, "\\u{:04x}", u32::from(character));
+                for unit in character.encode_utf16(&mut [0; 2]) {
+                    // Writing to a String can't fail.
+                    let _ = write!(out, "\\u{unit:04x}");
+                }
             } else {
                 out.push(character);
             }
@@ -133,9 +135,15 @@ fn json_text(data: &Value, pretty: bool) -> String {
         })
 }
 
+/// What a terminal acts on, and what nobody can see: a text for an agent could hide in it. U+200C and U+200D stay,
+/// although they are invisible too: Persian and some languages of India need them, and so do many emoji.
 fn is_unsafe(character: char) -> bool {
     character.is_control()
-        || matches!(character, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        || matches!(
+            character,
+            '\u{ad}' | '\u{61c}' | '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}'
+                | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{feff}' | '\u{e0000}'..='\u{e007f}'
+        )
 }
 
 /// Titles and log lines come from strangers. Control characters could rewrite the terminal.
@@ -161,6 +169,17 @@ const MOST_CHARACTERS: usize = 300;
 #[must_use]
 pub fn app_words(text: &str, redactor: &Redactor) -> String {
     first_words(&one_line(&shown_text(text, redactor)))
+}
+
+/// Names that an app gave, as the choices in a message. They never go into a hint: that is mediactl's own sentence, and
+/// an agent follows it. Each name is cut alone, so a long one can't push out the others.
+#[must_use]
+pub fn app_names<'n>(names: impl IntoIterator<Item = &'n str>, redactor: &Redactor) -> String {
+    let names: Vec<String> = names
+        .into_iter()
+        .map(|name| app_words(name, redactor))
+        .collect();
+    names.join(", ")
 }
 
 /// Like `app_words`, for a text that already went through a redactor that knows the secrets of every service. No secret
@@ -196,7 +215,13 @@ fn first_words(text: &str) -> String {
 #[must_use]
 pub fn without_links(text: &str, redactor: &Redactor) -> String {
     // An invisible character could hide the start of a link.
-    LINK.replace_all(&shown_text(text, redactor), |link: &Captures<'_>| {
+    cut_links(&shown_text(text, redactor))
+}
+
+/// `without_links` for a text that is clean and has no secret any more, such as a line of a log.
+#[must_use]
+pub fn cut_links(text: &str) -> String {
+    LINK.replace_all(text, |link: &Captures<'_>| {
         let url = Url::parse(&link[0]).ok();
         match url.as_ref().and_then(|url| Some((url, url.host_str()?))) {
             Some((url, host)) => format!("{}://{host}/...", url.scheme()),
@@ -369,8 +394,20 @@ mod tests {
     }
 
     #[test]
+    fn text_has_nothing_that_nobody_can_see() {
+        let hidden = "a\u{ad}\u{200b}\u{2060}\u{2064}\u{feff}\u{e0000}\u{e0041}\u{e007f}b";
+        assert_eq!(printable(hidden), "ab");
+        for needed in [
+            "\u{645}\u{6cc}\u{200c}\u{62e}\u{648}\u{627}\u{647}\u{645}",
+            "\u{1f468}\u{200d}\u{1f4bb}",
+        ] {
+            assert_eq!(printable(needed), needed);
+        }
+    }
+
+    #[test]
     fn json_escapes_what_a_terminal_would_act_on() {
-        let data = json!({"title": "a\u{9b}2J\u{202e}\u{1b}"});
+        let data = json!({"title": "a\u{9b}2J\u{202e}\u{1b}\u{200b}\u{e0041}"});
         for pretty in [false, true] {
             let text = json_text(&data, pretty);
             assert!(!text.replace('\n', "").contains(is_unsafe), "{text:?}");
