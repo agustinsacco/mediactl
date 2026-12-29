@@ -1,4 +1,4 @@
-//! `FlareSolverr`. It has no credential, and only `/` and `/health` are of use here.
+//! `FlareSolverr`. It has no credential, and only `/` is of use here.
 
 use serde::Deserialize;
 

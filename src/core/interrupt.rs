@@ -9,7 +9,7 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+use signal_hook::consts::{SIGCHLD, SIGHUP, SIGINT, SIGTERM};
 use signal_hook::flag;
 
 /// How long it takes at most to notice a signal.
@@ -22,6 +22,12 @@ static MAY_END: LazyLock<Arc<AtomicBool>> = LazyLock::new(|| Arc::new(AtomicBool
 static HOLDS: Mutex<usize> = Mutex::new(0);
 
 pub fn listen() -> io::Result<()> {
+    if may_ignore_children() {
+        // Ignoring it is inherited, and then the kernel reaps each program that mediactl starts, and its status is lost.
+        // The default action can't be set without unsafe code. A handler that does nothing useful is as good, and the
+        // programs that mediactl starts do not inherit it.
+        flag::register(SIGCHLD, Arc::default())?;
+    }
     let hangup = (!ignores_hangup()).then_some((SIGHUP, 129));
     for (signal, code) in [(SIGINT, 130), (SIGTERM, 143)].into_iter().chain(hangup) {
         // The order counts: `Hold::release` allows the end first and then looks at the code, so no signal is lost.
@@ -43,6 +49,12 @@ fn ignores_hangup() -> bool {
         // terminal. The design says what this means without nohup.
         Err(_) => !io::stdout().is_terminal() && !io::stderr().is_terminal(),
     }
+}
+
+/// macOS does not tell, so there the answer is yes.
+fn may_ignore_children() -> bool {
+    std::fs::read_to_string("/proc/self/status")
+        .map_or(true, |status| has_ignored(&status, SIGCHLD))
 }
 
 /// Reads the line `SigIgn:` of `/proc/self/status`: a hexadecimal number with one bit for each signal.

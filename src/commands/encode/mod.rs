@@ -3,6 +3,7 @@
 mod control;
 mod errors;
 mod guard;
+mod retry;
 mod status;
 
 pub use errors::{FailedEncode, failed_since};
@@ -64,6 +65,14 @@ pub const METADATA: &[CommandMeta] = &[
         example: &["YcZ90Sr"],
     },
     CommandMeta {
+        name: "encode retry",
+        description: "Queue a file again whose encode failed. Takes the id or the file of an item of `encode errors`. It changes nothing for a file that is not in error, that Tdarr works on, or that is not in the library",
+        mutating: true,
+        scope: TDARR,
+        output: Output::Object(retry::OUTPUT),
+        example: &["YcZ90Sr"],
+    },
+    CommandMeta {
         name: "encode guard",
         description: "Keep one Tdarr node idle while Plex transcodes: one pass, or a loop with --watch. [guard] in the config names the services and the node. It controls only that node, and never undoes a pause that it did not make. Without --watch, run it every minute",
         mutating: true,
@@ -88,6 +97,7 @@ enum EncodeCommand {
     Resume(OneService),
     Errors(ErrorsArgs),
     Job(JobArgs),
+    Retry(RetryArgs),
     Guard(guard::Args),
 }
 
@@ -103,12 +113,22 @@ struct ErrorsArgs {
 
 #[derive(Debug, clap::Args)]
 struct JobArgs {
+    // An ID of Tdarr can start with a hyphen.
     /// The ID of the job, from `encode errors`
-    #[arg(value_name = "ID")]
+    #[arg(value_name = "ID", allow_hyphen_values = true)]
     id: String,
     /// The whole report
     #[arg(long)]
     full: bool,
+    #[command(flatten)]
+    scope: OneService,
+}
+
+#[derive(Debug, clap::Args)]
+struct RetryArgs {
+    /// The id or the file, from `encode errors`
+    #[arg(value_name = "ID_OR_FILE", allow_hyphen_values = true)]
+    item: String,
     #[command(flatten)]
     scope: OneService,
 }
@@ -130,6 +150,10 @@ pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
                 &args.id,
                 args.full,
             )
+        }
+        EncodeCommand::Retry(args) => {
+            let service = selected(&args.scope, runtime)?;
+            retry::run(&TdarrClient::new(runtime, service)?, &args.item)
         }
         EncodeCommand::Guard(args) => guard::run(args, runtime),
     }

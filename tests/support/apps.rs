@@ -4,6 +4,7 @@ use std::sync::Mutex;
 
 use serde_json::{Value, json};
 
+use super::home::service_config;
 use super::server::{FakeApp, Reply, Seen};
 
 pub const RADARR_KEY: &str = "radarr-key-0123456789abcdef";
@@ -23,6 +24,11 @@ pub const SECRETS: &[&str] = &[
     TRANSMISSION_PASSWORD,
     "cookie-0123456789",
 ];
+
+pub fn transmission_config(url: &str, password: &str) -> String {
+    let login = format!("username = \"admin\"\npassword = \"{password}\"");
+    service_config("transmission", &format!("{url}/transmission/rpc"), &login)
+}
 
 pub fn arr(app: &'static str) -> FakeApp {
     FakeApp::start(move |request| arr_reply(app, request))
@@ -69,6 +75,18 @@ pub fn arr_reply(app: &str, request: &Seen) -> Reply {
         }
         _ => Reply::json(&json!({"message": "NotFound"})).status(404),
     }
+}
+
+/// An old Transmission without a login that has these torrents.
+pub fn transmission_with(torrents: Value) -> FakeApp {
+    FakeApp::start(move |request| {
+        let session = "session-0000000000000001";
+        if request.header("x-transmission-session-id") != Some(session) {
+            return Reply::text(409, "").header("X-Transmission-Session-Id", session);
+        }
+        assert_eq!(request.json()["method"], "torrent-get");
+        Reply::json(&json!({"result": "success", "arguments": {"torrents": torrents}}))
+    })
 }
 
 /// `is_json_rpc`: version 4.1 or later. The session ID changes after `calls_per_session` calls.

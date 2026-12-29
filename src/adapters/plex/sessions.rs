@@ -3,7 +3,7 @@
 use serde::Deserialize;
 
 use super::library::Item;
-use super::{PlexClient, container};
+use super::{PlexClient, Sessions, container};
 use crate::core::error::Result;
 
 #[derive(Debug, Clone, Deserialize)]
@@ -48,19 +48,21 @@ struct Connection {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Decisions {
+pub(super) struct Decisions {
     video_decision: Option<String>,
     audio_decision: Option<String>,
 }
 
-#[derive(Deserialize)]
-struct Streams {
-    #[serde(rename = "Metadata", default)]
-    items: Vec<Stream>,
+impl Decisions {
+    /// One of `DECISIONS`, or `None` when Plex does not say it.
+    pub(super) fn video(&self) -> Option<&'static str> {
+        decision(self.video_decision.as_deref())
+    }
 }
 
 pub const ROUTES: &[&str] = &["lan", "wan", "relay"];
-pub const DECISIONS: &[&str] = &["direct_play", "copy", "transcode"];
+pub const DECISIONS: &[&str] = &["direct_play", "copy", TRANSCODE];
+pub(super) const TRANSCODE: &str = "transcode";
 
 impl Stream {
     #[must_use]
@@ -101,7 +103,7 @@ impl Stream {
         match &self.transcode {
             None if is_track => None,
             None => Some("direct_play"),
-            Some(decisions) => decision(decisions.video_decision.as_deref()),
+            Some(decisions) => decisions.video(),
         }
     }
 
@@ -124,6 +126,6 @@ fn decision(word: Option<&str>) -> Option<&'static str> {
 
 impl PlexClient {
     pub fn streams(&self) -> Result<Vec<Stream>> {
-        Ok(container::<Streams>(self.read("/status/sessions"))?.items)
+        Ok(container::<Sessions<Stream>>(self.read("/status/sessions"))?.items)
     }
 }

@@ -1,11 +1,13 @@
 use clap::ValueEnum;
 use serde_json::{Value, json};
 
+use super::files::{self, FilterArgs, Replacement};
 use super::meta::{CHANGED, CommandMeta, Field, Output, PROBLEM, Scope, field};
 use super::releases::{self, Grab};
 use super::{Limit, OneService, connect_arr, problem_text, profile_name, titled};
 use crate::adapters::arr::ArrClient;
-use crate::adapters::arr::library::{Addition, Show};
+use crate::adapters::arr::files::{FileKind, MediaFile};
+use crate::adapters::arr::library::{Addition, Episode, Show, episode_search};
 use crate::adapters::arr::releases::SearchFor;
 use crate::core::app::App;
 use crate::core::error::{Error, ErrorKind, Result};
@@ -107,6 +109,25 @@ pub const METADATA: &[CommandMeta] = &[
         scope: Scope::One(APPS),
         output: Output::Object(MONITORED),
         example: &["3", "2"],
+    },
+    CommandMeta {
+        name: "show files",
+        description: "List the episode files of one show or season. The filters find bad sources, wrong languages and large files, and all of them must fit. Three requests to Sonarr for a show, whatever its size",
+        mutating: false,
+        scope: Scope::One(APPS),
+        output: Output::List {
+            item: FILE,
+            also: &[],
+        },
+        example: &["3", "1", "--without-language", "English"],
+    },
+    CommandMeta {
+        name: "show replace",
+        description: "Delete the file of one episode, block its release and search for another one. Without --yes it changes nothing: it shows the file and ends with exit code 11. To keep the old file until a better one is there, use `show releases` and `show grab`",
+        mutating: true,
+        scope: Scope::One(APPS),
+        output: Output::Object(REPLACED),
+        example: &["3", "1", "5", "--yes", "345"],
     },
 ];
 
@@ -222,6 +243,51 @@ const MONITORED: &[Field] = &[
     PROBLEM,
 ];
 
+const FILE_EPISODES: Field = field(
+    "episodes",
+    "array",
+    "The numbers of all episodes in the file. Often one",
+);
+
+const FILE: &[Field] = &[
+    files::FILE_ID,
+    field("season", "integer|null", "0 holds the specials"),
+    FILE_EPISODES,
+    field("size_bytes", "integer|null", "The size of the file"),
+    files::QUALITY,
+    files::LANGUAGES,
+    files::VIDEO_CODEC,
+    files::RESOLUTION,
+    files::CUTOFF_MET,
+    field("path", "string|null", "The file, as Sonarr sees it"),
+];
+
+const REPLACED: &[Field] = &[
+    SERVICE,
+    field("id", "integer", "The ID of the show in Sonarr"),
+    TITLE,
+    field("season", "integer", "0 holds the specials"),
+    FILE_EPISODES,
+    files::REPLACED_FILE,
+    files::REPLACED_PATH,
+    files::REPLACED_SIZE,
+    files::QUALITY,
+    files::LANGUAGES,
+    files::VIDEO_CODEC,
+    files::RESOLUTION,
+    files::CUTOFF_MET,
+    files::EXTRA_FILES,
+    files::RECYCLE_BIN,
+    files::UNMONITORS,
+    files::RELEASE,
+    CHANGED,
+    files::DELETED,
+    files::BLOCKLISTED,
+    files::SEARCH_STARTED,
+    files::COMMAND_ID,
+    PROBLEM,
+];
+
 /// Find, add, search and download shows with Sonarr
 #[derive(Debug, clap::Args)]
 pub struct Args {
@@ -238,6 +304,8 @@ enum ShowCommand {
     Releases(Releases),
     Grab(Grab),
     Monitor(Monitor),
+    Files(Files),
+    Replace(Replace),
 }
 
 #[derive(Debug, clap::Args)]
@@ -345,6 +413,35 @@ struct Monitor {
     scope: OneService,
 }
 
+#[derive(Debug, clap::Args)]
+struct Files {
+    /// The ID in Sonarr, from `show list`
+    id: u32,
+    /// Only this season. 0 holds the specials
+    season: Option<u32>,
+    #[command(flatten)]
+    filter: FilterArgs,
+    #[command(flatten)]
+    limit: Limit<LIST_LIMIT>,
+    #[command(flatten)]
+    scope: OneService,
+}
+
+#[derive(Debug, clap::Args)]
+struct Replace {
+    /// The ID in Sonarr, from `show list`
+    id: u32,
+    /// The season. 0 holds the specials
+    season: u32,
+    /// The number of the episode in the season
+    episode: u32,
+    /// Delete this file. The ID comes from the same command without --yes
+    #[arg(long, value_name = "FILE_ID")]
+    yes: Option<u32>,
+    #[command(flatten)]
+    scope: OneService,
+}
+
 pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
     match &args.command {
         ShowCommand::Find(args) => find(args, &connect_arr(APPS, &args.scope, runtime)?.1),
@@ -354,6 +451,10 @@ pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
         ShowCommand::Releases(args) => list_releases(args, runtime),
         ShowCommand::Grab(args) => releases::grab(args, App::Sonarr, runtime),
         ShowCommand::Monitor(args) => monitor(args, &connect_arr(APPS, &args.scope, runtime)?.1),
+        ShowCommand::Files(args) => list_files(args, &connect_arr(APPS, &args.scope, runtime)?.1),
+        ShowCommand::Replace(args) => {
+            replace(args, &connect_arr(APPS, &args.scope, runtime)?.1, runtime)
+        }
     }
 }
 
@@ -645,4 +746,137 @@ fn monitor(args: &Monitor, client: &ArrClient) -> Result<Outcome> {
     )
     .with_hint("Run the same command again.");
     Ok(Outcome::new(data, text).with_error(partial))
+}
+
+fn list_files(args: &Files, client: &ArrClient) -> Result<Outcome> {
+    let filter = args.filter.choose(client)?;
+    let show = client.show(args.id)?;
+    if let Some(season) = args.season {
+        show.season(season)?;
+    }
+    let episodes = client.show_episodes(show.id)?;
+    let mut found: Vec<(MediaFile, Vec<u32>)> = client
+        .show_files(show.id)?
+        .into_iter()
+        .filter(|file| args.season.is_none() || file.season_number == args.season)
+        .filter(|file| filter.keeps(file))
+        .map(|file| {
+            let numbers = numbers_of(&episodes, file.id);
+            (file, numbers)
+        })
+        .collect();
+    found.sort_by(|(a, first), (b, second)| {
+        (a.season_number, first, a.id).cmp(&(b.season_number, second, b.id))
+    });
+    let (found, total) = args.limit.cut(found);
+    let mut items = Vec::new();
+    let mut rows = Vec::new();
+    for (file, numbers) in &found {
+        let mut item = json!({
+            "season": file.season_number,
+            "episodes": numbers,
+            "size_bytes": file.size,
+            "path": file.path,
+        });
+        files::add_facts(&mut item, Some(file));
+        items.push(item);
+        let [quality, codec, languages] = files::fact_cells(Some(file));
+        rows.push(vec![
+            format!("file={}", file.id),
+            file.season_number
+                .map_or_else(|| "-".to_owned(), |season| episode_code(season, numbers)),
+            file.size.map_or_else(|| "-".to_owned(), human_bytes),
+            quality,
+            codec,
+            languages,
+            file.path.clone().unwrap_or_else(|| "-".to_owned()),
+        ]);
+    }
+    Ok(Outcome::new(
+        list(items, total),
+        super::rows_text(&rows, total, "No files"),
+    ))
+}
+
+fn numbers_of(episodes: &[Episode], file_id: u32) -> Vec<u32> {
+    let mut numbers: Vec<u32> = episodes
+        .iter()
+        .filter(|episode| episode.episode_file_id == file_id)
+        .map(|episode| episode.episode_number)
+        .collect();
+    numbers.sort_unstable();
+    numbers
+}
+
+/// `S01E03`, and `S01E03E04` for a file with two episodes.
+fn episode_code(season: u32, numbers: &[u32]) -> String {
+    numbers
+        .iter()
+        .fold(format!("S{season:02}"), |code, number| {
+            format!("{code}E{number:02}")
+        })
+}
+
+fn replace(args: &Replace, client: &ArrClient, runtime: &Runtime<'_>) -> Result<Outcome> {
+    let show = client.show(args.id)?;
+    let (name, season) = (client.name(), args.season);
+    let (wanted, mut same_file) = client.episode_and_season(&show, season, args.episode)?;
+    if wanted.episode_file_id == 0 {
+        return Err(Error::new(
+            ErrorKind::NotFound,
+            format!(
+                "{} {} has no file, so there is nothing to replace",
+                show.title,
+                episode_code(season, &[args.episode])
+            ),
+        )
+        .with_hint(format!(
+            "Search for it: {}",
+            search_command(show.id, season, &[args.episode], name)
+        )));
+    }
+    same_file.retain(|episode| episode.episode_file_id == wanted.episode_file_id);
+    let numbers = numbers_of(&same_file, wanted.episode_file_id);
+    let ids: Vec<u32> = same_file.iter().map(|episode| episode.id).collect();
+    let mut shown = format!(
+        "{} {}",
+        titled(&show.title, show.year),
+        episode_code(season, &numbers)
+    );
+    if numbers.len() > 1 {
+        shown.push_str(". It holds all these episodes, and all are searched again");
+    }
+    let target = Replacement {
+        client,
+        kind: FileKind::Episode,
+        file: &client.episode_file(wanted.episode_file_id)?,
+        extra_files: None,
+        release: client.episode_release(show.id, season, wanted.episode_file_id, &ids)?,
+        monitored: show.monitored && same_file.iter().all(|episode| episode.monitored),
+        item: json!({
+            "id": show.id,
+            "title": show.title,
+            "season": season,
+            "episodes": numbers,
+        }),
+        shown,
+        look: format!(
+            "mediactl show replace {} {season} {} --service {name}",
+            show.id, args.episode
+        ),
+        search: episode_search(&ids),
+        search_command: search_command(show.id, season, &numbers, name),
+    };
+    files::replace(&target, args.yes, runtime)
+}
+
+/// `show search` takes one episode, so several episodes need several commands.
+fn search_command(show_id: u32, season: u32, numbers: &[u32], service: &str) -> String {
+    let commands: Vec<String> = numbers
+        .iter()
+        .map(|number| {
+            format!("mediactl show search {show_id} {season} {number} --service {service}")
+        })
+        .collect();
+    commands.join(" and ")
 }

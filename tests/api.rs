@@ -9,14 +9,8 @@ use support::apps::{
 use support::home::write;
 use support::{FakeApp, Home, Reply};
 
-fn home(name: &str, url: &str, secrets: &str) -> Home {
-    Home::with_config(&format!(
-        "[services.{name}]\nurl = \"{url}\"\ntimeout_seconds = 1\n{secrets}\n"
-    ))
-}
-
 fn radarr(app: &FakeApp) -> Home {
-    home("radarr", &app.url, &format!("api_key = \"{RADARR_KEY}\""))
+    Home::with_service("radarr", &app.url, &format!("api_key = \"{RADARR_KEY}\""))
 }
 
 /// Radarr shows the key of Jackett in the address of an indexer, for example.
@@ -30,6 +24,118 @@ fn an_answer_does_not_show_the_secret_of_another_service() {
     ));
     let run = home.run(&["api", "radarr", "indexer"]);
     assert_eq!(run.json["note"], "see /x/<redacted>/feed");
+}
+
+/// Each service has a command for its secret that leaves a file when it runs.
+#[test]
+fn read_only_refuses_before_a_secret_is_read_and_before_anything_is_sent() {
+    let app = echo();
+    let apps = [
+        ("radarr", "api_key"),
+        ("sonarr", "api_key"),
+        ("jackett", "api_key"),
+        ("plex", "token"),
+        ("tdarr", "api_key"),
+        ("transmission", "password"),
+    ];
+    let with_secret = apps.map(|(name, field)| {
+        format!(
+            "[services.{name}]\nurl = \"{}\"\n{field} = {{ command = [\"give-secret\"] }}\n",
+            app.url
+        )
+    });
+    let config = format!(
+        "[services.flaresolverr]\nurl = \"{}\"\n{}",
+        app.url,
+        with_secret.concat()
+    );
+    let home = Home::with_config(&config);
+    home.add_program("give-secret", "touch \"$0.ran\"; echo some-secret-value");
+    let ran = home.directory.path().join("bin/give-secret.ran");
+    for argv in [
+        &["plex", "library/sections/1/refresh"][..],
+        &["plex", "library/metadata/1?checkFiles=1"],
+        &["radarr", "indexer/test"],
+        &["radarr", "movie/%2e%2e/command"],
+        &["radarr", "movie", "-X", "DELETE"],
+        &["radarr", "command", "-d", "{\"name\": \"RescanMovie\"}"],
+        &["sonarr", "//series"],
+        &["jackett", "api/v2.0/indexers/all/results/torznab?t=search"],
+        &["transmission", "session-set", "-d", "{}"],
+        &[
+            "tdarr",
+            "cruddb",
+            "-d",
+            "{\"data\": {\"collection\": \"FileJSONDB\", \"mode\": \"removeAll\"}}",
+        ],
+        &["flaresolverr", "v1", "-d", "{\"cmd\": \"sessions.create\"}"],
+        // The file is not even opened.
+        &["radarr", "command", "-d", "@no-such-file"],
+    ] {
+        // The option counts wherever it stands.
+        for before in [true, false] {
+            let argv = if before {
+                [&["api", "--read-only"], argv].concat()
+            } else {
+                [&["api"], argv, &["--read-only"]].concat()
+            };
+            let run = home.run(&argv);
+            assert_eq!(run.kind(), "usage", "{argv:?}");
+            assert!(run.err.contains("--read-only refused"), "{}", run.err);
+        }
+    }
+    assert!(!ran.exists(), "a secret was read");
+    assert_eq!(app.lines(), Vec::<String>::new());
+}
+
+#[test]
+fn read_only_sends_what_is_known_to_read() {
+    let app = echo();
+    let run = radarr(&app).run(&["api", "--read-only", "radarr", "movie?tmdbId=603"]);
+    assert_eq!((run.code, &run.json["ok"]), (0, &json!(true)));
+    let tdarr = Home::with_service("tdarr", &app.url, &format!("api_key = \"{TDARR_KEY}\""));
+    let body = "{\"data\": {\"collection\": \"FileJSONDB\", \"mode\": \"getAll\"}}";
+    let run = tdarr.run(&["api", "tdarr", "cruddb", "--read-only", "-d", body]);
+    assert_eq!(run.code, 0, "{}", run.err);
+    assert_eq!(
+        app.lines(),
+        [
+            "GET /api/v3/movie?tmdbId=603".to_owned(),
+            "POST /api/v2/cruddb {\"data\":{\"collection\":\"FileJSONDB\",\"mode\":\"getAll\"}}"
+                .to_owned(),
+        ]
+    );
+
+    let transmission = apps::transmission(true, 9);
+    let url = format!("{}/transmission/rpc", transmission.url);
+    let login = format!("username = \"admin\"\npassword = \"{TRANSMISSION_PASSWORD}\"");
+    let run = Home::with_service("transmission", &url, &login).run(&[
+        "api",
+        "transmission",
+        "session-get",
+        "--read-only",
+        "-d",
+        "{\"fields\": [\"version\"]}",
+    ]);
+    assert_eq!(run.code, 0, "{}", run.err);
+}
+
+/// It could be the file with the secrets, and `--read-only` runs without a question.
+#[test]
+fn a_read_only_call_sends_no_file() {
+    let app = apps::tdarr(false);
+    let home = Home::with_service("tdarr", &app.url, "");
+    let run = home.run(&[
+        "api",
+        "tdarr",
+        "client/jobs",
+        "--read-only",
+        "-d",
+        "@config.toml",
+    ]);
+    assert_eq!(run.code, 2, "{}", run.err);
+    assert!(run.err.contains("takes no file"), "{}", run.err);
+    assert!(app.lines().is_empty(), "{:?}", app.lines());
 }
 
 fn echo() -> FakeApp {
@@ -104,7 +210,7 @@ fn each_app_gets_its_path_and_its_credential() {
         ),
     ] {
         let app = echo();
-        let run = home(name, &app.url, &secret).run(&["api", name, path]);
+        let run = Home::with_service(name, &app.url, &secret).run(&["api", name, path]);
         assert_eq!(
             (run.code, &run.json),
             (0, &json!({"ok": true})),
@@ -208,7 +314,7 @@ fn a_secret_with_special_characters_is_hidden_in_every_form() {
     ];
     let answer = json!({ "log": forms, "kept": "ordinary" });
     let app = FakeApp::start(move |_| Reply::json(&answer));
-    let home = home(
+    let home = Home::with_service(
         "flaresolverr",
         &app.url,
         "headers = { X-Pass = { file = \"pass\" } }",
@@ -259,8 +365,17 @@ fn a_failure_has_its_kind_and_is_never_tried_again() {
         assert_eq!(run.kind(), kind);
         assert_eq!(run.out, "");
         assert_eq!(app.seen().len(), 1, "{kind}");
+        // No command of mediactl shows what a raw call did.
+        assert_eq!(
+            run.err.contains("Look in radarr before you try again."),
+            kind == "unknown_outcome"
+        );
+        assert_eq!(
+            run.err.contains("mediactl secret set radarr."),
+            kind == "auth"
+        );
     }
-    let run = home("radarr", "http://127.0.0.1:1", "api_key = \"abcdef\"")
+    let run = Home::with_service("radarr", "http://127.0.0.1:1", "api_key = \"abcdef\"")
         .run(&["api", "radarr", "x", "-X", "POST"]);
     assert_eq!(run.kind(), "unreachable", "nothing was sent");
 }
@@ -269,7 +384,7 @@ fn a_failure_has_its_kind_and_is_never_tried_again() {
 fn transmission_takes_an_rpc_method() {
     let app = apps::transmission(true, 9);
     let secrets = format!("username = \"admin\"\npassword = \"{TRANSMISSION_PASSWORD}\"");
-    let home = home(
+    let home = Home::with_service(
         "transmission",
         &format!("{}/transmission/rpc", app.url),
         &secrets,
@@ -312,7 +427,7 @@ fn transmission_takes_an_rpc_method() {
 #[test]
 fn jackett_gets_its_key_in_the_query() {
     let app = apps::jackett();
-    let home = home("jackett", &app.url, &format!("api_key = \"{JACKETT_KEY}\""));
+    let home = Home::with_service("jackett", &app.url, &format!("api_key = \"{JACKETT_KEY}\""));
     let path = "/api/v2.0/indexers/all/results/torznab/api?t=indexers";
     let run = home.run(&["api", "jackett", path]);
     assert!(run.json["body"].as_str().unwrap().contains("<indexer id="));
@@ -328,7 +443,7 @@ fn jackett_gets_its_key_in_the_query() {
 #[test]
 fn a_plex_path_that_starts_with_a_colon_works() {
     let app = echo();
-    let home = home("plex", &app.url, &format!("token = \"{PLEX_TOKEN}\""));
+    let home = Home::with_service("plex", &app.url, &format!("token = \"{PLEX_TOKEN}\""));
     for path in [":/prefs", "/:/prefs", ":/timeline?ratingKey=1"] {
         assert_eq!(home.run(&["api", "plex", path]).code, 0, "{path}");
     }
@@ -346,7 +461,7 @@ fn a_plex_path_that_starts_with_a_colon_works() {
 fn the_management_api_of_jackett_gets_the_login() {
     let app = apps::jackett();
     let secrets = format!("api_key = \"{JACKETT_KEY}\"\nadmin_password = \"{ADMIN_PASSWORD}\"");
-    let admin = home("jackett", &app.url, &secrets);
+    let admin = Home::with_service("jackett", &app.url, &secrets);
     for path in ["api/v2.0/server/config", "/api/v2.0/server/config"] {
         let run = admin.run(&["api", "jackett", path]);
         assert_eq!(
@@ -371,7 +486,7 @@ fn a_missing_jackett_password_is_named() {
     let locked = apps::jackett();
     let closed = FakeApp::start(|_| Reply::text(401, ""));
     for app in [&locked, &closed] {
-        let home = home("jackett", &app.url, &format!("api_key = \"{JACKETT_KEY}\""));
+        let home = Home::with_service("jackett", &app.url, &format!("api_key = \"{JACKETT_KEY}\""));
         let run = home.run(&["api", "jackett", "api/v2.0/server/config"]);
         assert_eq!(run.kind(), "not_configured");
         assert!(
@@ -385,7 +500,7 @@ fn a_missing_jackett_password_is_named() {
 #[test]
 fn a_jackett_without_a_password_needs_none() {
     let app = apps::open_jackett();
-    let home = home("jackett", &app.url, &format!("api_key = \"{JACKETT_KEY}\""));
+    let home = Home::with_service("jackett", &app.url, &format!("api_key = \"{JACKETT_KEY}\""));
     let run = home.run(&["api", "jackett", "api/v2.0/server/config"]);
     assert_eq!(run.json["app_version"], "0.22.1000", "{}", run.err);
 }

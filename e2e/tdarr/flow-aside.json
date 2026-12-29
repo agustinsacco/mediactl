@@ -1,0 +1,123 @@
+{
+  "_id": "lab-flow-aside",
+  "name": "Lab Flow Aside",
+  "description": "Checks the new file, moves the original out of the library, and then replaces it. Slow, so that a test can look into each step.",
+  "tags": "",
+  "flowPlugins": [
+    {
+      "name": "Input File",
+      "sourceRepo": "Community",
+      "pluginName": "inputFile",
+      "version": "1.0.0",
+      "id": "lab-input",
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "name": "Run Classic Transcode Plugin",
+      "sourceRepo": "Community",
+      "pluginName": "runClassicTranscodePlugin",
+      "version": "1.0.0",
+      "id": "lab-encode",
+      "position": {
+        "x": 0,
+        "y": 100
+      },
+      "inputsDB": {
+        "pluginSourceId": "Local:Tdarr_Plugin_lab1_Encode"
+      }
+    },
+    {
+      "name": "Check the new file",
+      "sourceRepo": "Community",
+      "pluginName": "customFunction",
+      "version": "1.0.0",
+      "id": "lab-check",
+      "position": {
+        "x": 0,
+        "y": 200
+      },
+      "inputsDB": {
+        "code": "module.exports = async (args) => {\n  await new Promise((done) => setTimeout(done, 30000));\n  return { outputFileObj: args.inputFileObj, outputNumber: 1, variables: args.variables };\n};"
+      }
+    },
+    {
+      "name": "Move the original aside",
+      "sourceRepo": "Community",
+      "pluginName": "customFunction",
+      "version": "1.0.0",
+      "id": "lab-aside",
+      "position": {
+        "x": 0,
+        "y": 300
+      },
+      "inputsDB": {
+        "code": "module.exports = async (args) => {\n  const fs = require('fs');\n  const place = args.originalLibraryFile._id;\n  const held = `/media/tdarr/holding/${place.split('/').pop()}.held`;\n  fs.mkdirSync('/media/tdarr/holding', { recursive: true });\n  fs.renameSync(place, held);\n  await new Promise((done) => setTimeout(done, 40000));\n  return { outputFileObj: args.inputFileObj, outputNumber: 1, variables: args.variables };\n};"
+      }
+    },
+    {
+      "name": "Replace Original File",
+      "sourceRepo": "Community",
+      "pluginName": "replaceOriginalFile",
+      "version": "1.0.0",
+      "id": "lab-replace",
+      "position": {
+        "x": 0,
+        "y": 400
+      }
+    },
+    {
+      "name": "Put the original back",
+      "sourceRepo": "Community",
+      "pluginName": "customFunction",
+      "version": "1.0.0",
+      "id": "lab-back",
+      "position": {
+        "x": 0,
+        "y": 500
+      },
+      "inputsDB": {
+        "code": "module.exports = async (args) => {\n  const fs = require('fs');\n  const place = args.originalLibraryFile._id;\n  const held = `/media/tdarr/holding/${place.split('/').pop()}.held`;\n  fs.renameSync(held, place);\n  return { outputFileObj: args.inputFileObj, outputNumber: 1, variables: args.variables };\n};"
+      }
+    }
+  ],
+  "flowEdges": [
+    {
+      "source": "lab-input",
+      "sourceHandle": "1",
+      "target": "lab-encode",
+      "targetHandle": null,
+      "id": "lab-edge-1"
+    },
+    {
+      "source": "lab-encode",
+      "sourceHandle": "1",
+      "target": "lab-check",
+      "targetHandle": null,
+      "id": "lab-edge-2"
+    },
+    {
+      "source": "lab-check",
+      "sourceHandle": "1",
+      "target": "lab-aside",
+      "targetHandle": null,
+      "id": "lab-edge-3"
+    },
+    {
+      "source": "lab-aside",
+      "sourceHandle": "1",
+      "target": "lab-replace",
+      "targetHandle": null,
+      "id": "lab-edge-4"
+    },
+    {
+      "source": "lab-replace",
+      "sourceHandle": "err1",
+      "target": "lab-back",
+      "targetHandle": null,
+      "id": "lab-edge-5"
+    }
+  ]
+}

@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use nix::sys::signal::{Signal, killpg};
 use nix::unistd::Pid;
 
-use super::error::{Error, Result};
+use super::error::{Error, ErrorKind, Result};
 use super::files::Env;
 use super::interrupt::{self, Hold};
 
@@ -27,6 +27,7 @@ const KILL_PAUSES: [Duration; 2] = [Duration::from_millis(2), Duration::from_mil
 pub struct ChildSpec<'a> {
     /// The program and its arguments, exactly as they are passed on.
     pub argv: &'a [String],
+    /// `Runtime::child_env`, except for the command of a secret.
     pub env: &'a Env,
     /// `./script` in a config means a file beside the config, never one in the current directory.
     pub config_dir: &'a Path,
@@ -139,7 +140,8 @@ pub fn run_until(
     if pipes_closed {
         let is_interrupted = || interrupt::exit_code().is_some();
         match group.wait_until(deadline, is_interrupted) {
-            Some(status) => output.exit = exit_of(status),
+            Some(Ok(status)) => output.exit = exit_of(status),
+            Some(Err(_)) => return Err(ended_without_status(spec)),
             None if is_interrupted() => return Err(interrupted()),
             None => {}
         }
@@ -159,6 +161,15 @@ fn exit_of(status: ExitStatus) -> Exit {
         (Some(code), _) => Exit::Code(code),
         (None, signal) => Exit::Signal(signal.unwrap_or_default()),
     }
+}
+
+/// `interrupt::listen` prevents it. Without a status nobody knows whether the program worked.
+fn ended_without_status(spec: &ChildSpec<'_>) -> Error {
+    let program = spec.argv.first().map_or("", String::as_str);
+    Error::new(
+        ErrorKind::BadResponse,
+        format!("{program} ended, but the system did not tell how"),
+    )
 }
 
 fn interrupted() -> Error {
@@ -232,12 +243,18 @@ impl Group {
         }
     }
 
-    fn wait_until(&mut self, deadline: Instant, give_up: impl Fn() -> bool) -> Option<ExitStatus> {
+    /// `None` while it runs. An error means that somebody else reaped it, for example the kernel when SIGCHLD is ignored.
+    /// Then its ID can belong to another program, so it gets no signal any more.
+    fn wait_until(
+        &mut self,
+        deadline: Instant,
+        give_up: impl Fn() -> bool,
+    ) -> Option<io::Result<ExitStatus>> {
         let mut pause = Duration::from_millis(1);
         loop {
-            if let Ok(Some(status)) = self.child.try_wait() {
+            if let Some(ended) = self.child.try_wait().transpose() {
                 self.ended = true;
-                return Some(status);
+                return Some(ended);
             }
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() || give_up() {
@@ -444,6 +461,26 @@ mod tests {
         for mut process in late {
             assert_eq!(exit_of(process.wait().unwrap()), Exit::Signal(9));
         }
+    }
+
+    /// Like a kernel that reaps it because SIGCHLD is ignored.
+    #[test]
+    fn a_program_that_somebody_else_reaped_has_ended_and_gets_no_signal() {
+        let mut group = Group::start(&ChildSpec {
+            argv: &["/bin/sh", "-c", "exit 0"].map(String::from),
+            env: &Env::default(),
+            config_dir: Path::new("/"),
+            timeout: Duration::from_secs(20),
+            max_output_bytes: 0,
+        })
+        .unwrap();
+        let id = Pid::from_raw(i32::try_from(group.child.id()).unwrap());
+        nix::sys::wait::waitpid(id, None).unwrap();
+        let started = Instant::now();
+        let ended = group.wait_until(started + Duration::from_secs(20), || false);
+        assert!(matches!(ended, Some(Err(_))), "{ended:?}");
+        assert!(started.elapsed() < Duration::from_secs(10));
+        assert!(group.ended, "a drop would send a signal");
     }
 
     #[test]

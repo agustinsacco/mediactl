@@ -2,19 +2,13 @@
 
 mod support;
 
-use std::net::TcpListener;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use jiff::{Timestamp, ToSpan as _};
 use serde_json::{Value, json};
 use support::apps::{self, TRANSMISSION_PASSWORD};
 use support::library::{Library, VERSIONS, home, queue_id, recorded, recorded_json, writes};
-use support::{Clock, FakeApp, Home, Input, Reply};
-
-fn unused_address() -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    format!("http://{}", listener.local_addr().unwrap())
-}
+use support::{CLOSED_ADDRESS, Clock, FakeApp, Home, Input, Reply};
 
 fn both(version: &'static str) -> (FakeApp, FakeApp, Home) {
     let (radarr, sonarr) = (
@@ -48,8 +42,8 @@ fn one_broken_service_does_not_hide_the_other() {
             let bad = reply.map(|reply| FakeApp::start(move |_| reply.clone()));
             let address = bad
                 .as_ref()
-                .map_or_else(unused_address, |fake| fake.url.clone());
-            let mixed = home(&[("radarr", &good.url), ("sonarr", &address)]);
+                .map_or(CLOSED_ADDRESS, |fake| fake.url.as_str());
+            let mixed = home(&[("radarr", &good.url), ("sonarr", address)]);
             let run = mixed.run(argv);
             assert_eq!(run.code, 0, "{argv:?} {kind}: {}", run.err);
             assert_ne!(run.json["items"], json!([]));
@@ -116,7 +110,7 @@ fn queue_shows_the_stuck_download_first_with_its_reason() {
         assert_eq!(
             text,
             format!(
-                "radarr  id={id}  importPending  100%  eta=-  Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT.mkv\n  ! {}\n  ! Sample\n1 of 3. Add --limit for more\n",
+                "radarr  id={id}  import_blocked  100%  eta=-  Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT.mkv\n  ! {}\n  ! Sample\n2 downloading, 1 import_blocked\n1 of 3. Add --limit for more\n",
                 first[0]
             )
         );
@@ -780,9 +774,7 @@ fn an_indexer_test_without_an_answer_is_not_hidden_by_the_other_service() {
 }
 
 fn transmission_home(url: &str) -> Home {
-    Home::with_config(&format!(
-        "[services.transmission]\nurl = \"{url}/transmission/rpc\"\ntimeout_seconds = 1\nusername = \"admin\"\npassword = \"{TRANSMISSION_PASSWORD}\"\n"
-    ))
+    Home::with_config(&apps::transmission_config(url, TRANSMISSION_PASSWORD))
 }
 
 /// Speaks one of the two protocols. The answer to anything but `torrent_get` is an error.
@@ -877,6 +869,52 @@ fn torrents_works_with_both_protocols() {
 }
 
 #[test]
+fn a_stalled_torrent_says_why_in_both_protocols() {
+    // Two days before the clock of the tests.
+    let start = 1_781_352_000;
+    let old = json!([
+        {"id": 1, "name": "seeds", "status": 6, "error": 0, "leftUntilDone": 0},
+        {"id": 2, "name": "waits", "status": 3, "error": 0, "leftUntilDone": 9},
+        {"id": 3, "name": "stalled", "status": 4, "error": 0, "leftUntilDone": 9, "peersConnected": 0,
+         "metadataPercentComplete": 1, "startDate": start, "activityDate": 0, "secondsDownloading": 5}
+    ]);
+    let new = json!([
+        {"id": 1, "name": "seeds", "status": 6, "error": 0, "left_until_done": 0},
+        {"id": 2, "name": "waits", "status": 3, "error": 0, "left_until_done": 9},
+        {"id": 3, "name": "stalled", "status": 4, "error": 0, "left_until_done": 9, "peers_connected": 0,
+         "metadata_percent_complete": 1, "start_date": start, "activity_date": 0, "seconds_downloading": 5}
+    ]);
+    for (is_json_rpc, answer) in [
+        (
+            false,
+            json!({"result": "success", "arguments": {"torrents": old}}),
+        ),
+        (
+            true,
+            json!({"jsonrpc": "2.0", "id": 1, "result": {"torrents": new}}),
+        ),
+    ] {
+        let fake = transmission(is_json_rpc, answer);
+        let home = transmission_home(&fake.url);
+        let run = home.run(&["torrents"]);
+        let shown: Vec<(&str, Option<&str>)> = items(&run.json)
+            .iter()
+            .map(|item| (item["name"].as_str().unwrap(), item["stalled"].as_str()))
+            .collect();
+        let reason = "no data for 2d, and no peers";
+        assert_eq!(
+            shown,
+            [("stalled", Some(reason)), ("waits", None), ("seeds", None)]
+        );
+        let text = home.run(&["torrents", "-o", "text"]).out;
+        assert!(
+            text.contains(&format!("stalled  ! stalled: {reason}\n")),
+            "{text}"
+        );
+    }
+}
+
+#[test]
 fn a_torrent_with_an_error_is_first_and_shows_no_passkey() {
     let torrent = |id: u32, error: u32, words: &str| json!({"id": id, "name": "a\nb", "status": 9, "error": error, "errorString": words, "eta": -2, "uploadRatio": -2, "leftUntilDone": 0});
     let list = json!([
@@ -917,9 +955,7 @@ fn torrents_fails_with_the_right_kind() {
         assert_eq!(transmission_home(&fake.url).run(&["torrents"]).kind(), kind);
     }
     assert_eq!(
-        transmission_home(&unused_address())
-            .run(&["torrents"])
-            .kind(),
+        transmission_home(CLOSED_ADDRESS).run(&["torrents"]).kind(),
         "unreachable"
     );
     for answer in [

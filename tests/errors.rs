@@ -2,13 +2,14 @@
 
 mod support;
 
+use std::fmt::Write as _;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Barrier, Mutex};
 
 use serde_json::{Value, json};
 use support::apps::{self, JACKETT_KEY, PLEX_TOKEN, RADARR_KEY, TDARR_KEY, TRANSMISSION_PASSWORD};
 use support::library::{Library, VERSIONS, recorded};
-use support::logs::table_page;
+use support::logs::{arr_config, table_page};
 use support::plex::{LateBundles, OWN_REQUEST, bundle, patient_config, with_late_lines, with_mark};
 use support::spaced::{SPACED_SECRET, around_the_cut, assert_no_part};
 use support::tdarr::{FILE, FakeTdarr};
@@ -25,10 +26,6 @@ fn run(home: &Home, argv: &[&str]) -> Run {
         ..Input::default()
     };
     home.run_with(argv, input)
-}
-
-fn arr_config(name: &str, url: &str) -> String {
-    format!("[services.{name}]\nurl = \"{url}\"\napi_key = \"{RADARR_KEY}\"\ntimeout_seconds = 1\n")
 }
 
 /// What a Radarr or Sonarr says when all is well.
@@ -99,12 +96,12 @@ fn the_recorded_apps_show_their_health_queue_failures_and_log() {
         let run = run(&home, &["errors"]);
         assert_eq!((run.code, &run.json["ok"]), (20, &json!(false)));
         assert_eq!(run.err, "", "a report that found something is no error");
-        assert_eq!(kinds(&run), ["health", "queue", "download", "log"]);
+        // The recorded failures were all given up with a request, like the one of `queue retry`.
+        assert_eq!(kinds(&run), ["health", "queue", "log"]);
         for (kind, service, _, message) in found(&run) {
             let expected = match kind.as_str() {
                 "health" => ["No indexers", "You are using docker", "New update"].as_slice(),
                 "queue" => &["Sample"],
-                "download" => &["Manually marked as failed"],
                 _ => &["Request Failed", "Unable to retrieve"],
             };
             assert!(
@@ -191,7 +188,7 @@ fn a_service_that_is_down_is_said_once_and_hides_nothing() {
         arr_config("sonarr", &sonarr.url)
     ));
     let result = run(&home, &["errors"]);
-    assert_eq!(kinds(&result), ["health", "queue", "download", "log"]);
+    assert_eq!(kinds(&result), ["health", "queue", "log"]);
     assert!(found(&result).iter().all(|item| item.1 == "sonarr"));
     let text = run(&home, &["errors", "-o", "text"]).out;
     let lines: Vec<&str> = text
@@ -293,6 +290,90 @@ fn a_failed_season_pack_counts_once() {
     assert_eq!(result.json["items"][0]["last_at"], "2026-12-27T23:00:04Z");
     let later = run(&home, &["errors", "--since", "2026-12-27T23:30:00Z"]);
     assert_eq!((later.code, &later.json["total"]), (0, &json!(0)));
+}
+
+#[test]
+fn a_download_that_was_given_up_on_purpose_is_no_failure() {
+    let event = |id: u32, message: &str| {
+        json!({
+            "id": id, "movieId": id, "sourceTitle": format!("Film.{id}"), "downloadId": format!("{id}"),
+            "date": format!("2026-12-27T23:00:0{id}Z"), "eventType": "downloadFailed", "data": {"message": message}
+        })
+    };
+    let events = json!([
+        event(1, "Manually marked as failed"),
+        event(2, "Failed download detected"),
+        event(3, "Encrypted download detected"),
+        event(4, "The client says: Manually marked as failed"),
+        event(5, "")
+    ]);
+    let radarr = FakeApp::start(move |request| match request.path() {
+        "/api/v3/history/since" => Reply::json(&events),
+        _ => quiet(request),
+    });
+    let home = Home::with_config(&arr_config("radarr", &radarr.url));
+    let messages: Vec<String> = found(&run(&home, &["errors"]))
+        .into_iter()
+        .map(|item| item.3)
+        .collect();
+    assert_eq!(
+        messages,
+        [
+            "Film.5",
+            "Film.4: The client says: Manually marked as failed",
+            "Film.3: Encrypted download detected",
+            "Film.2: Failed download detected",
+        ]
+    );
+    let history = run(&home, &["history", "--type", "failed"]);
+    assert_eq!(history.json["total"], 5, "the history keeps it");
+}
+
+/// Two days before `NOW`, in Unix seconds.
+const TWO_DAYS_AGO: i64 = 1_798_243_200;
+
+#[test]
+fn each_stalled_torrent_is_an_item_and_a_waiting_one_is_none() {
+    let torrent = |id: u32, name: &str, status: u32, error: &str| {
+        json!({
+            "id": id, "hashString": format!("{id}"), "name": name, "status": status, "peersConnected": 0,
+            "metadataPercentComplete": 1, "startDate": TWO_DAYS_AGO, "activityDate": 0, "secondsDownloading": 0,
+            "error": u8::from(!error.is_empty()) * 2, "errorString": error
+        })
+    };
+    let mut magnet = torrent(2, "magnet", 4, "");
+    magnet["metadataPercentComplete"] = 0.into();
+    let torrents = json!([
+        torrent(1, "Film.1", 4, ""),
+        magnet,
+        torrent(3, "Film.3", 3, ""),
+        torrent(4, "Film.4", 4, "Tracker is down"),
+        torrent(5, "Film.5", 0, "")
+    ]);
+    let fake = apps::transmission_with(torrents);
+    let config = |line: &str| {
+        Home::with_config(&format!(
+            "[services.transmission]\nurl = \"{}/transmission/rpc\"\n{line}",
+            fake.url
+        ))
+    };
+    let messages = |home: &Home| -> Vec<String> {
+        let result = run(home, &["errors"]);
+        let items = found(&result).into_iter();
+        items.map(|item| item.3).collect()
+    };
+    assert_eq!(
+        messages(&config("")),
+        [
+            "stalled, no data for 2d, and no peers: Film.1",
+            "stalled, no metadata yet after 2d, and no peers: magnet",
+            "Tracker is down: Film.4",
+        ]
+    );
+    assert_eq!(
+        messages(&config("stalled_after_seconds = 259200\n")),
+        ["Tracker is down: Film.4"]
+    );
 }
 
 fn tdarr_config(tdarr: &FakeTdarr) -> String {
@@ -516,6 +597,68 @@ fn no_section_shows_the_secret_of_another_service() {
     );
 }
 
+/// A tracker puts the passkey of the user in the path of its links, and no pattern can tell which part it is.
+#[test]
+fn a_link_has_only_its_host_in_health_and_log_messages_and_in_the_warnings_of_status() {
+    const LINKS: &str = "magnet:?xt=urn:btih:abc&tr=http://t.example/PASSKEY123456/announce or https://t.example/rss/PASSKEY123456?x=1";
+    let deep_path = "x/".repeat(200);
+    let log = [json!({
+        "time": "2026-12-27T23:00:00Z", "level": "error", "logger": "RssSync",
+        "message": format!("Failed: {LINKS} and http://t.example/{deep_path} because it is down")
+    })];
+    let radarr = FakeApp::start(move |request| match request.path() {
+        "/api/v3/system/status" => Reply::json(&json!({"version": "5.0", "appName": "Radarr"})),
+        "/api/v3/health" => {
+            Reply::json(&json!([{"type": "error", "message": format!("Indexer is down: {LINKS}")}]))
+        }
+        "/api/v3/queue/status" => Reply::json(&json!({"errors": false, "warnings": false})),
+        "/api/v3/rootfolder" => Reply::json(&json!([])),
+        "/api/v3/log" => table_page(&log, request),
+        _ => quiet(request),
+    });
+    let home = Home::with_config(&format!(
+        "{}[logs.sources.app]\ncommand = [\"loud\"]\n[checks.tracker]\ncommand = [\"loud\", \"fail\"]\n",
+        arr_config("radarr", &radarr.url)
+    ));
+    home.add_program(
+        "loud",
+        &format!("echo '2026-12-27T23:00:00Z ERROR {LINKS}'; [ -z \"$1\" ]"),
+    );
+    let shown = "(link) or https://t.example/...";
+    let result = run(&home, &["errors"]);
+    let messages = found(&result);
+    for (kind, start) in [
+        ("health", "Indexer is down: "),
+        ("log", "RssSync: Failed: "),
+        ("log", ""),
+        ("check", "exit code 1: 2026-12-27T23:00:00Z ERROR "),
+    ] {
+        let expected = format!("{start}{shown}");
+        assert!(
+            messages
+                .iter()
+                .any(|item| item.0 == kind && item.3.contains(&expected)),
+            "{kind}: {messages:?}"
+        );
+    }
+    // What follows a long link is not lost.
+    assert!(
+        result
+            .out
+            .contains("http://t.example/... because it is down"),
+        "{}",
+        result.out
+    );
+    let status = run(&home, &["status"]);
+    assert_eq!(
+        status.service("radarr")["warnings"],
+        json!([format!("error: Indexer is down: {shown}")])
+    );
+    for run in [&result, &status] {
+        assert!(!run.out.contains("PASSKEY"), "{}", run.out);
+    }
+}
+
 #[test]
 fn a_time_at_the_end_of_all_times_is_read_by_every_command() {
     let radarr = recorded_arr("radarr", "latest");
@@ -712,6 +855,121 @@ fn a_wrong_login_reaches_the_old_transmission_once() {
         "auth"
     );
     assert_eq!(app.seen().len(), 1);
+}
+
+/// One indexer that fails is in three logs, with two lines for each failure in Radarr and Sonarr.
+#[test]
+fn one_failing_indexer_is_one_item_with_every_count_and_service() {
+    let link = |id: &str| {
+        format!("http://jackett:9117/api/v2.0/indexers/{id}/results/torznab/api?t=search")
+    };
+    let record = |logger: &str, message: String| json!({"time": "2026-12-27T23:30:00Z", "level": "warn", "logger": logger, "message": message, "id": 1});
+    let records = vec![
+        record(
+            "HttpClient",
+            format!(
+                "HTTP Error - Res: HTTP/1.1 [GET] {}: 400.BadRequest",
+                link("one")
+            ),
+        ),
+        record(
+            "Torznab",
+            format!(
+                "My One HTTP request failed: [400:BadRequest] [GET] at [{}]",
+                link("one")
+            ),
+        ),
+        record(
+            "Torznab",
+            format!(
+                "My Two HTTP request failed: [400:BadRequest] [GET] at [{}]",
+                link("two")
+            ),
+        ),
+        record("Import", format!("Can't import {}", link("one"))),
+    ];
+    let start = || {
+        let records = records.clone();
+        FakeApp::start(move |request| match request.path() {
+            "/api/v3/log" => table_page(&records, request),
+            _ => quiet(request),
+        })
+    };
+    let (radarr, sonarr) = (start(), start());
+    let home = Home::with_config(&format!(
+        "{}{}[services.jackett]\nurl = \"http://127.0.0.1:1\"\napi_key = \"{JACKETT_KEY}\"\ntimezone = \"UTC\"\nlogs = {{ file = \"jackett.log\" }}\n",
+        arr_config("radarr", &radarr.url),
+        arr_config("sonarr", &sonarr.url)
+    ));
+    let log = "2026-12-27 23:00:00.1 Error Jackett.Common.IndexerException: Exception (one): The tracker is down\n\
+               2026-12-27 23:10:00.1 Warn [one] Invalid Release: 'https://example.org/a'. No size provided.\n\
+               2026-12-27 23:20:00.1 Warn [one] Invalid Release: 'https://example.org/a'. No categories provided.\n";
+    std::fs::write(home.config_dir().join("jackett.log"), log).unwrap();
+
+    let result = run(&home, &["errors"]);
+    let items = result.json["items"].as_array().unwrap();
+    let of = |indexer: Value| -> Vec<&Value> {
+        items
+            .iter()
+            .filter(|item| item["indexer"] == indexer)
+            .collect()
+    };
+    assert_eq!(
+        of(json!("one")),
+        [&json!({
+            "kind": "log",
+            "service": "jackett",
+            "message": "Error Jackett.Common.IndexerException: Exception (one): The tracker is down",
+            "count": 6,
+            "last_at": "2026-12-27T23:30:00Z",
+            "indexer": "one",
+            "services": ["jackett", "radarr", "sonarr"],
+            "messages": 6
+        })]
+    );
+    assert_eq!(of(json!("two"))[0]["services"], json!(["radarr", "sonarr"]));
+    // A link in the words of another part of the app proves nothing.
+    assert_eq!(of(Value::Null).len(), 2);
+    assert_eq!(result.json["kinds"], json!({"log": 4}));
+    assert_eq!(items[0]["indexer"], "one", "the most frequent first");
+    let text = run(&home, &["errors", "-o", "text"]).out;
+    assert!(text.contains("jackett,radarr,sonarr  6x"), "{text}");
+}
+
+#[test]
+fn the_default_is_short_and_says_what_it_leaves_out() {
+    let home = Home::with_config(
+        "[logs.sources.nas]\nfile = \"nas.log\"\n[checks.disk]\ncommand = [\"disk\"]\n",
+    );
+    home.add_program("disk", "exit 1");
+    let mut log = String::new();
+    for (index, letter) in ('g'..='z').chain('G'..='Z').enumerate() {
+        for _ in 0..=index {
+            writeln!(log, "2026-12-27T23:00:00Z ERROR: {letter} failed").unwrap();
+        }
+    }
+    std::fs::write(home.config_dir().join("nas.log"), log).unwrap();
+    let result = run(&home, &["errors"]);
+    let items = found(&result);
+    assert_eq!(items.len(), 20);
+    assert_eq!(
+        (items[0].0.as_str(), items[1].2, items[19].2),
+        ("check", 40, 22)
+    );
+    assert_eq!(
+        (
+            &result.json["total"],
+            &result.json["truncated"],
+            &result.json["kinds"]
+        ),
+        (&json!(41), &json!(true), &json!({"check": 1, "log": 40}))
+    );
+    let text = run(&home, &["errors", "-o", "text"]).out;
+    assert!(
+        text.contains("20 of 41. Add --limit for more\nIn all: 1 check, 40 log"),
+        "{text}"
+    );
+    assert_eq!(found(&run(&home, &["errors", "--limit", "41"])).len(), 41);
 }
 
 #[test]

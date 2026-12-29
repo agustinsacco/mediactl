@@ -437,6 +437,8 @@ impl ArrState {
 // Transmission
 
 pub struct TransmissionState {
+    /// The connection ends without an answer to a change.
+    pub drops_writes: bool,
     is_json_rpc: bool,
     settable: BTreeSet<String>,
     pub session: Map<String, Value>,
@@ -456,6 +458,7 @@ pub fn transmission(version: &'static str) -> Stateful<TransmissionState> {
         .iter()
         .filter(|(_, fact)| fact["set"] == true);
     let state = TransmissionState {
+        drops_writes: false,
         is_json_rpc,
         settable: settable.map(|(name, _)| name.clone()).collect(),
         session: fixture("transmission", version, answer)[content]
@@ -485,6 +488,7 @@ impl TransmissionState {
         let call = request.json();
         let result = match call["method"].as_str().unwrap() {
             "session_get" | "session-get" => Value::Object(self.session.clone()),
+            "session_set" | "session-set" if self.drops_writes => return Reply::dropped(),
             "session_set" | "session-set" => {
                 let arguments = if self.is_json_rpc {
                     &call["params"]

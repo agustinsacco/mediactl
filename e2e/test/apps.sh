@@ -17,7 +17,7 @@ rpc() {
   session=$(curl -sS -D - -o /dev/null -H "@$WORK/headers/transmission" "$TRANSMISSION" | tr -d '\r' | sed -n 's/^X-Transmission-Session-Id: //Ip')
   curl -sS -H "@$WORK/headers/transmission" -H "X-Transmission-Session-Id: $session" "${json_type[@]}" --data "$1" "$TRANSMISSION"
 }
-torrents() { rpc '{"method": "torrent-get", "arguments": {"fields": ["name", "hashString", "percentDone", "totalSize"]}}'; }
+torrents() { rpc '{"method": "torrent-get", "arguments": {"fields": ["name", "hashString", "percentDone", "totalSize", "status"]}}'; }
 
 discovery() {
   look 0 discover
@@ -77,6 +77,8 @@ doctor_and_status() {
   check "doctor has the version of Radarr" '.items[] | select(.service == "radarr") | .version == $version' --arg version "$app_version"
   look 0 status
   check "every app is up" '.ok and .total == 7 and all(.items[]; .up)'
+  # The Jackett of the lab has an admin password, and status sends none.
+  check "status has the version of each app, or says why not" 'all(.items[]; .version != null or .version_note != null or .type == "tdarr") and (.items[] | select(.type == "jackett") | .version_note | contains("doctor"))'
   check "status has the free space of the app" '.items[] | select(.service == "radarr") | .facts.free_bytes > 0'
 }
 
@@ -120,7 +122,7 @@ every_log_has_times() {
   local try filter='[.sections[] | select(.section == "log" and .time_zone_source == null)] == []'
   for try in {1..10}; do
     marked_calls >"$TEST/calls-before.txt"
-    invoke errors --since 24h
+    invoke errors --since 24h --limit 1000
     check "every log has times, try $try" "$filter"
     jq -e "$filter" "$OUT" >/dev/null && continue
     sleep 1
@@ -137,6 +139,8 @@ TOML
   every_log_has_times
   [ "$CODE" = 0 ] || [ "$CODE" = 20 ] || fail "errors ended with $CODE" "$(last_output)"
   check "errors reads every section" 'all(.sections[]; .problem == null)'
+  # Plex writes it after each answer of its log, and the calls above asked for many.
+  check "the calls for the log of Plex are no error" 'all(.items[]; .message | contains("logs.zip") | not)'
   # A Plex that starts without an account writes other warnings on each run, so they are only shown.
   log "Plex says: $(jq -r '.items[] | select(.service == "plex" and .kind == "log") | .message[0:150]' "$OUT")"
   same "a healthy stack has no unknown error" "" \
@@ -148,7 +152,8 @@ movies() {
   look 0 movie find 'big buck bunny'
   check "movie find finds it, and knows that it is not in the library" 'any(.items[]; .tmdb_id == 10378 and (.in_library | not))'
   refuse input_required movie add 10378
-  [[ $(error hint) == *"$profile"* ]] || fail "the hint does not list the profiles" "$(last_output)"
+  [[ $(error message) == *"$profile"* ]] || fail "the message does not list the profiles" "$(last_output)"
+  [[ $(error hint) != *"$profile"* ]] || fail "the hint holds a name of the app" "$(last_output)"
   refuse usage movie add 10378 --profile 'No such profile'
   refuse usage movie add 10378 --profile "$profile" --root /data/not-a-root
   refuse not_found movie add 999999999 --profile "$profile"
@@ -279,6 +284,158 @@ show_download() {
   arr sonarr "command/$(jq .command_id "$OUT")" | app "Sonarr searches for the season" '.name == "SeasonSearch" and .body.seasonNumber == 1'
 }
 
+# Runs the command of the app for its first title: `file_command radarr replace` is `movie replace <id>`.
+file_command() { # APP COMMAND
+  if [ "$1" = radarr ]; then echo "movie $2 $(movie_id 10378)"; else echo "show $2 $(show_id) 1 1"; fi
+}
+first_episode() { arr sonarr "episode?seriesId=$(show_id)" | jq -e '.[] | select(.seasonNumber == 1 and .episodeNumber == 1)'; }
+# The file of the first title, as the app describes it. Fails without one.
+file_now() {
+  if [ "$1" = radarr ]; then arr radarr "movie/$(movie_id 10378)" | jq -e '.movieFile // empty'
+  else arr sonarr "episodefile/$(first_episode | jq '.episodeFileId')"; fi
+}
+has_other_file() { refresh_queue "$1"; file_now "$1" | jq -e --argjson old "$2" '.id != $old'; }
+on_disk() { echo "$WORK$1"; } # the apps see $WORK/data as /data
+
+file_facts() {
+  local id file list
+  for list in 'movie list bunny' "show files $(show_id) 1"; do
+    # shellcheck disable=SC2086 # words of a command
+    look 0 $list
+    check "the file has its facts" '.total == 1 and (.items[0] | .quality == "WEBDL-1080p" and .languages == ["English"] and .resolution == "1920x1080" and (.video_codec | test("264")) and .cutoff_met == true and .file_id > 0)'
+    # shellcheck disable=SC2086
+    run 0 $list --quality webdl-1080P --larger-than 1MB
+    check "the filters keep it" '.total == 1'
+    # shellcheck disable=SC2086
+    run 0 $list --without-language English
+    check "it is in English" '.total == 0'
+    # shellcheck disable=SC2086
+    run 0 $list --larger-than 1TB
+    check "it is not that large" '.total == 0'
+    # shellcheck disable=SC2086
+    refuse usage $list --quality 'No such quality'
+    # shellcheck disable=SC2086
+    refuse usage $list --without-language Klingon
+  done
+  run 0 movie list --quality CAM
+  check "no movie is a camera copy, and one without a file is not in the list" '.total == 0'
+  run 0 movie list bunny
+  id=$(jq '.items[0].file_id' "$OUT")
+  file=$(file_now radarr)
+  same "movie list names the file of Radarr" "$(jq .id <<<"$file")" "$id"
+  run 0 show files "$(show_id)" 1
+  file=$(file_now sonarr)
+  check "show files has the file of Sonarr, with its episode" '.items[0] | .file_id == $file.id and .path == $file.path and .size_bytes == $file.size and .episodes == [1]' --argjson file "$file"
+}
+
+several_movies() {
+  local id sintel many before
+  id=$(movie_id 10378) sintel=$(movie_id 45745)
+  mapfile -t many < <(seq 1 21)
+  refuse usage movie search "${many[@]}"
+  movie_searches() { arr radarr command | jq '[.[] | select(.name == "MoviesSearch") | .id]'; }
+  before=$(movie_searches)
+  refuse not_found movie search "$sintel" 999998 999999
+  same "one unknown ID starts nothing" "$before" "$(movie_searches)"
+  run 0 movie search "$id" "$sintel"
+  check "one search, and a result for each movie" '.changed and .id == null and ([.movies[].id] == [$id, $other])' --argjson id "$id" --argjson other "$sintel"
+  arr radarr "command/$(jq .command_id "$OUT")" | app "Radarr has one command for both" '.body.movieIds == [$id, $other]' --argjson id "$id" --argjson other "$sintel"
+  sintel_has_file() { refresh_queue radarr; arr radarr "movie/$sintel" | jq -e .hasFile; }
+  until_true 180 "the search downloads the second movie" sintel_has_file
+}
+
+# Does a grab replace the file that is there? The skill says when `releases` and `grab` are enough.
+grab_over_a_file() {
+  local name old item
+  for name in radarr sonarr; do
+    old=$(file_now $name)
+    # shellcheck disable=SC2046 # words of a command
+    run 0 $(file_command $name releases)
+    local lower same
+    lower=$(ref_of -LOWER) same=$(ref_of -SAME)
+    run 0 "$([ $name = radarr ] && echo movie || echo show)" grab "$lower"
+    is_refused() { refresh_queue "$name"; arr "$name" 'queue?pageSize=100' | jq -e 'any(.records[]; (.title | contains("-LOWER")) and any(.statusMessages[].messages[]; test("Not an upgrade")))'; }
+    until_true 180 "$name refuses to import a lower quality" is_refused
+    same "$name keeps its file" "$(jq .id <<<"$old")" "$(file_now $name | jq .id)"
+    item=$(queue_item $name -LOWER)
+    http $name DELETE "$v3/queue/$item?removeFromClient=true&blocklist=false" >/dev/null
+    run 0 "$([ $name = radarr ] && echo movie || echo show)" grab "$same"
+    until_true 180 "$name imports the same quality over the file" has_other_file "$name" "$(jq .id <<<"$old")"
+    [ ! -e "$(on_disk "$(jq -r .path <<<"$old")")" ] || fail "$name left the old file on the disk"
+  done
+}
+
+media_settings() { # APP FILTER
+  local settings
+  settings=$(arr "$1" config/mediamanagement | jq "$2")
+  http "$1" PUT "$v3/config/mediamanagement/$(jq .id <<<"$settings")" "$settings" >/dev/null
+}
+grabs() { arr "$1" 'history?pageSize=200' | jq '[.records[] | select(.eventType == "grabbed")] | length'; }
+
+replace_a_file() {
+  local name file id path subtitle grabbed word replace
+  mkdir -p "$WORK/data/bin"
+  for name in radarr sonarr; do
+    replace=$(file_command $name replace)
+    file=$(file_now $name)
+    id=$(jq .id <<<"$file") path=$(jq -r .path <<<"$file")
+    # shellcheck disable=SC2086 # words of a command
+    refuse input_required $replace
+    # shellcheck disable=SC2086
+    look 11 $replace
+    check "it shows the file, and that it goes for good" '(.release | contains("-LAB")) and .file_id == $file.id and .path == $file.path and .size_bytes == $file.size and .quality == "WEBDL-1080p" and .recycle_bin == null and .unmonitors == false and (.changed | not) and (.deleted | not)' --argjson file "$file"
+
+    subtitle=${path%.mkv}.en.srt
+    printf '1\n00:00:01,000 --> 00:00:02,000\nLab\n' >"$(on_disk "$subtitle")"
+    if [ $name = radarr ]; then
+      media_settings radarr '.recycleBin = "/data/bin" | .autoUnmonitorPreviouslyDownloadedMovies = true'
+      http radarr POST $v3/command "{\"name\": \"RescanMovie\", \"movieId\": $(movie_id 10378)}" >/dev/null
+      has_subtitle() { arr radarr "extrafile?movieId=$(movie_id 10378)" | jq -e 'length > 0'; }
+      until_true 60 "Radarr knows the subtitle" has_subtitle
+    else
+      media_settings sonarr '.recycleBin = "/data/bin" | .autoUnmonitorPreviouslyDownloadedEpisodes = true'
+      local scan
+      scan=$(http sonarr POST $v3/command "{\"name\": \"RescanSeries\", \"seriesId\": $(show_id)}" | jq .id)
+      is_scanned() { arr sonarr "command/$scan" | jq -e '.status == "completed"'; }
+      until_true 60 "Sonarr looked for the subtitle" is_scanned
+    fi
+    # shellcheck disable=SC2086
+    look 11 $replace
+    check "it says what the settings of the app do" '.recycle_bin == "/data/bin" and .unmonitors == true'
+    [ $name = sonarr ] || check "it names the subtitle" '.extra_files == [$name]' --arg name "$(basename "$subtitle")"
+    # shellcheck disable=SC2086
+    refuse conflict $replace --yes $((id + 1000))
+    same "another ID deletes nothing" "$id" "$(file_now $name | jq .id)"
+    [ -s "$(on_disk "$path")" ] || fail "the file is not on the disk any more"
+
+    grabbed=$(grabs $name)
+    # shellcheck disable=SC2086
+    run 0 $replace --yes "$id"
+    check "replace deletes and searches" '.changed and .deleted and .blocklisted and .search_started and .problem == null'
+    arr "$name" 'blocklist?pageSize=20' | app "$name has the release on its blocklist" 'any(.records[]; .sourceTitle | contains("-LAB"))'
+    word=$([ $name = radarr ] && echo MoviesSearch || echo EpisodeSearch)
+    arr $name "command/$(jq .command_id "$OUT")" | app "$name searches" '.name == $name' --arg name "$word"
+    [ ! -e "$(on_disk "$path")" ] || fail "$name left the file on the disk"
+    [ -n "$(find "$WORK/data/bin" -name "$(basename "$path")")" ] || fail "the file is not in the recycle bin of $name"
+    subtitle_is_gone() { [ ! -e "$(on_disk "$subtitle")" ]; }
+    until_true 30 "$name takes the subtitle with it" subtitle_is_gone
+    if [ $name = radarr ]; then arr radarr "movie/$(movie_id 10378)"; else first_episode; fi |
+      app "$name stops monitoring it" '.monitored | not'
+    # The search counts as asked for by a person, so it does not skip what is not monitored.
+    has_new_grab() { [ "$(grabs "$name")" -gt "$grabbed" ]; }
+    until_true 90 "the search of $name finds a release, although it is not monitored" has_new_grab
+    arr "$name" 'history?pageSize=200&sortKey=date&sortDirection=descending' |
+      app "$name takes another release" 'first(.records[] | select(.eventType == "grabbed")) | .sourceTitle | contains("-NEXT")'
+    until_true 120 "$name has a file again" has_other_file "$name" "$id"
+    arr "$name" "release?$([ $name = radarr ] && echo "movieId=$(movie_id 10378)" || echo "episodeId=$(first_episode | jq .id)")" |
+      app "$name refuses the old release from its indexer" 'any(.[]; .indexer == "Lab" and (.title | endswith("-LAB")) and any(.rejections[]; test("(?i)blocklist")))'
+    media_settings $name '.recycleBin = "" | if has("autoUnmonitorPreviouslyDownloadedMovies") then .autoUnmonitorPreviouslyDownloadedMovies = false else .autoUnmonitorPreviouslyDownloadedEpisodes = false end'
+  done
+  # Nothing to delete.
+  refuse not_found movie replace "$(movie_id 133701)"
+  refuse not_found show replace "$(show_id)" 1 5
+}
+
 # Grabs the release of the third title that ends with $2, if it is not there yet.
 grab_other() { # APP END
   queue_item "$1" "$2" >/dev/null && return 0
@@ -287,6 +444,9 @@ grab_other() { # APP END
   until_true 60 "$1 has $2 in its queue" in_queue "$1" "$2"
 }
 
+# Transmission checks the file of a new torrent first, and `queue` says so.
+is_checked() { torrents | jq -e 'all(.arguments.torrents[]; .status != 1 and .status != 2)'; }
+
 stuck_downloads() {
   local name id title hash
   for name in radarr sonarr; do
@@ -294,9 +454,24 @@ stuck_downloads() {
     until_true 150 "$name calls the short file stuck" is_stuck $name -SHORT
     grab_other $name -STALLED
   done
+  until_true 60 "Transmission has checked its files" is_checked
   look 0 queue
-  check "both apps are read" '[.services[] | .service] == ["radarr", "sonarr"] and all(.services[]; .problem == null)'
+  check "both apps and Transmission are read" '[.services[] | .service] == ["radarr", "sonarr", "transmission"] and all(.services[]; .problem == null)'
+  check "the short file is a blocked import" '[.items[] | select(.title | contains("-SHORT")) | .activity] | unique == ["import_blocked"]'
+  check "a torrent without a source is not stalled before its time" '[.items[] | select(.title | contains("-STALLED")) | .activity] | unique == ["downloading"]'
+  check "and its reason says that nothing comes" 'all(.items[] | select(.title | contains("-STALLED")); .activity_reason | test("^no data for .*, and no peers$"))'
+  check "the summary counts every item" '([.summary[]] | add) == .total'
   check "a stuck item comes first, with the reason" '.items[0].health == "warning" and any(.items[0].messages[]; test("(?i)sample"))'
+  cp -p "$CONFIG" "$TEST/before-stalled.toml"
+  sed -i '/^\[services\.transmission\]/a stalled_after_seconds = 1' "$CONFIG"
+  sleep 2
+  look 0 queue
+  check "it is stalled after its time" '[.items[] | select(.title | contains("-STALLED")) | .activity] == ["stalled", "stalled"] and .summary.stalled == 2'
+  look 0 torrents
+  check "torrents says it too" '[.items[] | select(.name | contains("-STALLED")) | .stalled | test("^no data for")] == [true, true]'
+  look 20 errors --service transmission
+  check "and errors has each of them" '[.items[] | select(.kind == "torrent" and (.message | test("^stalled, .*-STALLED")))] | length == 2'
+  cp -p "$TEST/before-stalled.toml" "$CONFIG"
   for name in radarr sonarr; do
     run 0 queue --service $name
     check "queue has every item of $name" '.total == $total' --argjson total "$(arr $name 'queue?pageSize=100&includeUnknownMovieItems=true&includeUnknownSeriesItems=true' | jq .totalRecords)"
@@ -308,7 +483,9 @@ stuck_downloads() {
     id=$(queue_item $name -STALLED)
     title=$(arr $name 'queue?pageSize=100' | jq -r --argjson id "$id" '.records[] | select(.id == $id) | .title')
     hash=$(arr $name 'queue?pageSize=100' | jq -r --argjson id "$id" '.records[] | select(.id == $id) | .downloadId | ascii_downcase')
-    run 0 queue retry "$id" --service $name
+    run 0 queue retry "$id" --service $name --wait
+    check "it says what came of the search" '(.search_result == "grabbed" and (.new_releases | length > 0)) or (.search_result == "nothing_found" and .new_releases == [])'
+    arr $name 'history?pageSize=1&sortKey=date&sortDirection=descending' | app "the history of $name says the same" '(.records[0].eventType == "grabbed") == $grabbed' --argjson grabbed "$(jq '.search_result == "grabbed"' "$OUT")"
     check "queue retry does all of it in $name" '.changed and .removed and .blocklisted and .search_started and .problem == null'
     torrents | app "the torrent is gone from Transmission" 'all(.arguments.torrents[]; .hashString != $hash)' --arg hash "$hash"
     arr $name 'blocklist?pageSize=20' | app "the release is on the blocklist of $name" 'any(.records[]; .sourceTitle == $title)' --arg title "${title%.mkv}"
@@ -427,6 +604,25 @@ logs_over_http() {
   same_times_as_docker tdarr Tdarr_Server
 }
 
+# The one of the lab is ahead of UTC. A server in the west is behind it.
+tdarr_west_of_utc() {
+  local name=mediactl-lab-west
+  docker run -d --rm --name $name -p 127.0.0.1:18265:8265 -e TZ=America/Toronto -e serverIP=0.0.0.0 -e serverPort=8266 \
+    -e webUIPort=8265 -e internalNode=false -e inContainer=true -e ffmpegVersion="$TDARR_FFMPEG" -e auth=false "$TDARR_IMAGE" >/dev/null
+  mkdir -p "$TEST/west/mediactl"
+  chmod 700 "$TEST/west/mediactl"
+  printf 'version = 1\n[services.tdarr]\nurl = "http://127.0.0.1:18265"\n' >"$TEST/west/mediactl/config.toml"
+  chmod 600 "$TEST/west/mediactl/config.toml"
+  until_true 120 "the Tdarr in the west answers" curl -fsS http://127.0.0.1:18265/api/v2/status
+  # Without this, a container that ignores TZ would pass as a server in UTC.
+  curl -fsS -X POST "${json_type[@]}" --data '{}' http://127.0.0.1:18265/api/v2/get-time-now |
+    app "Tdarr tells its local time, 4 or 5 hours behind" '. / 1000 - now | (. + 18000 | fabs < 60) or (. + 14400 | fabs < 60)'
+  WITH_ENV=(XDG_CONFIG_HOME="$TEST/west")
+  run 0 logs tdarr --since 2h --limit 1000
+  check "its zone is derived, and each time is right" ".total > 0 and .time_zone_source == \"derived\" and .since_applied and ($is_recent)"
+  docker rm -f $name >/dev/null
+}
+
 logs_over_docker() {
   local name
   for name in transmission flaresolverr; do
@@ -464,18 +660,59 @@ TOML
   look 20 check
   check "check says which one failed, and why" '(.ok | not) and ([.items[] | {name, passed, exit_code}] == [{name: "good", passed: true, exit_code: 0}, {name: "bad", passed: false, exit_code: 3}] or [.items[] | {name, passed, exit_code}] == [{name: "bad", passed: false, exit_code: 3}, {name: "good", passed: true, exit_code: 0}])'
   run 0 check good
+  # Radarr names a broken indexer for only 60 seconds after a failure, so it has to fail again.
+  run 0 indexers --service radarr
   http radarr POST $v3/command '{"name": "CheckHealth"}' >/dev/null
-  indexer_is_sick() { arr radarr health | jq -e 'any(.[]; .source | test("Indexer"))'; }
+  indexer_is_sick() { arr radarr health | jq -e 'any(.[]; .message | contains("Lab"))'; }
   until_true 90 "Radarr notices the broken indexer" indexer_is_sick
   look 20 errors
   check "errors reads every section" 'all(.sections[]; .problem == null)'
   check "errors has the failed check" 'any(.items[]; .kind == "check" and .service == "bad" and (.message | contains("the disk is full")))'
   check "errors has the stuck download" 'any(.items[]; .kind == "queue" and (.message | contains("-SHORT")))'
-  check "errors has the failed download" 'any(.items[]; .kind == "download" and (.message | contains("-STALLED")))'
+  check "a download that queue retry gave up is no failure" 'all(.items[]; .kind != "download" or (.message | contains("-STALLED") | not))'
   check "errors has the broken indexer" 'any(.items[]; .service == "radarr" and (.kind == "health" or .kind == "log") and (.message | contains("Lab")))'
   run 20 errors --service sonarr
   check "errors --service leaves the others out" 'all(.items[]; .service == "sonarr") and all(.sections[]; .service == "sonarr")'
   indexer_with_key radarr "$INDEXER_KEY"
+}
+
+# Every call on the list of --read-only, against the real app. The refusal gives the list.
+read_only_calls() {
+  local name path query movie show before
+  movie=$(movie_id 10378) show=$(show_id)
+  before=$(for name in radarr sonarr; do arr $name command | jq '[.[] | select(.trigger == "manual") | .id] | max'; done)
+  for name in radarr sonarr jackett plex tdarr flaresolverr; do
+    refuse usage api $name no/such/path --read-only
+    while read -r path; do
+      query=
+      case $path in
+        *' with --data'* | *'{id}'*) continue ;;
+        parse) query='?title=Film.2020.1080p.WEB-DL-LAB' ;;
+        history/since) query='?date=2026-01-01T00:00:00Z' ;;
+        *lookup) query='?term=sintel' ;;
+        episode | episodefile | history/series) query="?seriesId=$show" ;;
+        alttitle | credit | extrafile | moviefile | history/movie) query="?movieId=$movie" ;;
+        rename) [ $name = radarr ] && query="?movieId=$movie" || query="?seriesId=$show" ;;
+      esac
+      # Radarr got these two after 5.0.3.
+      if [ "$E2E_VERSION $name ${path%/*}" = 'oldest radarr wanted' ]; then
+        refuse not_found api radarr "$path" --read-only || true
+        continue
+      fi
+      path=${path/\{name\}/all}
+      run 0 api $name "${path/|indexers/}$query" --read-only || true
+    done < <(error hint | sed 's/^The list: //; s/, /\n/g')
+  done
+  run 0 api radarr "movie/$movie" --read-only
+  run 0 api transmission torrent-get --read-only -d '{"fields": ["name"]}'
+  run 0 api tdarr cruddb --read-only -d '{"data": {"collection": "FileJSONDB", "mode": "getAll"}}'
+  run 0 api tdarr client/status-tables --read-only -d '{"data": {"start": 0, "pageSize": 5, "filters": [], "sorts": [], "opts": {"table": "table1"}}}'
+  run 0 api flaresolverr v1 --read-only -d '{"cmd": "sessions.list"}'
+  refuse usage api tdarr cruddb --read-only -d '{"data": {"collection": "FileJSONDB", "mode": "removeAll"}}'
+  refuse usage api plex library/sections/1/refresh --read-only
+  refuse usage api radarr command --read-only -d '{"name": "RssSync"}'
+  same "none of them started a command" "$before" \
+    "$(for name in radarr sonarr; do arr $name command | jq '[.[] | select(.trigger == "manual") | .id] | max'; done)"
 }
 
 api_and_skill() {
@@ -484,6 +721,15 @@ api_and_skill() {
   run 0 api sonarr command -d '{"name": "RssSync"}'
   check "--data makes it a POST" '.name == "RssSync"'
   run 0 api transmission session-stats
+  check "the answer of Transmission has no wrapper" 'has("arguments") or has("result") | not'
+  # Each version knows only the names of its own protocol, and says nothing about the others.
+  run 0 api transmission torrent-get -d '{"fields": ["id", "hashString", "hash_string"]}'
+  if [ "$E2E_VERSION" = oldest ]; then
+    check "the names are the old ones" '.torrents | length > 0 and all(.[]; (.hashString | type == "string") and .hash_string == 0)'
+  else
+    check "the names are the new ones" '.torrents | length > 0 and all(.[]; (.hash_string | type == "string") and (has("hashString") | not))'
+    refuse rejected api transmission torrent_get -d '{"fields": ["hashString"]}'
+  fi
   run 0 api tdarr status
   run 0 api plex :/prefs
   check "api calls Plex" '.MediaContainer.size > 0'
@@ -549,6 +795,36 @@ one_app_down() {
   check "it is up again" '.ok'
 }
 
+# The short file is refused as a sample, so it stays in the queue until somebody decides. This ends the queue, so it is
+# the last part.
+blocked_imports() {
+  local name id file hash paths inode
+  for name in radarr sonarr; do
+    until_true 150 "$name calls the short file stuck" is_stuck $name -SHORT
+    id=$(queue_item $name -SHORT)
+    hash=$(arr $name 'queue?pageSize=100' | jq -r --argjson id "$id" '.records[] | select(.id == $id) | .downloadId | ascii_downcase')
+    refuse input_required queue import "$id" --service $name
+    check "the preview of $name has the file and its target" '.command_id == null and (.files | length == 1) and (.files[0] | .media_id != null and .replaces_file == false and .imported == null)'
+    check "and why it is refused" '.files[0] | .rejections != [] and .refusals == ["the app rejects it"]'
+    file=$(jq '.files[0].id' "$OUT")
+    refuse conflict queue import "$id" --service $name --yes
+    refuse not_found queue import "$id" --service $name --yes --file 1
+    arr $name "history?pageSize=100" | app "nothing was imported by the refused calls" 'all(.records[]; .eventType != "downloadFolderImported" or (.data.droppedPath | contains("-SHORT") | not))'
+    run 0 queue import "$id" --service $name --yes --wait --file "$file"
+    check "queue import saw the import in $name" '.changed and .files[0].imported and .problem == null'
+    arr $name "history?pageSize=100" | app "$name imported the file" 'any(.records[]; .eventType == "downloadFolderImported" and (.data.droppedPath | contains("-SHORT")))'
+    # Everything below /data of the containers is one file system here.
+    mapfile -t paths < <(arr $name "history?pageSize=100" | jq -r '[.records[] | select(.eventType == "downloadFolderImported" and (.data.droppedPath | contains("-SHORT")))][0].data | .droppedPath, .importedPath')
+    inode=$(stat -c %i "$(on_disk "${paths[0]}")")
+    same "the imported file of $name is a hard link to the one of the torrent" "$inode" "$(stat -c %i "$(on_disk "${paths[1]}")")"
+    torrents | app "the torrent still seeds" '.arguments.torrents[] | select(.hashString == $hash) | .percentDone == 1' --arg hash "$hash"
+    gone_from_queue() { refresh_queue "$name"; ! queue_item "$name" -SHORT >/dev/null; }
+    until_true 60 "$name has it no more in its queue" gone_from_queue
+  done
+  look 0 torrents
+  check "no torrent misses its files" 'all(.items[]; .error == null)'
+}
+
 part "discover" discovery
 part "init" first_setup
 part "keys of the apps" keys_of_the_apps
@@ -560,12 +836,19 @@ part "shows" shows
 part "add with a search" added_with_a_search
 part "download a movie" movie_download
 part "download an episode" show_download
+part "facts of files" file_facts
+part "search for several movies" several_movies
+part "replace a file" replace_a_file
+part "a grab over a file" grab_over_a_file
 part "stuck downloads" stuck_downloads
 part "indexers" indexers
 part "plex" plex
 part "logs over HTTP" logs_over_http
+part "a Tdarr in the west" tdarr_west_of_utc
 part "logs over Docker" logs_over_docker
 part "checks and errors" checks_and_errors
+part "api --read-only" read_only_calls
 part "api, schema, skill" api_and_skill
 part "wrong keys" wrong_keys
 part "one app down" one_app_down
+part "blocked imports" blocked_imports

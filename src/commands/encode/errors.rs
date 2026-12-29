@@ -11,10 +11,11 @@ use serde_json::{Value, json};
 use super::{Field, PROBLEM, field};
 use crate::adapters::tdarr::TdarrClient;
 use crate::adapters::tdarr::encode::{FileInError, JobRecord, JobRef};
-use crate::commands::{problem, problem_text};
+use crate::commands::{left_out_text, problem, problem_text};
 use crate::core::config::{EncodeCause, Service};
 use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::output::{Outcome, app_words, line, list, shown_text};
+use crate::core::pattern::constant;
 use crate::core::runtime::{Runtime, in_parallel};
 use crate::core::time::parse_since;
 
@@ -250,7 +251,8 @@ pub fn run(runtime: &Runtime, service: &Service, since: &str, limit: usize) -> R
     let text = if failed.is_empty() {
         "no failed encodes".to_owned()
     } else {
-        failed.iter().map(item_text).collect::<Vec<_>>().join("\n")
+        let items: Vec<String> = failed.iter().map(item_text).collect();
+        items.join("\n") + &left_out_text(failed.len(), total)
     };
     Ok(Outcome::new(
         list(failed.iter().map(item).collect(), total),
@@ -367,11 +369,9 @@ pub fn show_job(
 /// Its secrets must be hidden already, because long lines are cut.
 fn important_lines(report: &str) -> (String, bool) {
     static WORDS: LazyLock<Regex> = LazyLock::new(|| {
-        // Invariant: the pattern is a constant, and a test uses it.
-        Regex::new(
+        constant(
             r"(?i)step w|error|cancel|denied|no space|unknown encoder|verdict|\bfail|not found|alert",
         )
-        .expect("a constant pattern compiles")
     });
     let all = report.lines().count();
     let matching: Vec<&str> = report
@@ -404,8 +404,7 @@ fn cause(report: &str, file: &str, causes: &[EncodeCause]) -> Option<String> {
             (r"(?i)verdict: healthcheckError|\bhealth check (failed|error)", "health check failed"),
         ]
         .into_iter()
-        // Invariant: the patterns are constants, and a test uses each.
-        .map(|(pattern, cause)| (Regex::new(pattern).expect("a constant pattern compiles"), cause))
+        .map(|(pattern, cause)| (constant(pattern), cause))
         .collect()
     });
     let find = |text: &str| {

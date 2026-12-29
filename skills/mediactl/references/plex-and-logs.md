@@ -29,10 +29,10 @@ The name is a service, or a source in `[logs.sources]` of the config.
 
 | Field | Meaning |
 |---|---|
-| `since_applied: false` | The time zone of the log is not known, so older lines are there too. Set `timezone` on the service |
+| `since_applied: false` | The time zone of the log is not known, so older lines are there too. Set `timezone` on the service, or on a `file` or `command` source of its own |
 | `reaches_since: false` | The log starts later than `--since`. What came before is not there |
 | `reaches_since: null` | Nobody can tell whether older lines are missing |
-| `time_zone_source: "derived"` | Times from before a change of daylight saving time are one hour off. `timezone` on the service avoids it |
+| `time_zone_source: "derived"` | Times from before a change of daylight saving time are one hour off. `timezone` avoids it |
 | `truncated: true` | Only the newest lines are shown. Add `--limit` |
 
 - `--errors` leaves out lines that are known to be harmless.

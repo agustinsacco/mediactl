@@ -31,7 +31,7 @@ pub(super) struct FailureContext {
     pub(super) access: Access,
     pub(super) timeout: Duration,
     pub(super) body_limit: u64,
-    pub(super) state_command: Cow<'static, str>,
+    pub(super) state_command: Option<Cow<'static, str>>,
 }
 
 impl FailureContext {
@@ -152,7 +152,10 @@ impl FailureContext {
                 self.name
             ),
         )
-        .with_hint(format!("Look before you try again: {}", self.state_command))
+        .with_hint(self.state_command.as_ref().map_or_else(
+            || format!("Look in {} before you try again.", self.name),
+            |command| format!("Look before you try again: {command}"),
+        ))
     }
 
     pub(super) fn shown_timeout(&self) -> String {

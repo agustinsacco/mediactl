@@ -19,7 +19,7 @@ use super::value::{
 };
 use super::{
     Action, Change, Exported, Files, Plan, Reason, arr_profile, bad_file, object, only_in_app,
-    repeated, split_programs, unknown_settings,
+    repeated, runs_program, split, unknown_settings,
 };
 use crate::adapters::adapter;
 use crate::adapters::arr::ArrClient;
@@ -230,7 +230,7 @@ impl ArrLive {
                 continue;
             }
             let value = match key.as_str() {
-                "fields" => self.shown_fields(area, name, value, warnings),
+                "fields" => Self::shown_fields(area, name, value, warnings),
                 "specifications" => value
                     .as_array()
                     .into_iter()
@@ -241,7 +241,7 @@ impl ArrLive {
                         let fields = part.get("fields").cloned().unwrap_or_default();
                         part.insert(
                             "fields".into(),
-                            self.shown_fields(area, name, &fields, warnings),
+                            Self::shown_fields(area, name, &fields, warnings),
                         );
                         Value::Object(part)
                     })
@@ -279,12 +279,7 @@ impl ArrLive {
         labels.into()
     }
 
-    #[expect(
-        clippy::unused_self,
-        reason = "it belongs to the other parts of `shown`"
-    )]
     fn shown_fields(
-        &self,
         area: &str,
         name: &str,
         fields: &Value,
@@ -467,8 +462,9 @@ impl ArrLive {
             change.fields = found.missing_secrets;
             plan.changes.push(change);
         }
+        // The settings of its own login and its certificates are in none of the areas.
         plan.changes
-            .extend(split_programs(area, area, found.changed));
+            .extend(split(area, area, found.changed, runs_program, |_| false));
         Ok(())
     }
 
@@ -648,5 +644,5 @@ fn is_program(item: &Item) -> bool {
     let kinds = KIND_NAMES
         .iter()
         .filter_map(|name| item.get(*name)?.as_str());
-    kinds.into_iter().any(super::runs_program)
+    kinds.into_iter().any(runs_program)
 }

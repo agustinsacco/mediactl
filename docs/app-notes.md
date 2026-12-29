@@ -27,6 +27,7 @@ What the apps really do, checked against real containers. The lab in `e2e/` prod
 
 - No key and a wrong key give the same answer: 401 with an **empty body** (both, `no-key.txt`, `wrong-key.txt`).
 - `GET /ping` works without a key and answers `{"status": "OK"}` (both).
+- `GET /api/v3/wanted/missing` and `wanted/cutoff` are 404 in Radarr oldest, which does not have them yet. The others do.
 - `GET /` without a session redirects with 302 to `/login`. Radarr oldest writes `ReturnUrl`, the others `returnUrl` (`login-redirect.txt`).
 - An unknown API path is 404 with an empty body. An unknown ID is 404 with `{"message": "NotFound"}` (both).
 
@@ -75,6 +76,51 @@ What the apps really do, checked against real containers. The lab in `e2e/` prod
 - So a 500 on a grab is often a clear refusal with a useful `message`, not a crash. `description` holds a stack trace.
 - `rejections` is a list of texts. `downloadUrl` can hold the Jackett API key in its query, so it is a secret (`releases.json`).
 
+### Files of the library
+
+- `GET /movie` has the whole file of each movie in `movieFile`: quality, languages, media info, `qualityCutoffNotMet`. One call for 1,046 movies was 4.4 MB and took 1.6 to 6 seconds (a real 7.1.2). Oldest has no `movieFileId`, so read `movieFile.id`.
+- `sizeOnDisk` of a movie is the sum of all files that Radarr knows for it. It can know more than the one in `movieFile`: 8 of 875 movies had two (a real 7.1.2).
+- `GET /series` has no facts of files. `GET /episodefile?seriesId=` has them for one show, without the episode numbers. Those are in `GET /episode?seriesId=`, by `episodeFileId`. Several episodes can have the same one. 132 files took 0.8 seconds together (a real 4.0.20).
+- `languages` holds names such as `English`. In 875 files they never disagreed with the audio tracks. 409 files did not name their audio language, and there the name comes from the release. When the app can't tell, language and quality are `Unknown`.
+- `GET /language` and `GET /qualitydefinition` have all names. Languages with an ID below 0 (`Any`, `Original`) are choices for a profile and never on a file.
+
+### A grab over a file that is there
+
+`POST /release` downloads any release, also a rejected one. The import then decides (source, and seen in both versions of both apps):
+
+| New file | What happens |
+|---|---|
+| Lower quality | Not imported: "Not an upgrade for existing ... file". The old file stays, and the download stays in the queue with a warning |
+| Same quality, custom format score not lower | Imported. The old file goes to the recycle bin, or is deleted |
+| Better quality | The same (source) |
+
+The order of the qualities is the one of the quality profile. The import takes the source (WEB-DL, HDTV) from the name, but **the resolution from the picture**: a release with "720p" in its name and a 1080p picture replaces a 1080p file. A search of the app itself is stricter: it takes nothing when the profile allows no upgrades or the file meets its cutoff (source).
+
+### Deleting a file
+
+`DELETE /moviefile/<id>` and `DELETE /episodefile/<id>` answer 200 with an empty body. All of this is in both versions of both apps:
+
+- With `recycleBin` in `config/mediamanagement`, the file goes there, into a folder with the name of the title. Without it the file is deleted for good.
+- With `autoUnmonitorPreviouslyDownloadedMovies` or `...Episodes`, the item is not monitored afterwards. **A search through the API still finds releases for it**, because it counts as asked for by a person. Later the app does not look by itself any more.
+- Subtitles and other extra files of this file go the same way. Radarr lists them in `GET /extrafile?movieId=`. Sonarr has no such call.
+- An unknown ID is 404. The database never uses an ID again (source).
+- The app refuses with 409 when the root folder is missing or empty, and deletes nothing (source).
+
+### The release behind a file
+
+- The history has an import event with `data.fileId` (a string) and `downloadId`. The `grabbed` events with the same `downloadId` are the release, one for each episode. `GET /history/movie?movieId=` and `GET /history/series?seriesId=&seasonNumber=` have both.
+- `POST /history/failed/<id>` with the ID of the `grabbed` event puts that release on the blocklist. The import event has no info hash. The torrent stays in the client.
+- When the indexer gives an info hash with its search results, the block is for that torrent. **Without one it is only for the indexer that the release came from**, and the app takes the same torrent from another indexer (seen in both versions of Sonarr).
+- That call can't be told not to search. With `autoRedownloadFailed` the app starts a search of its own: for the movie or episode, or for the whole season when the grab held all its episodes. That search skips what is not monitored (source).
+- **A command that is equal to a queued or running one is not started.** The app answers with the other one. Who asked does not count, only `trigger` in the answer tells: `manual` for the API, `unspecified` for the app itself (source).
+- **A release that was imported once is not imported again while the app remembers the download.** Radarr 7.1.2 forgets it at a new grab. Radarr 5.0.3 and Sonarr up to 4.0.20 do not, so the movie or episode stays without a file, and the queue does not show it (source, and seen in both versions of Sonarr).
+
+### A search for several items
+
+- `MoviesSearch` takes a list and searches for one movie after the other. An API search does not skip a movie that is not monitored. In oldest, an exception at one movie ends the whole command. Latest goes on with the next one (source).
+- `EpisodeSearch` takes a list of episodes and does the same. `SeasonSearch` and `SeriesSearch` take one (source).
+- An app runs two or three commands at the same time, so several commands ask the indexers side by side (source).
+
 ### Queue
 
 | Case | `status` | `trackedDownloadStatus` | `trackedDownloadState` |
@@ -84,10 +130,26 @@ What the apps really do, checked against real containers. The lab in `e2e/` prod
 | Downloaded, refused as a sample | `completed` | `warning` | `importPending` |
 
 - A stalled torrent looks healthy here. Only Transmission shows that it has no peers.
+- **A torrent without metadata has the size 0** and the status `queued`, whatever Transmission does with it (source of Radarr 7.1.2 and Sonarr 4.0.20, and seen on a real 4.1.5). So `queued` does not mean that it waits for a slot. Radarr 5.0.3 leaves such a torrent out of its queue.
+- A torrent that is stopped in Transmission before its end is `downloading` here (source).
 - The reasons are in `statusMessages`. Oldest puts a first entry with an empty `messages` list before them, so read every entry.
 - Not seen in a run, from source: the status `error`, and the states `importing`, `imported`, `failedPending`, `failed`, `ignored`. Newer Radarr versions also have `importBlocked`, which 5.0.3 does not know.
 - `DELETE /queue/<id>?removeFromClient=true&blocklist=true`: 200 with an **empty body**, a `downloadFailed` event ("Manually marked as failed") and a blocklist entry (both).
 - The same with both options `false`: 200, and a `downloadIgnored` event.
+- **"Manually marked as failed" always comes from a request to the API** (source, all four versions): the removal with `blocklist=true`, and `POST /history/failed/<id>`. A failure that the app finds itself says "Failed download detected", "Encrypted download detected", or the words of the download client.
+
+### Import by hand
+
+From the source of the four versions:
+
+- `GET /manualimport?downloadId=<id>` lists the video files with target, quality, languages and rejections. It leaves out files that the library already has, unless `filterExistingFiles=false`. A file without a known target has no `movie`, or no `episodes`. The `id` is a hash of the path. `indexerFlags` and `releaseType` are only in newer versions.
+- `POST /command` `{"name": "ManualImport", "importMode": "copy", "files": [...]}` imports. For each file: `path`, `folderName`, `quality`, `languages`, `releaseGroup`, `downloadId`, and `movieId`, or `seriesId` with `episodeIds`.
+- **It does not look at the rejections, and it replaces the file that a movie or an episode has.** Two files with the same movie are imported one after the other, and the second replaces the first.
+- `copy` makes a hard link when "Use Hardlinks instead of Copy" is on and the disk allows it. `auto` moves when the download client says that the files may move, and also when the app does not follow the download any more.
+- The command is `completed` also when a file failed. Only the `downloadFolderImported` event tells, with the old path in `data.droppedPath`. It is written before the command ends.
+- `GET /history/movie?movieId=` and `GET /history/series?seriesId=` give all events of one title.
+
+A search that ends is `completed` whether it found something or not. A release that it takes has its `grabbed` event before the end.
 
 ### History
 
@@ -116,6 +178,7 @@ An unknown command name gives 500 "Sequence contains no matching element" (both)
 - **Latest speaks both.** The 409 handshake has `X-Transmission-Rpc-Version: 6.0.1`. `rpc-version` is 19, against 16 in oldest.
 - Between them is 4.0.x and the 4.1.0 beta that Debian 13 ships. **Not checked.**
 - Names: the original protocol uses `kebab-case` for the session and `camelCase` for torrents. JSON-RPC uses `snake_case` for both. Exceptions in the original protocol of latest: `preferred_transports` and `sequential_download` have an underscore. The original protocol also has `seedRatioLimit` and `seedRatioLimited` in the session.
+- **No version translates the names in JSON-RPC.** 4.1.5 translates only a request without `jsonrpc` (source and lab). In JSON-RPC, `"fields": ["id", "hashString"]` answers with `id` only, without an error, and `["hashString"]` alone is `Invalid params`. 3.00 knows only the old names, and answers `0` for a name that it does not know.
 - One name changes its unit: `cache-size-mb` is `cache_size_mib` in JSON-RPC.
 - Full field lists: `session-get.json`, `jsonrpc-session-get.json`, `torrent-get.json`, `jsonrpc-torrent-get.json`.
 
@@ -129,6 +192,15 @@ An unknown command name gives 500 "Sequence contains no matching element" (both)
 | `torrent-get` without fields | "no fields specified" | "no fields specified" | not checked |
 | `session-set` with an unknown key | "success" | "success" | not checked |
 | `session-set` with a wrong type | "success" | "success" | empty `result`, no error |
+
+### Times of a torrent
+
+From the source of 3.00, 4.0.6 and 4.1.5:
+
+- `activityDate` is the last time that data of the torrent came or went, also from a web seed. It is 0 when there never was any. It survives a restart. Metadata of a magnet link does not count.
+- `startDate` is set at each start: when somebody starts it, when the queue gives it a slot, and when Transmission itself starts.
+- `secondsDownloading` counts only while it runs, not in the queue, and survives a restart.
+- `isStalled` is not useful here: it needs `queue-stalled-enabled`, and its limit is a setting (30 minutes).
 
 ### Settings
 
@@ -166,6 +238,8 @@ The same in both versions, **with and without an admin password**:
 - Server settings and indexers can be changed over HTTP. The server answers 200, an indexer 204.
 - A changed `cache_ttl` does not restart Jackett. **A changed `flaresolverrurl` does.** It was away for 0.6 to 1.4 seconds, from right after the answer. The cookie still worked afterwards. Other settings were not checked one by one.
 - An invalid value gives 500 with the reason in `error`.
+- The version is only in `app_version` of `GET /server/config`. The search API, `/health` and the login page do not have it (source of both).
+- A failed login is not counted and has no delay (source of both). It is still a failed login for a proxy in front.
 - `GET /server/config` returns the API key in clear, and `password` holds the first 10 digits of the hash of the admin password. Treat both as secrets.
 
 ### Indexer config
@@ -204,6 +278,7 @@ The lab's server has no account. An address in `allowedNetworks` may do everythi
 - `GET /diagnostics/logs` is a ZIP. The entries have no directory: `Plex Media Server.log`, `Plex Media Scanner Matcher.log`, `Plex Tuner Service.log`, `Plex Transcoder Statistics.log`, and in oldest also `com.plexapp.*.log`. Rotated files are `Name.1.log`, but `com.plexapp...log.1` for the plug-ins. The list is in `log-bundle-entries.json`. The lab was too young for a rotated `Plex Media Server.1.log`, so that name was not seen.
 - A line: `Dec 28, 2026 03:22:19.751 [139685547375416] DEBUG - Request: [127.0.0.1:44366 (Loopback)] GET /identity (3 live) #4`.
 - **The time is local, with no zone** (both). The first line of a start ends with the offset: `GMT 05:30`.
+- **After each answer of `/diagnostics/logs` Plex writes the warning `Deleted file ".../logs.zip<uuid>" after connection reset`** (both), in the same millisecond as `Completed:`. The client does not matter: it came with a connection that stayed open for 4 seconds after the whole answer, with `Connection: close`, with HTTP/1.0 and with a second request on the same connection. So it is no sign of a reset.
 - A request line names the route in brackets after the address: `Loopback` and `Allowed Network (Subnet)` were seen. **Not checked:** the words for WAN and relay.
 
 ### Sessions and history
@@ -214,11 +289,12 @@ A transcode was started with plain calls: `decision`, `start.m3u8`, one segment,
 - `Player` has `address`, `device`, `platform`, `product`, `title`, `state`, `local`, `relayed`, `secure`.
 - `Session` has `id`, `bandwidth` (kbit/s) and `location` (`lan`). **`Session` can be missing.** It was absent until the lab sent `X-Plex-Session-Identifier` and `hasMDE=1` with the transcode; which of the two matters was not checked. Without it, `Player.local` and `Player.relayed` are the only route.
 - `User` is empty on a server without an account. **Not checked:** a named user, a `wan` or relay session.
-- History items have `historyKey`, `title`, `type`, `viewedAt` (Unix seconds), `accountID`, `deviceID` and no user name. One play can appear twice: a client that reported the end and also marked the item as watched made two entries with the same `viewedAt` in oldest, and one in latest.
+- History items have `historyKey`, `title`, `type`, `viewedAt` (Unix seconds), `accountID`, `deviceID` and no user name. One play can appear twice: a client that reported the end and also marked the item as watched made two entries in oldest, with the same `viewedAt` or one second apart, and one in latest. `ratingKey`, `accountID` and `deviceID` are on every entry of the recordings.
 
 ### Preferences
 
 - `GET /:/prefs` returned 143 settings in oldest and 153 in latest. Each has `hidden` and `advanced`.
+- Not hidden in both versions, and they change the access: `allowMediaDeletion`, `ButlerDatabaseBackupPath`, `customCertificateDomain`, `customCertificateKey`, `customCertificatePath`, `customConnections`, `DisableTLSv1_0`, `DlnaEnabled`, `RelayEnabled`, `WebHooksEnabled`. `LanNetworksBandwidth`, `secureConnections` and `TreatWanIpAsLocal` are not in the list of the lab, whose server has no account. A server with an account showed them. **Not checked:** whether the account is the reason.
 - Sending each one back with its own value: 200, except 403 for `allowMediaDeletionLanOnly` and `PlexOnlineUrl` (both), `TranscoderH264Options` and `TranscoderH264OptionsOverride` (latest).
 - `MachineIdentifier` answers 200 **and `/identity` does not change**. So read back what was written.
 - An unknown name is 400. A text for a number is 500, and the value stays.
@@ -271,6 +347,39 @@ The question was: does a cancelled worker report its error after the file was qu
 - To set the status: `cruddb` with `FileJSONDB`, `update`, the path as `docID`, and `{"TranscodeDecisionMaker": "Queued"}`.
 
 **What works in every case:** cancel, wait until the worker is gone, then look at the staged item. If its status is `transcodeCancelled`, reset it. If there is none and the file is `Transcode error`, set the status to `Queued`.
+
+### What a cancel does in each step
+
+Measured with a classic library, and with flows of this shape: encode, a custom step that waits, a custom step that renames the original into another folder and waits, "Replace Original File", and from its error output a step that moves the original back.
+
+**A cancel can leave the library without the file.** In both versions a cancel during the step that had moved the original stopped the flow at once. The library folder was empty, the original was in the other folder only, and the step that moves it back did not run. The file record says `Transcode error`, as after each cancel of a flow.
+
+| Cancel during | Oldest and latest |
+|---|---|
+| the encode, classic or flow | the original stays at its place |
+| a custom step before the original is moved | stops at once, the original stays at its place |
+| a custom step after it moved the original | stops at once, **no file at its place** |
+| classic library, after the encode | no effect: the server replaces the file, not the worker |
+
+- "Replace Original File" has the same kind of gap by itself. From its source: it copies the new file beside the original as `.tmp`, renames the original to `.partial.old`, waits 2 seconds, and renames the `.tmp`. A cancel inside of it was not tested.
+- For 1 to 3 seconds the server also leaves a classic library without the file under its name, while it replaces it.
+
+**What tells the step.**
+
+- **`get-nodes` can be old.** The node sends its workers every 2 seconds in oldest. In latest the time between two of them grows during a job from 3 to 16 seconds. A step of 12 seconds was never seen there.
+- In a flow, `status` of the worker is the name that the user gave the step. `percentage` starts again at 0 in each step, but `ETA`, `fps` and `CLIType` stay from the step before. `runClassicTranscodePlugin` leaves `CLIType` empty.
+- **`ETA` is a guess.** On short files oldest still said 42% and `0:03:07` when the encode had already ended. `ETA` is `Calc...` at first, then `H:MM:SS`.
+- **The staged item is new.** The worker writes it itself at the end of each step. `workerGenus` is `classic` or `flow`. `flowPluginHandler` has `flowPluginStates` (each plugin with `id`, `pluginName`, `sourceRepo` and its `runs` with `successTime` and `outputNumber`) and `flowEdges` (`source`, `sourceHandle`, `target`). The current step is the target of the edge from the newest run. That is how Tdarr finds it too.
+- In a classic library the staged item is `processing` during the encode and `accepted` from its end until the file is replaced.
+
+**Is a file there?**
+
+- `verify-folder-exists` is no help: in latest it is `false` for each file. In oldest it is right for files too.
+- `POST scan-individual-file` `{"file": {"_id": PATH, "file": PATH, ...}, "scanTypes": {"exifToolScan": true, "mediaInfoScan": false, "closedCaptionScan": false}}` reads one file and changes no record. `scannerReads` has `ffProbeRead` and `exiftoolRead`: both `success` for a video, only the second for a file that is no video, and an error text in both when there is no file.
+
+**An ID can start with a hyphen**, seen in oldest: the footprint `-rnhBb9Ng`. So a command line must not take it for an option.
+
+**A failed encode** leaves no staged item, with a classic library and with a flow. To set the status to `Queued` is enough to start it again.
 
 **A flow can fail to start in oldest.** In some runs the server logged "Plugin does not exist: .../CommunityFlowPlugins///inputFile/1.0.0/index.js", with an empty folder name, and never started the queued file. To queue it again gave the same line each time, for ten minutes. The server looks through the folders on its disk for each job and keeps no list, so an empty name means that `FlowPlugins/CommunityFlowPlugins/*/inputFile/1.0.0/index.js` was missing or not readable at that moment. Why it was missing was not found. A restart downloads the plugins again only when `gotCommit.txt` in the plugin folder is not the newest commit. `POST update-plugins` `{"force": true}` always does. **Not checked:** that this brings the flow back; it is what the code of 2.17.01 does. `encode status` cannot show this: the file is only `Queued`.
 

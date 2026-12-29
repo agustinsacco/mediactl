@@ -241,14 +241,17 @@ fn read_secrets(runtime: &Runtime) -> Result<Vec<(String, Secret)>> {
     Ok(secrets)
 }
 
-/// Whether something gives a value for this field, without reading it.
-fn has_source(runtime: &Runtime, service: &Service, field: Field, store: &Store) -> bool {
-    service.secrets.contains_key(&field)
-        || store.contains_key(&format!("{}.{field}", service.name))
-        || runtime
-            .env
-            .get(&env_name(&service.name, field.as_str()))
-            .is_some()
+/// Whether something gives a value for this field, without reading it. A new service has no entry in the config yet.
+fn has_source(
+    runtime: &Runtime,
+    name: &str,
+    service: Option<&Service>,
+    field: Field,
+    store: &Store,
+) -> bool {
+    service.is_some_and(|service| service.secrets.contains_key(&field))
+        || store.contains_key(&format!("{name}.{field}"))
+        || runtime.env.get(&env_name(name, field.as_str())).is_some()
 }
 
 /// The names of the services that can run without a login, but want one. A dry run has no checks, so it looks at the
@@ -283,7 +286,7 @@ fn find_missing(
         let fields = service.app.secret_fields();
         let wants_login = wanting_login.contains(&service.name);
         for item in fields.iter().filter(|item| item.required || wants_login) {
-            if has_source(runtime, service, item.field, store) {
+            if has_source(runtime, &service.name, Some(service), item.field, store) {
                 continue;
             }
             let name = format!("{}.{}", service.name, item.field);

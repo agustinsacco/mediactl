@@ -35,7 +35,7 @@ gh attestation verify mediactl-linux-x64.tar.gz --repo agustinsacco/mediactl
 
 ### From source
 
-With a current stable [Rust](https://rustup.rs) and a C compiler, in a copy of this repository:
+With [Rust](https://rustup.rs) 1.95 or newer and a C compiler, in a copy of this repository:
 
 ```bash
 cargo install --locked --path .
@@ -79,13 +79,14 @@ tvdb=170551  in library, id=1  ended  Pioneer One (2010)
 tvdb=71547   -                 ended  One by One (1984)
 
 $ mediactl queue --service radarr --limit 1
-radarr  id=1209783419  importPending  100%  eta=-  Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT.mkv
+radarr  id=1209783419  import_blocked  100%  eta=-  Tears.of.Steel.2012.1080p.WEB-DL.DD5.1.H264-SHORT.mkv
   ! One or more movies expected in this release were not imported or missing
   ! Sample
+1 downloading, 1 stalled, 1 import_blocked
 1 of 3. Add --limit for more
 ```
 
-`movie add` and `show add` add a title and search for it. `movie releases` and `movie grab` let you pick the release. `queue retry` gives up a bad download and searches for another one.
+`movie add` and `show add` add a title and search for it. `movie releases` and `movie grab` let you pick the release. `movie list --quality CAM`, `--without-language English` and `--larger-than 15GB` find bad files, and `movie replace` deletes one and searches again. `queue` asks Transmission too, so it tells a dead torrent from one that waits for a slot. `queue retry` gives up a bad download and searches for another one. `queue import` imports a finished download that the app holds back, after a preview.
 
 ### Plex
 
@@ -109,7 +110,7 @@ Films  processing=on  files=3  queued=0  transcoded=1  not_required=1  errors=1 
 saved in total: 99.4kB
 ```
 
-`encode errors` says why an encode failed. `encode guard` keeps a Tdarr node idle while Plex transcodes.
+`encode errors` says why an encode failed, and `encode retry` queues the file again. `encode guard` keeps a Tdarr node idle while Plex transcodes.
 
 ### Settings as files
 
@@ -123,7 +124,7 @@ radarr  update  config-naming config-naming  standardMovieFormat
 
 ### Everything else
 
-`mediactl api radarr 'movie?tmdbId=603'` calls any endpoint of an app, with the credential added. Every command has `--help`, and `mediactl completions <shell>` prints a completion script. For bash: `source <(mediactl completions bash)`.
+`mediactl api radarr 'movie?tmdbId=603'` calls any endpoint of an app, with the credential added. With `--read-only` it sends only calls that are known to change nothing. Every command has `--help`, and `mediactl completions <shell>` prints a completion script. For bash: `source <(mediactl completions bash)`.
 
 ## AI agents and scripts
 
@@ -155,7 +156,7 @@ token = { command = ["op", "read", "op://home/plex/token"] }
 node = "my-gpu-node"
 ```
 
-All keys that you may need are in [the config file](skills/mediactl/references/config.md).
+Every key is in [the config file](skills/mediactl/references/config.md).
 
 ## Versions
 

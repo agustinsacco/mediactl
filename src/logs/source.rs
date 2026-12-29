@@ -50,6 +50,8 @@ pub struct Target<'c> {
     pub service: Option<&'c Service>,
     /// `None` when neither the config nor the app has a log.
     source: Option<&'c LogSourceKind>,
+    /// Of the source, or else of the service.
+    time_zone: Option<&'c TimeZone>,
     timeout: Duration,
 }
 
@@ -135,12 +137,12 @@ impl Coverage {
     pub fn notes(&self) -> Vec<String> {
         if !self.since_applied {
             return vec![
-                "! --since was not applied: some lines have no time, or its zone is not known. Set timezone on the service".to_owned(),
+                "! --since was not applied: some lines have no time, or its zone is not known. Set timezone on the service or the log source".to_owned(),
             ];
         }
         let mut notes = Vec::new();
         if self.zone_source == Some(ZoneSource::Derived) {
-            notes.push("! The time zone is derived. Times from before a change of daylight saving time are one hour off. Set timezone on the service".to_owned());
+            notes.push("! The time zone is derived. Times from before a change of daylight saving time are one hour off. Set timezone on the service or the log source".to_owned());
         }
         match (self.reaches_since, self.oldest_at) {
             (Some(true), _) => {}
@@ -200,6 +202,11 @@ impl<'c> Target<'c> {
                 | None => built_in,
                 Some(source) => Some(&source.kind),
             },
+            time_zone: service
+                .logs
+                .as_ref()
+                .and_then(|logs| logs.time_zone.as_ref())
+                .or(service.time_zone.as_ref()),
             timeout: service
                 .logs
                 .as_ref()
@@ -212,6 +219,7 @@ impl<'c> Target<'c> {
             name,
             service: None,
             source: Some(&source.kind),
+            time_zone: source.time_zone.as_ref(),
             timeout: source.timeout,
         }
     }
@@ -228,10 +236,6 @@ impl<'c> Target<'c> {
             matches!(service.app, App::Radarr | App::Sonarr)
                 && self.source == Some(&LogSourceKind::Api)
         })
-    }
-
-    fn time_zone(&self) -> Option<&'c TimeZone> {
-        self.service?.time_zone.as_ref()
     }
 }
 
@@ -255,8 +259,8 @@ pub fn read(
     match (source, target.service) {
         (LogSourceKind::Api, Some(service)) => match service.app {
             App::Radarr | App::Sonarr => reading.arr_files(service, on_line),
-            App::Plex => reading.plex_bundle(service, &mut |line, is_from_mediactl| {
-                if !is_from_mediactl {
+            App::Plex => reading.plex_bundle(service, &mut |line, about| {
+                if !about.is_from_mediactl {
                     on_line(line);
                 }
             }),
@@ -276,8 +280,16 @@ pub fn read(
     }
 }
 
-/// Gets an entry, and whether it is about the request for this log. That one must not count as a use of the server.
-pub type OnPlexLine<'a> = dyn FnMut(LogLine, bool) + 'a;
+/// What a line of the Plex log has to do with the requests of this run for that log.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlexLine {
+    /// It is about one of them. That is no use of the server.
+    pub is_from_mediactl: bool,
+    /// Plex had answered the last one that the log has.
+    pub is_after_answer: bool,
+}
+
+pub type OnPlexLine<'a> = dyn FnMut(LogLine, PlexLine) + 'a;
 
 /// Reads the log of the Plex server from Plex itself, also when `logs` of the service names another source.
 pub fn read_plex(
@@ -336,7 +348,7 @@ impl Reading<'_, '_> {
         // idle app can be hours old, and then any zone could be right.
         let clock = Clock::choose(
             newest_local_stamp(&last.body, self.now),
-            self.target.time_zone(),
+            self.target.time_zone,
             Some(newest.last_write_time),
         );
         let is_known = clock.zone_source().is_some();
@@ -378,25 +390,33 @@ impl Reading<'_, '_> {
         let clock = Clock::choose(
             own.map(|(stamp, _)| stamp)
                 .or_else(|| newest_stamp(&tail, self.now)),
-            self.target.time_zone(),
+            self.target.time_zone,
             own.map(|(_, answered_at)| answered_at),
         );
         let mut reader = self.reader(&clock);
-        let marks: Vec<String> = bundle
-            .own_requests
-            .iter()
-            .map(|request| request.mark.clone())
-            .collect();
+        let requests = bundle.own_requests.clone();
         let mut own_prefixes: Vec<String> = Vec::new();
+        let mut answered_at = None;
         let mut on_line = |line: LogLine| {
-            let has_mark = marks.iter().any(|mark| line.text.contains(mark));
-            if has_mark {
+            let own = requests
+                .iter()
+                .find(|request| line.text.contains(&request.mark));
+            if let Some(request) = own {
                 own_prefixes.extend(request_prefix(&line.text));
+                answered_at = request.answered_at;
             }
             // Further lines about a request have its number, and no newer request has it yet.
             let is_from_mediactl =
-                has_mark || own_prefixes.iter().any(|prefix| line.text.contains(prefix));
-            on_line(line, is_from_mediactl);
+                own.is_some() || own_prefixes.iter().any(|prefix| line.text.contains(prefix));
+            // The `Date` of an answer has no part of a second.
+            let is_after_answer = line.time.zip(answered_at).is_some_and(|(time, answered)| {
+                time.duration_since(answered) >= SignedDuration::from_secs(1)
+            });
+            let about = PlexLine {
+                is_from_mediactl,
+                is_after_answer,
+            };
+            on_line(line, about);
         };
         bundle.read(&mut |bytes| reader.feed(bytes, &mut on_line))?;
         let extent = reader.finish(&mut on_line);
@@ -433,7 +453,7 @@ impl Reading<'_, '_> {
             let is_request = |_, text: &str| text.contains("Request: ");
             newest_line(tail, self.now, &is_request).is_some()
         };
-        self.target.time_zone().is_none()
+        self.target.time_zone.is_none()
             && was_marked
             && self.own_line(bundle, tail).is_none()
             && logs_requests()
@@ -478,7 +498,7 @@ impl Reading<'_, '_> {
         // An idle Tdarr writes about one line an hour, so the date of the answer tells nothing about the newest line.
         let clock = Clock::choose_by_app(
             newest_local_stamp(log, self.now),
-            self.target.time_zone(),
+            self.target.time_zone,
             || client.local_time(),
         );
         Ok(self.bytes(&clock, log, on_line))
@@ -513,10 +533,11 @@ impl Reading<'_, '_> {
             .and_then(|time| Timestamp::try_from(time).ok());
         let tail =
             read_part(&mut file, length.saturating_sub(TAIL_BYTES), TAIL_BYTES).map_err(failed)?;
-        let clock = Clock::choose(
+        let clock = Clock::choose_for_file(
             newest_stamp(&tail, self.now),
-            self.target.time_zone(),
+            self.target.time_zone,
             written,
+            &self.runtime.time_zone,
         );
 
         let mut window = 4 * TAIL_BYTES;
@@ -555,7 +576,7 @@ impl Reading<'_, '_> {
     }
 
     /// The output of a command of the user. Nothing tells when it wrote its newest line, so local times stay unknown
-    /// unless the service has a `timezone`.
+    /// unless the source or the service has a `timezone`.
     fn command(&self, argv: &[String], on_line: &mut OnLine<'_>) -> Result<Coverage> {
         let mut log = Vec::new();
         let mut note = Note::default();
@@ -566,7 +587,7 @@ impl Reading<'_, '_> {
         })?;
         self.require_success(argv, &output, &note)?;
         let log = last_lines(&log, is_cut, MAX_COMMAND_BYTES);
-        let clock = Clock::choose(newest_stamp(log, self.now), self.target.time_zone(), None);
+        let clock = Clock::choose(newest_stamp(log, self.now), self.target.time_zone, None);
         Ok(self.bytes(&clock, log, on_line))
     }
 
@@ -675,7 +696,7 @@ impl Reading<'_, '_> {
         let config_file = self.runtime.config_file()?;
         run(&ChildSpec {
             argv,
-            env: &self.runtime.env,
+            env: &self.runtime.child_env(),
             config_dir: directory_of(&config_file),
             timeout: self.target.timeout,
             max_output_bytes: 0,
@@ -745,8 +766,12 @@ fn argv(source: &LogSourceKind, since: Option<Timestamp>) -> Vec<String> {
             namespace,
             target,
             context,
+            kubeconfig,
         } => {
             add(&["kubectl"]);
+            if let Some(path) = kubeconfig {
+                add(&["--kubeconfig", &path.to_string_lossy()]);
+            }
             if let Some(context) = context {
                 add(&["--context", context]);
             }
@@ -784,7 +809,6 @@ fn newest_local_stamp(log: &[u8], now: Timestamp) -> Option<Stamp> {
         .or_else(|| newest_stamp(log, now))
 }
 
-/// The time of the last line that has one and that is wanted.
 /// How further lines about a request start, ` - [Req#1a] `, from its line `Request: [...] GET /x (2 live) #1a`.
 fn request_prefix(line: &str) -> Option<String> {
     let (_, number) = line.split_once(" live) #")?;
@@ -794,6 +818,7 @@ fn request_prefix(line: &str) -> Option<String> {
     (end > 0).then(|| format!(" - [Req#{}] ", &number[..end]))
 }
 
+/// The time of the last line that has one and that is wanted.
 fn newest_line(
     log: &[u8],
     now: Timestamp,

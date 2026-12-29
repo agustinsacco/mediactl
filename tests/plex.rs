@@ -583,7 +583,7 @@ fn access_shows_who_played_what_from_where() {
     played Lab Test Film (2020)  1.5 min
 relay_connections=1
 denied=1: 198.51.100.9 401 (1)
-! The time zone is derived. Times from before a change of daylight saving time are one hour off. Set timezone on the service
+! The time zone is derived. Times from before a change of daylight saving time are one hour off. Set timezone on the service or the log source
 "
     );
 }
@@ -625,6 +625,32 @@ Jun 15, 2026 12:00:00.002 [2] DEBUG - [Req#b] Diagnostics: Building logfile zip
         texts.contains(&"[3] ERROR - [Req#b1] real too"),
         "{texts:?}"
     );
+}
+
+/// The log can miss the line that Plex has answered mediactl. Its `Date` says it too.
+#[test]
+fn the_next_request_on_the_thread_of_mediactl_keeps_its_forwarded_address() {
+    for (second, addresses) in [
+        // Within the second of the `Date` it can still be about mediactl.
+        ("00.900", json!([])),
+        (
+            "01.000",
+            json!([{"address": "198.51.100.7", "requests": 1}]),
+        ),
+    ] {
+        let log = format!(
+            "Jun 15, 2026 12:00:00.000 [2] DEBUG - Request: [192.0.2.1:9 (WAN)] GET {OWN_REQUEST} (2 live) #b Token (Bob)
+Jun 15, 2026 12:00:{second} [2] DEBUG - X-Forwarded-For: 198.51.100.7
+Jun 15, 2026 12:00:{second} [2] DEBUG - Request: [192.0.2.1:9 (WAN)] GET /next (2 live) #c Token (Ann)
+"
+        );
+        let app = with_log(&log, "Mon, 15 Jun 2026 12:00:00 GMT");
+        let run = Home::with_config(&config(&app.url)).run(&["plex", "access"]);
+        assert_eq!(run.json["total"], 1, "{}", run.out);
+        let ann = &run.json["items"][0];
+        assert_eq!((&ann["user"], &ann["requests"]), (&json!("Ann"), &json!(1)));
+        assert_eq!(ann["forwarded_addresses"], addresses, "{second}");
+    }
 }
 
 #[test]
@@ -752,7 +778,16 @@ fn scan_changes_nothing_when_a_name_is_wrong() {
     let app = two_libraries(Reply::text(200, ""));
     let run = Home::with_config(&config(&app.url)).run(&["plex", "scan", "Movies", "Musik"]);
     assert_eq!(run.kind(), "not_found");
-    assert!(run.hint().contains("Movies, TV Shows"), "{}", run.hint());
+    assert!(
+        run.message().ends_with("Its libraries: Movies, TV Shows"),
+        "{}",
+        run.message()
+    );
+    // An agent follows the hint, and the names are the words of somebody else.
+    assert_eq!(
+        run.hint(),
+        "Use one of these names, or none to scan every library"
+    );
     assert_eq!(app.lines(), ["GET /library/sections"]);
 }
 

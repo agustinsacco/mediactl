@@ -28,7 +28,7 @@ pub const METADATA: &[CommandMeta] = &[
         name: "secret list",
         description: "Show where each secret comes from. Never shows a value, and runs no command",
         mutating: false,
-        scope: Scope::Many(&App::ALL),
+        scope: Scope::None,
         output: Output::List {
             item: LIST_ITEM,
             also: &[],

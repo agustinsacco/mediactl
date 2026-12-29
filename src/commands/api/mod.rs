@@ -1,3 +1,5 @@
+mod read_only;
+
 use std::fs::File;
 
 use serde_json::{Value, json};
@@ -16,8 +18,8 @@ const MAX_BODY_BYTES: u64 = 16 << 20;
 
 pub const METADATA: &[CommandMeta] = &[CommandMeta {
     name: "api",
-    description: "Call any endpoint of an app. Adds the credential and hides secrets in the answer. JSON is returned as it is, anything else as {body, content_type}",
-    // A GET can change something too: Plex starts a library scan that way.
+    description: "Call any endpoint of an app. Adds the credential and hides secrets in the answer. JSON is returned as it is, anything else as {body, content_type}. It can change something, unless --read-only is given",
+    // A GET can change something too: Plex starts a library scan that way. `schema` names `--read-only` beside this.
     mutating: true,
     scope: Scope::One(&App::ALL),
     output: Output::Any,
@@ -36,6 +38,9 @@ pub struct Args {
     /// The request body: JSON, @file, or - for stdin. Give a body with a secret as @file or -
     #[arg(short, long, value_name = "JSON", allow_hyphen_values = true)]
     data: Option<String>,
+    /// Allow only calls that are known to change nothing. Any other call is refused before anything is sent, also a GET
+    #[arg(long)]
+    read_only: bool,
 }
 
 fn parse_method(text: &str) -> std::result::Result<Method, &'static str> {
@@ -54,11 +59,24 @@ fn parse_method(text: &str) -> std::result::Result<Method, &'static str> {
 
 pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
     let service = runtime.config()?.service(&args.service)?;
-    let body = args
-        .data
-        .as_deref()
-        .map(|data| read_body(data, runtime))
-        .transpose()?;
+    let read =
+        args.data.as_deref().map(|data| {
+            move || {
+                // The file could be one with secrets, and nobody is asked before a call that only reads.
+                if args.read_only && data.starts_with('@') {
+                    return Err(Error::usage(
+                        "--read-only takes no file for --data. Nothing was sent",
+                    )
+                    .with_hint("Write the JSON behind --data, or give it on stdin with --data -"));
+                }
+                read_body(data, runtime)
+            }
+        });
+    let body = if args.read_only {
+        read_only::require(service.app, args.method.as_ref(), &args.path, read)?
+    } else {
+        read.map(|read| read()).transpose()?
+    };
     let call = RawCall {
         method: args.method.clone(),
         path: args.path.clone(),

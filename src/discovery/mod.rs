@@ -44,7 +44,12 @@ pub struct Candidate {
 pub enum Source {
     Port(u16),
     Docker(String),
-    Kubernetes { namespace: String, name: String },
+    Kubernetes {
+        namespace: String,
+        name: String,
+        /// The file that `kubectl` needed. `None` when it found the cluster by itself.
+        kubeconfig: Option<PathBuf>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -90,9 +95,18 @@ impl Source {
             Self::Port(_) => None,
             Self::Docker(name) => Some(json!({ "docker": name })),
             // kubectl finds the pods of a service itself.
-            Self::Kubernetes { namespace, name } => Some(
-                json!({ "kubernetes": { "namespace": namespace, "target": format!("service/{name}") } }),
-            ),
+            Self::Kubernetes {
+                namespace,
+                name,
+                kubeconfig,
+            } => {
+                let mut source =
+                    json!({ "namespace": namespace, "target": format!("service/{name}") });
+                if let Some(path) = kubeconfig {
+                    source["kubeconfig"] = json!(path);
+                }
+                Some(json!({ "kubernetes": source }))
+            }
         }
     }
 }
@@ -102,7 +116,9 @@ impl std::fmt::Display for Source {
         match self {
             Self::Port(port) => write!(formatter, "port {port}"),
             Self::Docker(name) => write!(formatter, "docker {name}"),
-            Self::Kubernetes { namespace, name } => {
+            Self::Kubernetes {
+                namespace, name, ..
+            } => {
                 write!(formatter, "kubernetes {namespace}/{name}")
             }
         }
@@ -346,27 +362,52 @@ pub fn local_keys(
 
 /// Runs a listing command. A tool that is not installed means "nothing found". One that fails is worth a note.
 fn listing(runtime: &Runtime, argv: &[&str]) -> Result<Option<Vec<u8>>> {
-    let argv: Vec<String> = argv.iter().map(ToString::to_string).collect();
-    let config_file = runtime.config_file()?;
-    let output = child::run(&ChildSpec {
-        argv: &argv,
-        env: &runtime.env,
-        config_dir: files::directory_of(&config_file),
-        timeout: DISCOVERY_TIMEOUT,
-        max_output_bytes: MAX_LISTING_BYTES,
-    });
-    let Ok(output) = output else {
-        return Ok(None);
-    };
-    if output.succeeded() && !output.truncated {
-        return Ok(Some(output.stdout));
+    let answer = run_listing(runtime, argv)?;
+    if matches!(answer, Listing::Failed) {
+        note_failure(runtime, argv);
     }
+    Ok(answer.into_bytes())
+}
+
+fn note_failure(runtime: &Runtime, argv: &[&str]) {
     runtime.note(&format!(
         "Skipped {}: it did not answer. Try: {}",
         argv[0],
         argv.join(" ")
     ));
-    Ok(None)
+}
+
+enum Listing {
+    /// The program is not there, for example.
+    NotRun,
+    Failed,
+    Answer(Vec<u8>),
+}
+
+impl Listing {
+    fn into_bytes(self) -> Option<Vec<u8>> {
+        match self {
+            Self::Answer(bytes) => Some(bytes),
+            Self::NotRun | Self::Failed => None,
+        }
+    }
+}
+
+fn run_listing(runtime: &Runtime, argv: &[&str]) -> Result<Listing> {
+    let argv: Vec<String> = argv.iter().map(ToString::to_string).collect();
+    let config_file = runtime.config_file()?;
+    let output = child::run(&ChildSpec {
+        argv: &argv,
+        env: &runtime.child_env(),
+        config_dir: files::directory_of(&config_file),
+        timeout: DISCOVERY_TIMEOUT,
+        max_output_bytes: MAX_LISTING_BYTES,
+    });
+    Ok(match output {
+        Err(_) => Listing::NotRun,
+        Ok(output) if output.succeeded() && !output.truncated => Listing::Answer(output.stdout),
+        Ok(_) => Listing::Failed,
+    })
 }
 
 #[cfg(test)]
@@ -392,6 +433,7 @@ mod tests {
         Source::Kubernetes {
             namespace: "media".into(),
             name: name.into(),
+            kubeconfig: None,
         }
     }
 

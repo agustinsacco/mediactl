@@ -11,15 +11,13 @@ use crate::adapters::adapter;
 use crate::core::app::{App, Field};
 use crate::core::config::Service;
 use crate::core::error::Result;
+use crate::core::pattern::constant;
 use crate::core::runtime::Runtime;
 use crate::core::secret::Secret;
 
 /// The only path of Jackett that an indexer gives the API key to.
-static JACKETT_FEED: LazyLock<Regex> = LazyLock::new(|| {
-    // Invariant: the pattern is a constant, and a test uses it.
-    Regex::new(r"^/api/v2\.0/indexers/[A-Za-z0-9_-]+/results/torznab(/api)?$")
-        .expect("a constant pattern compiles")
-});
+static JACKETT_FEED: LazyLock<Regex> =
+    LazyLock::new(|| constant(r"^/api/v2\.0/indexers/[A-Za-z0-9_-]+/results/torznab(/api)?$"));
 
 pub struct Filled {
     /// `<service>.<field>`

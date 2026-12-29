@@ -5,6 +5,8 @@ mod support;
 use std::io::Read as _;
 use std::os::unix::process::ExitStatusExt as _;
 use std::process::{Command, Output, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 use mediactl::core::interrupt;
@@ -210,6 +212,9 @@ fn start_with_hanging_secret(home: &Home, hang: &str) -> (std::process::Child, i
 
 #[test]
 fn a_signal_stops_the_child_and_then_the_program() {
+    // Under `nohup` the tests ignore SIGHUP, and a program inherits that. A signal with a handler starts as usual there.
+    let is_hangup = Arc::new(AtomicBool::new(false));
+    signal_hook::flag::register(signal_hook::consts::SIGHUP, is_hangup).unwrap();
     // The last one closes its pipes and still runs.
     for (signal, code, hang) in [
         (Signal::SIGINT, 130, "sleep 25"),
@@ -274,6 +279,42 @@ fn nohup_still_works() {
     kill(Pid::from_raw(program.id().cast_signed()), Signal::SIGHUP).unwrap();
     let output = program.wait_with_output().unwrap();
     assert_eq!(output.status.code(), Some(0), "{:?}", output.status);
+}
+
+/// Such a parent leaves the kernel to reap its children, and the programs that it starts inherit that.
+#[test]
+fn a_parent_that_ignores_the_end_of_its_children_changes_nothing() {
+    let home = Home::with_config(
+        "[checks.bad]\ncommand = [\"bad\"]\n[checks.good]\ncommand = [\"good\"]\n[checks.inherits]\ncommand = [\"inherits\"]\n",
+    );
+    home.add_program("bad", "echo broken; exit 3");
+    home.add_program("good", "echo fine");
+    // Bit 17 is SIGCHLD.
+    home.add_program(
+        "inherits",
+        "[ -e /proc/self/status ] || exit 0; mask=$(sed -n 's/^SigIgn:[[:space:]]*//p' /proc/$$/status); [ $((0x$mask >> 16 & 1)) = 0 ]",
+    );
+    let started = Instant::now();
+    // Not a shell: some of them do not pass an ignored SIGCHLD on.
+    let output = Command::new("/usr/bin/perl")
+        .args(["-e", "$SIG{CHLD} = 'IGNORE'; exec @ARGV"])
+        .args([env!("CARGO_BIN_EXE_mediactl"), "check"])
+        .env_clear()
+        .envs(home.env())
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert!(started.elapsed() < Duration::from_secs(20));
+    assert_eq!(output.status.code(), Some(20), "{}", text(&output.stderr));
+    let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let codes: Vec<&Value> = ["bad", "good", "inherits"]
+        .iter()
+        .map(|name| {
+            let mut items = result["items"].as_array().unwrap().iter();
+            &items.find(|item| item["name"] == *name).unwrap()["exit_code"]
+        })
+        .collect();
+    assert_eq!(codes, [&json!(3), &json!(0), &json!(0)], "{result}");
 }
 
 #[test]

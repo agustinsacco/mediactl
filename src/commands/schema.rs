@@ -77,10 +77,16 @@ fn command(root: &clap::Command, meta: &CommandMeta) -> Value {
         Output::List { item, also } => (true, item, also),
         Output::Any => (false, &[][..], &[][..]),
     };
+    // An addition to the specification, which has only one `mutating` for each command.
+    let read_only = args
+        .iter()
+        .map(|arg| &arg["name"])
+        .find(|name| *name == "--read-only");
     json!({
         "name": meta.name,
         "description": meta.description,
         "mutating": meta.mutating,
+        "read_only_with": read_only,
         "scope": scope(meta.scope),
         "args": args,
         // For a list, these are the fields of one item. That is what the specification asks for.
@@ -141,21 +147,22 @@ fn argument(arg: &clap::Arg) -> Option<Value> {
 fn type_name(arg: &clap::Arg) -> &'static str {
     let parser = arg.get_value_parser().type_id();
     let is_one_of = |types: &[TypeId]| types.iter().any(|known| parser == *known);
-    if !arg.get_action().takes_values() {
-        "boolean"
-    } else if matches!(arg.get_action(), ArgAction::Append)
-        || arg
-            .get_num_args()
-            .is_some_and(|count| count.max_values() > 1)
-    {
-        "string[]"
-    } else if is_one_of(&[
+    let is_integer = is_one_of(&[
         TypeId::of::<u16>(),
         TypeId::of::<u32>(),
         TypeId::of::<u64>(),
         TypeId::of::<i64>(),
         TypeId::of::<usize>(),
-    ]) {
+    ]);
+    let is_list = matches!(arg.get_action(), ArgAction::Append)
+        || arg
+            .get_num_args()
+            .is_some_and(|count| count.max_values() > 1);
+    if !arg.get_action().takes_values() {
+        "boolean"
+    } else if is_list {
+        if is_integer { "integer[]" } else { "string[]" }
+    } else if is_integer {
         "integer"
     } else if is_one_of(&[TypeId::of::<PathBuf>()]) {
         "path"

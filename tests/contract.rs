@@ -10,7 +10,7 @@ use mediactl::cli;
 use mediactl::commands::meta::{CommandMeta, Output, Scope};
 use mediactl::core::error::ErrorKind;
 use regex::Regex;
-use serde_json::Value;
+use serde_json::{Value, json};
 use support::run::called;
 use support::{Home, Input};
 
@@ -99,17 +99,21 @@ fn the_metadata_is_complete() {
         "api",
         "skill install",
         "queue retry",
+        "queue import",
         "indexers",
         "movie add",
         "movie search",
         "movie grab",
+        "movie replace",
         "show add",
         "show search",
         "show grab",
         "show monitor",
+        "show replace",
         "plex scan",
         "encode pause",
         "encode resume",
+        "encode retry",
         "encode guard",
         "config export",
         "config apply",
@@ -141,9 +145,102 @@ fn the_metadata_is_complete() {
         "show find",
         "show list",
         "show releases",
+        "show files",
     ] {
         assert!(!mutating.contains(&name), "{name} changes nothing");
     }
+}
+
+/// The names of the arguments of a command.
+fn arguments(name: &str) -> BTreeSet<String> {
+    let root = cli::command();
+    let command = name
+        .split(' ')
+        .try_fold(&root, |command, word| command.find_subcommand(word))
+        .unwrap();
+    command
+        .get_arguments()
+        .map(|arg| arg.get_id().to_string())
+        .collect()
+}
+
+/// An installed binary brings only the skill, so a key that is missing there can't be found.
+#[test]
+fn the_skill_names_every_key_of_the_config() {
+    let source = include_str!("../src/core/config.rs");
+    let shown = include_str!("../skills/mediactl/references/config.md");
+    let tables = Regex::new(r"(?s)struct Raw\w+ \{\n(.*?)\n\}").unwrap();
+    let keys = Regex::new(r"(?m)^    (?:r#)?([a-z_]+): ").unwrap();
+    let words: BTreeSet<&str> = shown
+        .split(|character: char| !character.is_ascii_alphanumeric() && character != '_')
+        .collect();
+    let missing: Vec<&str> = tables
+        .captures_iter(source)
+        .flat_map(|table| keys.captures_iter(table.get(1).unwrap().as_str()))
+        .map(|key| key.get(1).unwrap().as_str())
+        .filter(|key| !words.contains(key))
+        .collect();
+    assert_eq!(missing, Vec::<&str>::new());
+}
+
+#[test]
+fn the_scope_says_how_the_service_is_chosen() {
+    for meta in cli::metadata() {
+        let arguments = arguments(meta.name);
+        let has_option = arguments.contains("service") || arguments.contains("services");
+        // `api radarr`, `logs radarr`, `secret set radarr.api_key`
+        let is_named = ["api", "logs", "secret set", "secret rm"].contains(&meta.name);
+        let is_right = match meta.scope {
+            Scope::None => !has_option && !is_named,
+            Scope::One(_) => has_option || is_named,
+            Scope::Many(_) => arguments.contains("services"),
+        };
+        assert!(is_right, "{}: {arguments:?}", meta.name);
+    }
+}
+
+#[test]
+fn the_design_names_each_list_without_a_limit() {
+    let design = include_str!("../docs/design.md");
+    let (_, rest) = design
+        .split_once("a test compares the schema with this list:\n")
+        .unwrap();
+    let words = Regex::new("`([^`]+)`").unwrap();
+    let named: BTreeSet<&str> = rest
+        .lines()
+        .take_while(|line| line.starts_with("  - "))
+        // What stands behind the list of names is a reason.
+        .filter_map(|line| line.split_once(": ")?.1.split(". ").next())
+        .flat_map(|names| words.captures_iter(names))
+        .map(|name| name.get(1).unwrap().as_str())
+        .collect();
+    let without: BTreeSet<&str> = cli::metadata()
+        .filter(|meta| matches!(meta.output, Output::List { .. }))
+        .filter(|meta| !arguments(meta.name).contains("limit"))
+        .map(|meta| meta.name)
+        .collect();
+    assert_eq!(named, without);
+}
+
+/// The specification has one `mutating` for a command, so `api` keeps it and names the option that makes it safe.
+#[test]
+fn a_command_that_can_be_told_to_change_nothing_says_how() {
+    let schema = Home::new().run(&["schema"]).json;
+    let commands = schema["commands"].as_array().unwrap().iter();
+    let with_option: Vec<_> = commands
+        .filter(|command| !command["read_only_with"].is_null())
+        .map(|command| {
+            (
+                &command["name"],
+                &command["mutating"],
+                &command["read_only_with"],
+            )
+        })
+        .collect();
+    assert_eq!(
+        with_option,
+        [(&json!("api"), &json!(true), &json!("--read-only"))]
+    );
 }
 
 #[test]
@@ -228,7 +325,7 @@ fn a_shared_option_has_the_same_words_and_its_own_default() {
     assert_eq!(
         defaults("--limit"),
         [
-            "errors 100",
+            "errors 20",
             "queue 100",
             "history 50",
             "torrents 100",
@@ -239,6 +336,7 @@ fn a_shared_option_has_the_same_words_and_its_own_default() {
             "show find 20",
             "show list 100",
             "show releases 40",
+            "show files 100",
             "plex history 100",
             "encode errors 20",
             "config diff 500"

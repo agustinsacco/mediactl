@@ -47,7 +47,7 @@ pub const OUTPUT: &[Field] = &[
     field(
         "guard",
         "object",
-        "hold (null, or node, reason, since, is_confirmed), last_busy_at (also a pass that held the node and could not see counts as busy), requeue_pending, and problem when its state can't be read",
+        "hold (null, or node, reason, since, is_confirmed), last_busy_at (also a pass that held the node and could not see counts as busy), requeue_pending, missing_files (not in the library any more after the guard cancelled their encode), and problem when its state can't be read",
     ),
 ];
 
@@ -76,6 +76,7 @@ pub fn run(runtime: &Runtime, service: &Service) -> Result<Outcome> {
             "hold": known_guard("hold"),
             "last_busy_at": known_guard("last_busy_at"),
             "requeue_pending": known_guard("requeue_pending"),
+            "missing_files": known_guard("missing_files"),
             "problem": problem(&guard),
         },
     });
@@ -97,6 +98,16 @@ pub fn run(runtime: &Runtime, service: &Service) -> Result<Outcome> {
         }
         Ok(_) => {}
         Err(error) => lines.push(problem_text(error)),
+    }
+    for file in known_guard("missing_files")
+        .as_array()
+        .into_iter()
+        .flatten()
+    {
+        let file = line(file.as_str().unwrap_or_default());
+        lines.push(format!(
+            "NOT IN THE LIBRARY since the guard cancelled its encode: {file}"
+        ));
     }
     lines.extend(nodes.iter().map(node_text));
     if nodes.is_empty() {

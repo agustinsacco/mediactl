@@ -18,12 +18,6 @@ use support::apps::{
 };
 use support::{FakeApp, Home, Reply};
 
-fn home(name: &str, url: &str, secrets: &str) -> Home {
-    Home::with_config(&format!(
-        "[services.{name}]\nurl = \"{url}\"\ntimeout_seconds = 1\n{secrets}\n"
-    ))
-}
-
 fn check(home: &Home) -> Result<Option<String>> {
     on_service(home, |app, runtime, service| {
         adapter(app).check(runtime, service)
@@ -91,7 +85,7 @@ fn each_adapter_recognizes_its_own_app_and_no_other() {
 #[test]
 fn arr_reports_its_state() {
     let app = apps::arr("radarr");
-    let good = home("radarr", &app.url, &format!("api_key = \"{RADARR_KEY}\""));
+    let good = Home::with_service("radarr", &app.url, &format!("api_key = \"{RADARR_KEY}\""));
     assert_eq!(check(&good).unwrap().as_deref(), Some("5.14.0.9383"));
     let report = report(&good).unwrap();
     assert_eq!(
@@ -99,9 +93,9 @@ fn arr_reports_its_state() {
         json!({"queued": 3, "free_bytes": 2_500_000_000_000_u64})
     );
     assert_eq!(report.warnings, ["warning: Indexer is slow"]);
-    let wrong = home("radarr", &app.url, "api_key = \"wrong-key\"");
+    let wrong = Home::with_service("radarr", &app.url, "api_key = \"wrong-key\"");
     assert_eq!(check(&wrong).unwrap_err().kind, ErrorKind::Auth);
-    let missing = home("radarr", &app.url, "");
+    let missing = Home::with_service("radarr", &app.url, "");
     let error = check(&missing).unwrap_err();
     assert_eq!(error.kind, ErrorKind::NotConfigured);
     assert!(
@@ -133,7 +127,12 @@ fn arr_warns_about_a_broken_queue_and_folder() {
             Reply::json(&json!([{"path": "/tv", "accessible": false}])),
         ),
     ]);
-    let report = report(&home("sonarr", &app.url, "api_key = \"sonarr-key\"")).unwrap();
+    let report = report(&Home::with_service(
+        "sonarr",
+        &app.url,
+        "api_key = \"sonarr-key\"",
+    ))
+    .unwrap();
     assert_eq!(
         report.warnings,
         [
@@ -151,7 +150,7 @@ fn a_queue_that_cannot_be_counted_is_not_an_empty_one() {
         _ => apps::arr_reply("sonarr", request),
     });
     let config = format!("api_key = \"{RADARR_KEY}\"");
-    let report = report(&home("sonarr", &app.url, &config)).unwrap();
+    let report = report(&Home::with_service("sonarr", &app.url, &config)).unwrap();
     assert_eq!(report.facts["queued"], Value::Null);
     assert!(
         report.warnings[1].starts_with("the download queue was not counted: "),
@@ -164,7 +163,7 @@ fn a_queue_that_cannot_be_counted_is_not_an_empty_one() {
 #[test]
 fn a_transmission_that_refuses_the_login_is_asked_once() {
     let app = apps::transmission(false, 9);
-    let home = home("transmission", &app.url, "");
+    let home = Home::with_service("transmission", &app.url, "");
     for argv in [&["status"][..], &["doctor"], &["torrents"]] {
         let before = app.seen().len();
         home.run(argv);
@@ -173,12 +172,7 @@ fn a_transmission_that_refuses_the_login_is_asked_once() {
 }
 
 fn transmission_home(app: &FakeApp, password: &str) -> Home {
-    let url = format!("{}/transmission/rpc", app.url);
-    home(
-        "transmission",
-        &url,
-        &format!("username = \"admin\"\npassword = \"{password}\""),
-    )
+    Home::with_config(&apps::transmission_config(&app.url, password))
 }
 
 #[test]
@@ -211,9 +205,9 @@ fn transmission_renews_an_expired_session_and_writes_once() {
         client.read(runtime, "session-get", &json!({})).unwrap();
         // The session of the first call is over now.
         client
-            .write(runtime, "torrent-start", &json!({"ids": [1]}))
+            .write(runtime, "torrent-start", &json!({"ids": [1]}), None)
             .unwrap();
-        let error = client.write(runtime, "nope", &json!({})).unwrap_err();
+        let error = client.write(runtime, "nope", &json!({}), None).unwrap_err();
         assert_eq!(error.kind, ErrorKind::Rejected);
         assert!(error.message.contains("Method not found"));
     });
@@ -250,7 +244,7 @@ fn transmission_explains_a_wrong_login_and_a_wrong_path() {
         ErrorKind::Auth
     );
     let page = FakeApp::start(|_| Reply::redirect("/transmission/web/"));
-    let error = check(&home("transmission", &page.url, "")).unwrap_err();
+    let error = check(&Home::with_service("transmission", &page.url, "")).unwrap_err();
     assert_eq!(error.kind, ErrorKind::BadResponse);
     assert!(error.hint.unwrap().contains("/transmission/rpc"));
 }
@@ -258,15 +252,20 @@ fn transmission_explains_a_wrong_login_and_a_wrong_path() {
 #[test]
 fn jackett_errors_with_status_200_are_errors() {
     let app = apps::jackett();
-    let wrong = home("jackett", &app.url, "api_key = \"wrong-key\"");
+    let wrong = Home::with_service("jackett", &app.url, "api_key = \"wrong-key\"");
     let error = check(&wrong).unwrap_err();
     assert_eq!(error.kind, ErrorKind::Auth);
     assert!(!format!("{error:?}").contains("wrong-key"));
-    let good = home("jackett", &app.url, &format!("api_key = \"{JACKETT_KEY}\""));
+    let good = Home::with_service("jackett", &app.url, &format!("api_key = \"{JACKETT_KEY}\""));
     assert_eq!(check(&good).unwrap(), None);
     assert_eq!(report(&good).unwrap().facts["indexers"], 2);
     let page = FakeApp::start(|_| Reply::html());
-    let error = check(&home("jackett", &page.url, "api_key = \"some-key\"")).unwrap_err();
+    let error = check(&Home::with_service(
+        "jackett",
+        &page.url,
+        "api_key = \"some-key\"",
+    ))
+    .unwrap_err();
     assert_eq!(error.kind, ErrorKind::BadResponse);
 }
 
@@ -275,7 +274,7 @@ fn jackett_admin_logs_in_and_hides_the_cookie() {
     let app = apps::jackett();
     let secrets =
         |password: &str| format!("api_key = \"{JACKETT_KEY}\"\nadmin_password = \"{password}\"");
-    let good = home("jackett", &app.url, &secrets(ADMIN_PASSWORD));
+    let good = Home::with_service("jackett", &app.url, &secrets(ADMIN_PASSWORD));
     assert_eq!(check(&good).unwrap().as_deref(), Some("0.22.1000"));
     on_service(&good, |_, runtime, service| {
         JackettAdmin::login(runtime, service).unwrap();
@@ -287,16 +286,50 @@ fn jackett_admin_logs_in_and_hides_the_cookie() {
                 .is_err()
         );
     });
-    let wrong = home("jackett", &app.url, &secrets("wrong-password"));
+    let wrong = Home::with_service("jackett", &app.url, &secrets("wrong-password"));
     let error = check(&wrong).unwrap_err();
     assert_eq!(error.kind, ErrorKind::Auth);
     assert!(error.hint.unwrap().contains("jackett.admin_password"));
 }
 
 #[test]
+fn a_jackett_without_a_password_tells_its_version_and_a_locked_one_gets_no_password() {
+    let key = format!("api_key = \"{JACKETT_KEY}\"");
+    let open = apps::open_jackett();
+    let free = Home::with_service("jackett", &open.url, &key);
+    assert_eq!(check(&free).unwrap().as_deref(), Some("0.22.1000"));
+    let found = report(&free).unwrap();
+    assert_eq!(
+        (found.version.as_deref(), found.version_note),
+        (Some("0.22.1000"), None)
+    );
+
+    for password in [ADMIN_PASSWORD, "wrong-password"] {
+        let locked = apps::jackett();
+        let secrets = format!("{key}\nadmin_password = \"{password}\"");
+        let found = report(&Home::with_service("jackett", &locked.url, &secrets)).unwrap();
+        assert_eq!((found.version, &found.facts["indexers"]), (None, &2.into()));
+        assert!(found.version_note.unwrap().contains("mediactl doctor"));
+        let posts = locked.seen();
+        assert!(posts.iter().all(|request| request.method == "GET"));
+    }
+
+    // A page that breaks behind a working search is no problem of Jackett, and is said.
+    let broken = FakeApp::start(|request| match request.path() {
+        "/UI/Login" => Reply::text(500, "gone"),
+        _ => Reply::text(200, "<indexers/>"),
+    });
+    let half = Home::with_service("jackett", &broken.url, &key);
+    let found = report(&half).unwrap();
+    assert_eq!(found.version, None);
+    assert!(found.version_note.is_some());
+    assert_eq!(check(&half).unwrap(), None);
+}
+
+#[test]
 fn plex_counts_only_video_transcodes() {
     let app = apps::plex();
-    let good = home("plex", &app.url, &format!("token = \"{PLEX_TOKEN}\""));
+    let good = Home::with_service("plex", &app.url, &format!("token = \"{PLEX_TOKEN}\""));
     assert_eq!(check(&good).unwrap().as_deref(), Some("1.41.0.8992"));
     let report = report(&good).unwrap();
     assert_eq!(
@@ -304,9 +337,13 @@ fn plex_counts_only_video_transcodes() {
         json!({"streams": 3, "transcoding": 1})
     );
     assert_eq!(
-        check(&home("plex", &app.url, "token = \"guest-token\""))
-            .unwrap_err()
-            .kind,
+        check(&Home::with_service(
+            "plex",
+            &app.url,
+            "token = \"guest-token\""
+        ))
+        .unwrap_err()
+        .kind,
         ErrorKind::Auth
     );
     let empty = FakeApp::routes(vec![
@@ -319,26 +356,32 @@ fn plex_counts_only_video_transcodes() {
             Reply::json(&json!({"MediaContainer": {"version": "1.40"}})),
         ),
     ]);
-    let facts = self::report(&home("plex", &empty.url, "token = \"plex-token\""))
-        .unwrap()
-        .facts;
+    let facts = self::report(&Home::with_service(
+        "plex",
+        &empty.url,
+        "token = \"plex-token\"",
+    ))
+    .unwrap()
+    .facts;
     assert_eq!(facts["streams"], 0);
 }
 
 #[test]
 fn tdarr_needs_its_key_only_with_a_login() {
     let open = apps::tdarr(false);
-    let without_key = report(&home("tdarr", &open.url, "")).unwrap();
+    let without_key = report(&Home::with_service("tdarr", &open.url, "")).unwrap();
     assert_eq!(
         Value::Object(without_key.facts),
         json!({"nodes": 2, "active_jobs": 2, "paused_nodes": ["cpu"]})
     );
     let closed = apps::tdarr(true);
     assert_eq!(
-        check(&home("tdarr", &closed.url, "")).unwrap_err().kind,
+        check(&Home::with_service("tdarr", &closed.url, ""))
+            .unwrap_err()
+            .kind,
         ErrorKind::Auth
     );
-    let good = home("tdarr", &closed.url, &format!("api_key = \"{TDARR_KEY}\""));
+    let good = Home::with_service("tdarr", &closed.url, &format!("api_key = \"{TDARR_KEY}\""));
     assert_eq!(check(&good).unwrap().as_deref(), Some("2.35.02"));
 }
 
@@ -346,12 +389,12 @@ fn tdarr_needs_its_key_only_with_a_login() {
 fn flaresolverr_must_say_its_name() {
     let app = apps::flaresolverr();
     assert_eq!(
-        check(&home("flaresolverr", &app.url, ""))
+        check(&Home::with_service("flaresolverr", &app.url, ""))
             .unwrap()
             .as_deref(),
         Some("3.3.21")
     );
     let other = FakeApp::start(|_| Reply::json(&json!({"msg": "hello"})));
-    let error = check(&home("flaresolverr", &other.url, "")).unwrap_err();
+    let error = check(&Home::with_service("flaresolverr", &other.url, "")).unwrap_err();
     assert_eq!(error.kind, ErrorKind::BadResponse);
 }

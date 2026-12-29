@@ -750,7 +750,11 @@ fn a_file_gets_its_zone_from_the_time_of_its_last_write() {
         "Jun 15 11:00:00 nas backup: one\nJun 15 13:30:00 nas backup: Error two\n",
         "2026-06-15T11:30:01Z",
     );
-    let run = home.run(&["logs", "nas"]);
+    let amsterdam = || Input {
+        time_zone: Some(jiff::tz::TimeZone::get("Europe/Amsterdam").unwrap()),
+        ..Input::default()
+    };
+    let run = home.run_with(&["logs", "nas"], amsterdam());
     assert_eq!(times(&run), ["2026-06-15T11:30:00Z"]);
     assert_eq!(texts(&run), ["nas backup: Error two"]);
     assert_eq!(run.json["items"][0]["level"], "error");
@@ -763,9 +767,45 @@ fn a_file_gets_its_zone_from_the_time_of_its_last_write() {
             json!("2026-06-15T09:00:00Z")
         ]
     );
-    // Somebody touched the file, so nothing tells the zone.
-    set_written(&home, "2026-06-15T11:37:00Z");
-    assert_eq!(coverage(&home.run(&["logs", "nas"]))[1], false);
+    // Somebody touched or copied the file, so nothing tells the zone. The second time looks like a zone, but it is not
+    // the one of this machine.
+    for written in ["2026-06-15T11:37:00Z", "2026-06-15T12:30:01Z"] {
+        set_written(&home, written);
+        let run = home.run_with(&["logs", "nas"], amsterdam());
+        assert_eq!(coverage(&run)[1], false, "{written}");
+    }
+}
+
+/// Such a source belongs to no service, so it can have a zone of its own.
+#[test]
+fn a_source_with_its_own_zone_applies_since() {
+    let log = "2026-06-15 07:29:00 ERROR old\n2026-06-15 07:31:00 ERROR new\n";
+    for (source, name) in [
+        ("[logs.sources.app]\nfile = \"app.log\"", "app"),
+        ("[logs.sources.app]\ncommand = [\"give-log\"]", "app"),
+        // It goes before the one of the service.
+        (
+            "[services.plex]\nurl = \"http://127.0.0.1:1\"\ntimezone = \"UTC\"\n[services.plex.logs]\nfile = \"app.log\"",
+            "plex",
+        ),
+    ] {
+        let home = Home::with_config(&format!("{source}\ntimezone = \"America/Toronto\"\n"));
+        write(&home.config_dir().join("app.log"), log, 0o600);
+        home.add_program("give-log", &format!("printf '{log}'"));
+        let run = home.run(&["logs", name, "--since", "30m"]);
+        assert_eq!(texts(&run), ["ERROR new"], "{source}");
+        assert_eq!(times(&run), ["2026-06-15T11:31:00Z"]);
+        assert_eq!(coverage(&run)[0], "config");
+    }
+    for wrong in [
+        "file = \"x\"\ntimezone = \"Mars/Base\"",
+        "docker = \"x\"\ntimezone = \"UTC\"",
+    ] {
+        let run =
+            Home::with_config(&format!("[logs.sources.app]\n{wrong}\n")).run(&["logs", "app"]);
+        assert_eq!(run.kind(), "not_configured");
+        assert!(run.err.contains("logs.sources.app.timezone"), "{}", run.err);
+    }
 }
 
 #[test]
@@ -850,6 +890,28 @@ fn a_hostile_line_cannot_change_the_terminal_or_leak_a_secret() {
     assert_eq!(lines[3], "broken \u{fffd}\u{fffd} text");
     let text = home.run(&["logs", "radarr", "-o", "text"]).out;
     assert!(text.contains("yyy [cut]\n") && !text.contains('\u{1b}'));
+}
+
+/// `logs` shows the whole line, because the path of a request says what failed. An announce link is the exception.
+#[test]
+fn a_line_keeps_its_links_but_not_the_passkey_of_an_announce_link() {
+    let home = file_home(
+        "2026-06-15T11:50:00Z Failed: http://jackett:9117/api/v2.0/indexers/one/results\n\
+         2026-06-15T11:51:00Z magnet:?xt=urn:btih:abc&tr=http%3A%2F%2Ft.example%2FPASSKEY123456%2Fannounce\n\
+         2026-06-15T11:52:00Z https://t.example/PASSKEY123456/announce: timeout\n",
+        "2026-06-15T12:00:00Z",
+    );
+    assert_eq!(
+        texts(&home.run(&["logs", "nas"])),
+        [
+            "Failed: http://jackett:9117/api/v2.0/indexers/one/results",
+            "magnet:?xt=urn:btih:abc&tr=http%3A%2F%2Ft.example%2F<redacted>%2Fannounce",
+            "https://t.example/<redacted>/announce: timeout",
+        ]
+    );
+    // A pattern sees the text as it is shown, so it can't be used to guess the passkey.
+    let run = home.run(&["logs", "nas", "--grep", "PASSKEY"]);
+    assert_eq!(run.json["total"], 0);
 }
 
 #[test]
@@ -1001,10 +1063,17 @@ fn docker_gives_both_of_its_streams_as_one_log() {
 #[test]
 fn kubernetes_gets_its_arguments_and_its_notes_are_not_the_log() {
     let line = "echo '2026-06-15T11:30:00.123456789Z level=warn msg=slow'; echo 'Defaulted container \"app\"' >&2";
-    for (context, prefix) in [("", ""), (", context = \"home\"", "--context home ")] {
+    for (more, prefix) in [
+        ("", ""),
+        (", context = \"home\"", "--context home "),
+        (
+            ", kubeconfig = \"/k/config\", context = \"home\"",
+            "--kubeconfig /k/config --context home ",
+        ),
+    ] {
         let home = program_home(
             &format!(
-                "kubernetes = {{ namespace = \"media\", target = \"deployment/plex\"{context} }}"
+                "kubernetes = {{ namespace = \"media\", target = \"deployment/plex\"{more} }}"
             ),
             "kubectl",
             line,
@@ -1441,16 +1510,17 @@ fn the_second_look_at_a_plex_log_ends_within_the_time_limit() {
         let mut calls = calls.lock().unwrap();
         *calls += 1;
         let answer = bundle(&[("Plex Media Server.log", &log)], NOON);
-        let wait = if *calls == 1 { 1200 } else { 10_000 };
+        let wait = if *calls == 1 { 2500 } else { 10_000 };
         Reply::Slow(Duration::from_millis(wait), Box::new(answer))
     });
-    let config = plex_config(&app.url).replace("timeout_seconds = 1\n", "timeout_seconds = 2\n");
+    let config = plex_config(&app.url).replace("timeout_seconds = 1\n", "timeout_seconds = 3\n");
     let started = Instant::now();
     let run = plex_logs(&config);
     let elapsed = started.elapsed();
     assert!(texts(&run)[0].contains(EARLY_LINE));
     assert_eq!(app.lines().len(), 2, "a second failure is not tried again");
-    assert!(elapsed < Duration::from_millis(3000), "{elapsed:?}");
+    // A second look with the whole limit would end after 5.5 seconds.
+    assert!(elapsed < Duration::from_secs(5), "{elapsed:?}");
 }
 
 #[test]

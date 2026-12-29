@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use jiff::Timestamp;
 
-use super::{Entry, Kind};
+use super::{Entry, Indexer, Kind};
 use crate::adapters::adapter;
 use crate::adapters::arr::ArrClient;
 use crate::adapters::transmission::TransmissionClient;
@@ -13,7 +13,7 @@ use crate::commands::encode::{FailedEncode, failed_since, guarded_tdarr, warning
 use crate::core::app::App;
 use crate::core::config::{Config, Service};
 use crate::core::error::Result;
-use crate::core::output::{redacted_words, shown_text};
+use crate::core::output::{redacted_words, without_links};
 use crate::core::runtime::Runtime;
 use crate::logs::{Coverage, Target, errors_since};
 
@@ -127,16 +127,18 @@ impl Section<'_> {
         })
     }
 
-    /// `errors` reads the secrets of every service before any section, so the message can be cut after it is hidden.
+    /// `errors` reads the secrets of every service before any section, so the message can be cut after it is hidden. A link
+    /// can hold a passkey that nobody recognizes, so only its host stays. `logs` has the whole line.
     fn entry(&self, runtime: &Runtime, group: &str, message: &str) -> Entry {
         Entry {
             service: self.service().unwrap_or_default().to_owned(),
             kind: self.kind(),
             group: group.to_owned(),
-            message: redacted_words(&shown_text(message, &runtime.redactor)),
+            message: redacted_words(&without_links(message, &runtime.redactor)),
             count: 1,
             last_at: None,
             torrent: None,
+            indexer: None,
         }
     }
 
@@ -173,16 +175,27 @@ impl Section<'_> {
             .collect())
     }
 
-    /// One tracker that is down is one item, however many torrents it has.
+    /// One tracker that is down is one item, however many torrents it has. A stalled torrent is an item of its own. It is
+    /// here and not with the queue, so that a wrong login reaches Transmission once in a run.
     fn torrents(&self, runtime: &Runtime, service: &Service) -> Result<Vec<Entry>> {
         let torrents = TransmissionClient::connect(runtime, service)?.torrents(runtime)?;
         Ok(torrents
             .iter()
             .filter_map(|torrent| {
-                let error = torrent.error.as_deref()?;
+                let entry = match (&torrent.error, torrent.stalled(service.stalled_after)) {
+                    (Some(error), _) => {
+                        self.entry(runtime, error, &format!("{error}: {}", torrent.name))
+                    }
+                    (None, Some(reason)) => {
+                        let group = torrent.hash.as_deref().unwrap_or(&torrent.name);
+                        let message = format!("stalled, {reason}: {}", torrent.name);
+                        self.entry(runtime, group, &message)
+                    }
+                    (None, None) => return None,
+                };
                 Some(Entry {
                     torrent: torrent.hash.as_deref().map(str::to_lowercase),
-                    ..self.entry(runtime, error, &format!("{error}: {}", torrent.name))
+                    ..entry
                 })
             })
             .collect())
@@ -199,6 +212,7 @@ impl Section<'_> {
         let mut seen = HashSet::new();
         let failed = events.iter().filter(|event| {
             event.kind == Some("failed")
+                && !event.was_given_up()
                 && event
                     .download_id
                     .as_ref()
@@ -238,7 +252,7 @@ impl Section<'_> {
                 ..self.entry(
                     runtime,
                     "",
-                    "older failed jobs. See: mediactl encode errors",
+                    "older failed jobs, or cancelled ones: their reports were not read. See: mediactl encode errors",
                 )
             });
         }
@@ -299,6 +313,12 @@ impl Section<'_> {
             .map(|group| Entry {
                 count: group.count,
                 last_at: group.last_at,
+                indexer: group.indexer.as_ref().map(|id| Indexer {
+                    id: id.clone(),
+                    worth: (target.app() == Some(App::Jackett), group.level),
+                    services: vec![target.name.to_owned()],
+                    messages: 1,
+                }),
                 ..self.entry(runtime, &group.message, &group.message)
             })
             .collect();

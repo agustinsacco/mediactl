@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use serde_json::{Value, json};
 
 use super::apps::RADARR_KEY;
-use super::home::Home;
+use super::home::{Home, service_config};
 use super::server::{FakeApp, Reply, Seen};
 
 pub const VERSIONS: [&str; 2] = ["oldest", "latest"];
@@ -67,6 +67,64 @@ pub struct State {
     pub profiles: Vec<Value>,
     pub root_folders: Vec<Value>,
     pub releases: Vec<Value>,
+    /// Episode files. A movie holds its own.
+    pub files: Vec<Value>,
+    pub extra_files: Vec<Value>,
+    pub media_management: Value,
+    /// What happened to a movie or a season, as the app keeps it.
+    pub events: Vec<Value>,
+    /// How often the app answers a search with one that it started itself.
+    pub own_searches: u32,
+}
+
+/// A file as both apps describe it. Give it the fields that matter to the test.
+pub fn media_file(id: u32, quality: &str, languages: &[&str], more: &Value) -> Value {
+    let languages: Vec<Value> = languages
+        .iter()
+        .map(|name| json!({"id": 1, "name": name}))
+        .collect();
+    let mut file = json!({
+        "id": id,
+        "relativePath": format!("file {id}.mkv"),
+        "path": format!("/data/film/file {id}.mkv"),
+        "size": 1_500_000_000,
+        "dateAdded": "2026-06-01T10:00:00Z",
+        "languages": languages,
+        "quality": {"quality": {"id": 1, "name": quality, "source": "x", "resolution": 1080},
+            "revision": {"version": 1, "real": 0, "isRepack": false}},
+        "mediaInfo": {"videoCodec": "x264", "resolution": "1920x800", "audioLanguages": "eng"},
+        "qualityCutoffNotMet": false,
+    });
+    for (name, value) in more.as_object().unwrap() {
+        file[name] = value.clone();
+    }
+    file
+}
+
+/// Gives a movie of the library this file, as the version writes it.
+pub fn give_file(movie: &mut Value, file: Value) {
+    movie["hasFile"] = true.into();
+    movie["sizeOnDisk"] = file["size"].clone();
+    if movie.get("movieFileId").is_some() {
+        movie["movieFileId"] = file["id"].clone();
+    }
+    movie["movieFile"] = file;
+}
+
+/// The app grabbed file 7 for these episodes, or for a movie without any.
+pub fn grabbed_file_7(state: &mut State, episodes: &[u32]) {
+    let data = json!({"fileId": "7"});
+    let event = |id: u32, kind: &str, data: &Value| json!({"id": id, "eventType": kind, "downloadId": "ABC", "sourceTitle": "Film.2008.CAM-LAB", "data": data});
+    state.events = vec![event(21, "grabbed", &json!({}))];
+    for (id, episode) in (21..).zip(episodes) {
+        let mut grab = event(id, "grabbed", &json!({}));
+        grab["episodeId"] = (*episode).into();
+        state.events.retain(|event| event["id"] != id);
+        state.events.push(grab);
+    }
+    state
+        .events
+        .push(event(31, "downloadFolderImported", &data));
 }
 
 impl Library {
@@ -99,6 +157,11 @@ impl Library {
                 profiles,
                 root_folders: list("rootfolder.json"),
                 releases: list("releases.json"),
+                files: Vec::new(),
+                extra_files: Vec::new(),
+                media_management: recorded_json(app, version, "config-mediamanagement.json"),
+                events: Vec::new(),
+                own_searches: 0,
             }),
         }
     }
@@ -216,11 +279,41 @@ impl Library {
             ("POST", ["indexer", "testall"]) => {
                 self.recorded("indexer-testall-after-changed-put.json")
             }
-            ("POST", ["command"]) => {
-                let mut answer = recorded_json(self.app, self.version, "command-search.json");
-                answer["name"] = request.json()["name"].clone();
-                Reply::json(&answer).status(201)
+            ("POST", ["command"]) => self.start_command(&mut state, request),
+            (method, parts) => self.file_reply(&mut state, method, parts),
+        }
+    }
+
+    fn start_command(&self, state: &mut State, request: &Seen) -> Reply {
+        let mut answer = recorded_json(self.app, self.version, "command-search.json");
+        answer["name"] = request.json()["name"].clone();
+        if state.own_searches > 0 {
+            state.own_searches -= 1;
+            answer["id"] = 99.into();
+            answer["trigger"] = "unspecified".into();
+        }
+        Reply::json(&answer).status(201)
+    }
+
+    /// What the app says about media files, and the deletion of one.
+    fn file_reply(&self, state: &mut State, method: &str, parts: &[&str]) -> Reply {
+        match (method, parts) {
+            ("GET", ["qualitydefinition"]) => self.recorded("qualitydefinition.json"),
+            ("GET", ["language"]) => Reply::json(&json!([
+                {"id": -2, "name": "Original", "nameLower": "original"},
+                {"id": 0, "name": "Unknown", "nameLower": "unknown"},
+                {"id": 1, "name": "English", "nameLower": "english"},
+                {"id": 2, "name": "French", "nameLower": "french"},
+            ])),
+            ("GET", ["config", "mediamanagement"]) => Reply::json(&state.media_management),
+            ("GET", ["extrafile"]) if self.app == "radarr" => {
+                Reply::json(&json!(state.extra_files))
             }
+            ("GET", ["history", "movie" | "series"]) => Reply::json(&json!(state.events)),
+            ("POST", ["history", "failed", _]) => Reply::json(&json!({})),
+            ("GET", ["episodefile"]) => Reply::json(&json!(state.files)),
+            ("GET", ["episodefile", id]) => found(&state.files, id),
+            ("DELETE", ["moviefile" | "episodefile", id]) => delete_file(state, id),
             _ => not_found(),
         }
     }
@@ -325,6 +418,29 @@ fn is_number(value: &Value, text: &str) -> bool {
     text.parse::<u64>().is_ok_and(|number| *value == number)
 }
 
+/// Like the app: an empty answer, and the item stays without a file.
+fn delete_file(state: &mut State, id: &str) -> Reply {
+    let is_file = |file: &Value| is_number(&file["id"], id);
+    let known = state.files.iter().any(is_file)
+        || state.items.iter().any(|item| is_file(&item["movieFile"]));
+    if !known {
+        return not_found();
+    }
+    state.files.retain(|file| !is_file(file));
+    for item in &mut state.items {
+        if is_file(&item["movieFile"]) {
+            item["movieFile"] = Value::Null;
+            item["hasFile"] = false.into();
+        }
+    }
+    for episode in &mut state.episodes {
+        if is_number(&episode["episodeFileId"], id) {
+            episode["episodeFileId"] = 0.into();
+        }
+    }
+    Reply::text(200, "")
+}
+
 fn not_found() -> Reply {
     Reply::json(&json!({"message": "NotFound"})).status(404)
 }
@@ -353,9 +469,7 @@ fn page(items: &[Value], request: &Seen) -> Reply {
 pub fn home(services: &[(&str, &str)]) -> Home {
     let text: Vec<String> = services
         .iter()
-        .map(|(name, url)| {
-            format!("[services.{name}]\nurl = \"{url}\"\ntimeout_seconds = 1\napi_key = \"{RADARR_KEY}\"\n")
-        })
+        .map(|(name, url)| service_config(name, url, &format!("api_key = \"{RADARR_KEY}\"")))
         .collect();
     Home::with_config(&text.concat())
 }

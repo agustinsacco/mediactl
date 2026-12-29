@@ -181,7 +181,10 @@ pub fn run(args: &ApplyArgs, runtime: &Runtime) -> Result<Outcome> {
     }
     let mut all = plan(&args.place, runtime)?;
     if !args.allow_scripts {
-        all.skip_programs();
+        all.skip(Reason::RunsProgram, |change| change.runs_program);
+    }
+    if !args.allow_access {
+        all.skip(Reason::ChangesAccess, |change| change.changes_access);
     }
     let shown: Vec<String> = all
         .changes()
@@ -227,15 +230,16 @@ pub fn run(args: &ApplyArgs, runtime: &Runtime) -> Result<Outcome> {
 }
 
 impl All<'_> {
-    fn skip_programs(&mut self) {
+    /// Leaves out what needs a flag that is not there.
+    fn skip(&mut self, reason: Reason, needs_flag: impl Fn(&Change) -> bool) {
         let plans = self
             .services
             .iter_mut()
             .filter_map(|planned| planned.app.as_mut().ok());
         for change in plans.flat_map(|(_, plan)| &mut plan.changes) {
-            if change.runs_program && change.action != Action::Skip {
+            if needs_flag(change) && change.action != Action::Skip {
                 change.action = Action::Skip;
-                change.reason = Some(Reason::RunsProgram);
+                change.reason = Some(reason);
             }
         }
     }

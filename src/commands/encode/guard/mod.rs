@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 
 use self::pass::{Done, Report, World, pass};
 use self::state::{GuardState, Hold, LogKind, Phase, Store};
-use self::step::{Action, Activity, CancelledView, CpuLimits, Rules, Skip, TdarrView};
+use self::step::{Action, Activity, CancelledView, CpuLimits, Keep, Rules, Skip, TdarrView};
 use self::view::{has_transcodes, node_view, our_node};
 use crate::adapters::plex::PlexClient;
 use crate::adapters::tdarr::TdarrClient;
@@ -26,7 +26,8 @@ use crate::core::child::{self, ChildSpec};
 use crate::core::config::{Config, Service};
 use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::files::{FileLock, directory_of};
-use crate::core::output::{Outcome, app_words, line};
+use crate::core::output::{Outcome, app_names, app_words, line};
+use crate::core::redact::Redactor;
 use crate::core::runtime::Runtime;
 
 const CPU_TIMEOUT: Duration = Duration::from_secs(30);
@@ -68,7 +69,19 @@ pub const OUTPUT: &[Field] = &[
         "array",
         "What was sent: action (pause, resume, cancel, requeue or refresh_plex), file, changed (null when there was no clear answer), problem",
     ),
+    field(
+        "kept",
+        "array",
+        "Encodes that go on although Plex transcodes and cancel_running is on, because a cancel is not safe now: file, reason (not_encoding: another step, or nobody knows the step; time_left_unknown; ends_soon; file_not_in_library). The next pass looks again",
+    ),
+    MISSING_FILES,
 ];
+
+const MISSING_FILES: Field = field(
+    "missing_files",
+    "array|null",
+    "Files that are not in the library any more after the guard cancelled their encode. They need a person. null when this pass did not look",
+);
 
 #[derive(Debug, clap::Args)]
 pub struct Args {
@@ -167,7 +180,7 @@ impl<'r, 'h> Guard<'r, 'h> {
         let plex_service = service(config, App::Plex, guard.plex.as_deref())?;
         let tdarr = TdarrClient::new(runtime, tdarr_service)?;
         let Some(node) = &guard.node else {
-            return Err(no_node(&tdarr));
+            return Err(no_node(&tdarr, &runtime.redactor));
         };
         let cpu = match (&guard.cpu_command, guard.max_cpu_percent) {
             (None, _) => None,
@@ -247,11 +260,27 @@ impl<'r, 'h> Guard<'r, 'h> {
             "held": is_held,
             "requeue_pending": state.map(|state| state.requeue.len()),
             "actions": report.done.iter().map(action_value).collect::<Vec<_>>(),
+            "kept": report.kept.iter().map(kept_value).collect::<Vec<_>>(),
+            "missing_files": state.map(missing_files),
         });
-        Outcome::new(data, text(report, skipped, is_held, &self.rules.node))
+        let mut lines = vec![text(report, skipped, is_held, &self.rules.node)];
+        let missing = state.map(missing_files).unwrap_or_default();
+        lines.extend(
+            missing
+                .into_iter()
+                .map(|file| format!("  ! {}", line(&missing_text(file)))),
+        );
+        Outcome::new(data, lines.join("\n"))
     }
 
     fn view(&self, state: &GuardState) -> Result<TdarrView> {
+        // These scans can take long, so they come first: a cancel needs a new view of the node and its steps. An error
+        // here must not keep the node from being resumed.
+        let scans: Vec<Option<bool>> = state
+            .requeue
+            .iter()
+            .map(|file| self.tdarr.has_library_file(&file.file).ok())
+            .collect();
         let is_globally_paused = self.tdarr.global_pause()?;
         let node = our_node(self.tdarr.encode_nodes()?, &self.rules.node)?;
         let has_jobs = node.as_ref().is_some_and(has_transcodes);
@@ -266,11 +295,12 @@ impl<'r, 'h> Guard<'r, 'h> {
             node: node.map(|node| node_view(node, &staged)).transpose()?,
             ..TdarrView::default()
         };
-        for file in &state.requeue {
+        for (file, is_in_library) in state.requeue.iter().zip(scans) {
             let item = staged
                 .iter()
                 .find(|item| item.job_id.as_deref() == Some(&file.job));
             let cancelled = CancelledView {
+                is_in_library,
                 file_status: self.tdarr.file_status(&file.file)?,
                 staged: item.map(|item| (item.status.clone(), item.item.clone())),
             };
@@ -283,7 +313,7 @@ impl<'r, 'h> Guard<'r, 'h> {
         let config_file = self.runtime.config_file()?;
         let output = child::run(&ChildSpec {
             argv,
-            env: &self.runtime.env,
+            env: &self.runtime.child_env(),
             config_dir: directory_of(&config_file),
             timeout: CPU_TIMEOUT,
             max_output_bytes: 4096,
@@ -304,18 +334,15 @@ impl<'r, 'h> Guard<'r, 'h> {
     }
 }
 
-fn no_node(tdarr: &TdarrClient) -> Error {
+fn no_node(tdarr: &TdarrClient, redactor: &Redactor) -> Error {
     let nodes = tdarr.encode_nodes().unwrap_or_default();
-    let names: Vec<&str> = nodes.iter().map(|node| node.name.as_str()).collect();
-    let choice = if names.is_empty() {
-        "Set node below [guard] in the config to the name of a Tdarr node.".to_owned()
-    } else {
-        format!(
-            "Set node below [guard] in the config to one of: {}",
-            names.join(", ")
-        )
-    };
-    Error::not_configured("The guard does not know which node it controls").with_hint(choice)
+    let mut message = "The guard does not know which node it controls".to_owned();
+    if !nodes.is_empty() {
+        let names = app_names(nodes.iter().map(|node| node.name.as_str()), redactor);
+        message = format!("{message}. Tdarr has: {names}");
+    }
+    Error::not_configured(message)
+        .with_hint("Set node below [guard] in the config to the name of a Tdarr node")
 }
 
 struct RealWorld<'g, 'r, 'h> {
@@ -341,6 +368,10 @@ impl World for RealWorld<'_, '_, '_> {
 
     fn tdarr(&mut self, state: &GuardState) -> Result<TdarrView> {
         self.guard.view(state)
+    }
+
+    fn has_library_file(&mut self, file: &str) -> Result<bool> {
+        self.guard.tdarr.has_library_file(file)
     }
 
     fn save(&mut self, state: &GuardState) -> Result<()> {
@@ -378,6 +409,36 @@ fn action_value(done: &Done) -> Value {
     })
 }
 
+fn kept_value((file, keep): &(String, Keep)) -> Value {
+    let reason = match keep {
+        Keep::NotEncoding => "not_encoding",
+        Keep::TimeLeftUnknown => "time_left_unknown",
+        Keep::EndsSoon => "ends_soon",
+        Keep::FileNotInLibrary => "file_not_in_library",
+    };
+    json!({ "file": file, "reason": reason })
+}
+
+fn kept_text(keep: Keep) -> &'static str {
+    match keep {
+        Keep::NotEncoding => "it is not known to be in an encode step",
+        Keep::TimeLeftUnknown => "Tdarr does not tell yet how long it takes",
+        Keep::EndsSoon => "it ends soon",
+        Keep::FileNotInLibrary => "the library does not have the original at its place now",
+    }
+}
+
+fn missing_files(state: &GuardState) -> Vec<&str> {
+    let missing = state.requeue.iter().filter(|file| file.is_missing);
+    missing.map(|file| file.file.as_str()).collect()
+}
+
+fn missing_text(file: &str) -> String {
+    format!(
+        "{file} is not in the library, or Tdarr can't read it, since the guard cancelled its encode. Look for it where the flow puts originals, and bring it back"
+    )
+}
+
 fn text(report: &Report, skipped: Option<&str>, is_held: Option<bool>, node: &str) -> String {
     let state = match (skipped, is_held) {
         (Some("locked"), _) => "another run has the lock, nothing done",
@@ -396,6 +457,9 @@ fn text(report: &Report, skipped: Option<&str>, is_held: Option<bool>, node: &st
         lines.push(format!("  {}  {file}", done.name).trim_end().to_owned());
         lines.extend(done.error.as_ref().map(problem_text));
     }
+    for (file, keep) in &report.kept {
+        lines.push(format!("  goes on  {}  ({})", line(file), kept_text(*keep)));
+    }
     lines.join("\n")
 }
 
@@ -403,7 +467,8 @@ fn text(report: &Report, skipped: Option<&str>, is_held: Option<bool>, node: &st
 pub fn status(runtime: &Runtime, service: &Service) -> Result<Value> {
     let state = Store::new(runtime)?.load()?;
     let config = runtime.config()?;
-    let hold = state.hold.filter(|hold| is_hold_of(config, hold, service));
+    let hold = state.hold.as_ref();
+    let hold = hold.filter(|hold| is_hold_of(config, hold, service));
     Ok(json!({
         "hold": hold.map(|hold| json!({
             "node": hold.node,
@@ -413,6 +478,7 @@ pub fn status(runtime: &Runtime, service: &Service) -> Result<Value> {
         })),
         "last_busy_at": state.last_busy_at.map(|time| time.0.to_string()),
         "requeue_pending": state.requeue.len(),
+        "missing_files": missing_files(&state),
     }))
 }
 
@@ -469,6 +535,29 @@ impl<'r, 'h> Takeover<'r, 'h> {
         Ok(true)
     }
 
+    /// Ends the warnings about files that are gone from the library: the file can have come back under another name, and
+    /// only a person knows that. Returns whether there was one.
+    pub fn forget_missing_files(&mut self) -> Result<bool> {
+        let is_ours =
+            tdarr_of_guard(self.runtime.config()?).is_ok_and(|ours| ours.name == self.service.name);
+        let Some(state) = self.state.as_mut().filter(|_| is_ours) else {
+            return Ok(false);
+        };
+        let files: Vec<String> = missing_files(state).into_iter().map(line).collect();
+        if files.is_empty() {
+            return Ok(false);
+        }
+        state.requeue.retain(|file| !file.is_missing);
+        let text = format!(
+            "encode resume ended the warning about files that are not in the library: {}",
+            files.join(", ")
+        );
+        state.log_action(self.runtime.now(), text.clone());
+        self.store.save(state)?;
+        self.runtime.note(&text);
+        Ok(true)
+    }
+
     /// Every node now is as the person wants, so what a damaged state knew is not needed any more. Returns whether it
     /// was put aside.
     pub fn end(self) -> Result<bool> {
@@ -506,18 +595,22 @@ pub struct GuardWarning {
     pub count: u64,
 }
 
-/// The warnings since a time, the oldest first. A guard that never ran has none.
+/// The warnings since a time, the oldest first, and before them each file that is still missing, whatever its age. A
+/// guard that never ran has none.
 pub fn warnings_since(runtime: &Runtime, since: Timestamp) -> Result<Vec<GuardWarning>> {
     let state = Store::new(runtime)?.load()?;
     let recent = |entry: &state::LogEntry| entry.kind == LogKind::Warning && entry.at.0 >= since;
-    Ok(state
-        .log
-        .into_iter()
-        .filter(recent)
-        .map(|entry| GuardWarning {
-            at: entry.at.0,
-            text: entry.text,
-            count: entry.count,
-        })
-        .collect())
+    let missing = state.requeue.iter().filter(|file| file.is_missing);
+    let missing = missing.map(|file| GuardWarning {
+        at: file.since.0,
+        text: missing_text(&file.file),
+        count: 1,
+    });
+    let logged = state.log.iter().filter(|entry| recent(entry));
+    let logged = logged.map(|entry| GuardWarning {
+        at: entry.at.0,
+        text: entry.text.clone(),
+        count: entry.count,
+    });
+    Ok(missing.chain(logged).collect())
 }

@@ -3,8 +3,10 @@
 
 mod sections;
 
+use std::cmp::Reverse;
+
 use jiff::Timestamp;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::meta::{CommandMeta, Field, Output, Scope, field};
 use super::{Limit, ManyServices, SINCE, problem, problem_text};
@@ -13,10 +15,11 @@ use crate::core::error::{EXIT_PROBLEMS_FOUND, Error, Result};
 use crate::core::output::{Outcome, line, list};
 use crate::core::runtime::{Runtime, in_parallel};
 use crate::core::time::parse_since;
-use crate::logs::Coverage;
+use crate::logs::{Coverage, Level};
 use sections::Section;
 
-const DEFAULT_LIMIT: usize = 100;
+/// What is wrong now comes first, and then the most frequent lines of the logs. The rest is mostly noise.
+const DEFAULT_LIMIT: usize = 20;
 
 /// The sections, in the order of the result: first what is wrong now, last the log, which can have many entries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -52,7 +55,7 @@ impl Kind {
 
 pub const METADATA: &[CommandMeta] = &[CommandMeta {
     name: "errors",
-    description: "Show everything that went wrong, grouped and counted: warnings of the apps, stuck and failed downloads, torrent errors, failed encodes, warnings of the guard, errors in the logs, and failed checks. It runs the commands in [checks]. Exits 20 when it finds something, or can't read a part",
+    description: "Show everything that went wrong, grouped and counted, first what is wrong now and last the most frequent lines of the logs: warnings of the apps, stuck and failed downloads, torrent errors, failed encodes, warnings of the guard, errors in the logs, and failed checks. It runs the commands in [checks]. Exits 20 when it finds something, or can't read a part",
     mutating: false,
     scope: Scope::Many(&App::ALL),
     output: Output::List {
@@ -62,6 +65,11 @@ pub const METADATA: &[CommandMeta] = &[CommandMeta {
                 "ok",
                 "boolean",
                 "Whether nothing went wrong and every section could be read",
+            ),
+            field(
+                "kinds",
+                "object",
+                "How many items there are of each kind that was found, also of those that --limit leaves out",
             ),
             field(
                 "sections",
@@ -77,7 +85,7 @@ const ITEM: &[Field] = &[
     field(
         "service",
         "string",
-        "The service, the log source or the check",
+        "The service, the log source or the check. When several services are joined, the one that wrote the message",
     ),
     field(
         "kind",
@@ -90,11 +98,30 @@ const ITEM: &[Field] = &[
         "string",
         "The newest one, when several belong together. Mostly the words of an app or of strangers",
     ),
-    field("count", "integer", "How often"),
+    field(
+        "count",
+        "integer",
+        "How often. For a log the number of lines, and one failure can write several",
+    ),
     field(
         "last_at",
         "string|null",
         "The last time. null for something that is wrong now, or when it is not known",
+    ),
+    field(
+        "indexer",
+        "string|null",
+        "For lines of logs: the ID in Jackett of the indexer that they are about. All lines about one indexer are one item",
+    ),
+    field(
+        "services",
+        "array",
+        "Every service that has it. More than one only for an indexer",
+    ),
+    field(
+        "messages",
+        "integer",
+        "How many different messages are joined in it, counted for each service. Above 1 only for an indexer. mediactl logs SERVICE --errors --grep INDEXER shows them",
     ),
 ];
 
@@ -120,6 +147,30 @@ struct Entry {
     last_at: Option<Timestamp>,
     /// The info hash of the torrent, in lower case.
     torrent: Option<String>,
+    /// What these lines of a log are about, when that is certain.
+    indexer: Option<Indexer>,
+}
+
+/// One indexer that fails writes several lines to the log of Jackett and to those of Radarr and Sonarr.
+#[derive(Debug, Clone, PartialEq)]
+struct Indexer {
+    /// The one that Jackett gives it.
+    id: String,
+    /// How much the message says about the reason. Jackett asks the tracker itself, the others know only its answer.
+    worth: (bool, Level),
+    services: Vec<String>,
+    messages: usize,
+}
+
+impl Entry {
+    /// Every service that has it.
+    fn services(&self) -> &[String] {
+        self.indexer
+            .as_ref()
+            .map_or(std::slice::from_ref(&self.service), |indexer| {
+                &indexer.services
+            })
+    }
 }
 
 pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
@@ -143,15 +194,21 @@ pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
         });
         entries.extend(found.unwrap_or_default());
     }
-    let items = group(join_same_causes(entries));
+    let items = group(join_indexers(join_same_causes(entries)));
     let is_complete = read.iter().all(|section| section.problem.is_none());
     let ok = items.is_empty() && is_complete;
+    let kinds = count_kinds(&items);
     let (items, total) = args.limit.cut(items);
 
     let mut data = list(items.iter().map(item).collect(), total);
     data["ok"] = ok.into();
+    data["kinds"] = kinds
+        .iter()
+        .map(|(kind, count)| ((*kind).to_owned(), json!(count)))
+        .collect::<Map<_, _>>()
+        .into();
     data["sections"] = read.iter().map(ReadSection::to_value).collect();
-    let text = [text(&items, total, is_complete), notes(&read)].concat();
+    let text = [text(&items, total, &kinds, is_complete), notes(&read)].concat();
     Ok(Outcome::new(data, text).with_exit(if ok { 0 } else { EXIT_PROBLEMS_FOUND }))
 }
 
@@ -212,6 +269,42 @@ fn join_same_causes(mut entries: Vec<Entry>) -> Vec<Entry> {
     others
 }
 
+/// Lines with the ID of the same indexer are one entry, whatever they say and whoever wrote them.
+fn join_indexers(entries: Vec<Entry>) -> Vec<Entry> {
+    let mut joined: Vec<Entry> = Vec::new();
+    for mut entry in entries {
+        let same = joined.iter_mut().find_map(|known| {
+            let is_same = known.indexer.as_ref()?.id == entry.indexer.as_ref()?.id;
+            is_same.then_some(known)
+        });
+        let Some(known) = same else {
+            joined.push(entry);
+            continue;
+        };
+        let worth = |entry: &Entry| Some((entry.indexer.as_ref()?.worth, entry.last_at));
+        if worth(&entry) > worth(known) {
+            std::mem::swap(known, &mut entry);
+        }
+        known.count += entry.count;
+        known.last_at = known.last_at.max(entry.last_at);
+        if let (Some(all), Some(more)) = (&mut known.indexer, entry.indexer) {
+            all.messages += more.messages;
+            all.services.extend(more.services);
+            all.services.sort_unstable();
+            all.services.dedup();
+        }
+    }
+    joined
+}
+
+/// The kinds that were found, in the order of the items.
+fn count_kinds(items: &[Entry]) -> Vec<(&'static str, usize)> {
+    items
+        .chunk_by(|one, next| one.kind == next.kind)
+        .map(|same| (same[0].kind.as_str(), same.len()))
+        .collect()
+}
+
 fn group(entries: Vec<Entry>) -> Vec<Entry> {
     let mut groups: Vec<Entry> = Vec::new();
     for entry in entries {
@@ -229,8 +322,11 @@ fn group(entries: Vec<Entry>) -> Vec<Entry> {
             None => groups.push(entry),
         }
     }
-    // The sort is stable, so the most frequent line of a log stays the first of that log.
-    groups.sort_by_key(|entry| entry.kind);
+    // The sort is stable, so the others keep the order in which they were read.
+    groups.sort_by_key(|entry| {
+        let frequency = (entry.kind == Kind::Log).then_some(Reverse((entry.count, entry.last_at)));
+        (entry.kind, frequency)
+    });
     groups
 }
 
@@ -241,16 +337,19 @@ fn item(entry: &Entry) -> Value {
         "message": entry.message,
         "count": entry.count,
         "last_at": entry.last_at.map(|time| time.to_string()),
+        "indexer": entry.indexer.as_ref().map(|indexer| &indexer.id),
+        "services": entry.services(),
+        "messages": entry.indexer.as_ref().map_or(1, |indexer| indexer.messages),
     })
 }
 
-fn text(items: &[Entry], total: usize, is_complete: bool) -> String {
+fn text(items: &[Entry], total: usize, kinds: &[(&str, usize)], is_complete: bool) -> String {
     let rows: Vec<Vec<String>> = items
         .iter()
         .map(|entry| {
             vec![
                 entry.kind.as_str().to_owned(),
-                entry.service.clone(),
+                entry.services().join(","),
                 format!("{}x", entry.count),
                 entry
                     .last_at
@@ -264,7 +363,15 @@ fn text(items: &[Entry], total: usize, is_complete: bool) -> String {
     } else {
         "Nothing went wrong in what could be read"
     };
-    super::rows_text(&rows, total, nothing)
+    let text = super::rows_text(&rows, total, nothing);
+    if items.len() < total {
+        let kinds: Vec<String> = kinds
+            .iter()
+            .map(|(kind, count)| format!("{count} {kind}"))
+            .collect();
+        return format!("{text}\nIn all: {}", kinds.join(", "));
+    }
+    text
 }
 
 /// What could not be read, and logs that do not say all. Each line starts with a line end.
@@ -315,6 +422,7 @@ mod tests {
             count: 1,
             last_at: None,
             torrent: None,
+            indexer: None,
         }
     }
 
@@ -369,6 +477,89 @@ mod tests {
         let without = entry(Kind::Queue, "radarr", "Film: not found");
         let torrent = entry(Kind::Torrent, "transmission", "not found");
         assert_eq!(join_same_causes(vec![without, torrent]).len(), 2);
+    }
+
+    #[test]
+    fn lines_about_one_indexer_are_one_entry_with_every_count_and_service() {
+        let about = |service: &str, id: &str, message: &str, level, count, last_at: &str| Entry {
+            count,
+            last_at: Some(last_at.parse().unwrap()),
+            indexer: Some(Indexer {
+                id: id.into(),
+                worth: (service == "jackett", level),
+                services: vec![service.into()],
+                messages: 1,
+            }),
+            ..entry(Kind::Log, service, message)
+        };
+        let reason = about(
+            "jackett",
+            "one",
+            "down",
+            Level::Error,
+            2,
+            "2026-06-15T10:00:00Z",
+        );
+        let entries = vec![
+            about(
+                "sonarr",
+                "one",
+                "400",
+                Level::Error,
+                3,
+                "2026-06-15T13:00:00Z",
+            ),
+            reason.clone(),
+            about(
+                "jackett",
+                "one",
+                "no size",
+                Level::Warning,
+                1,
+                "2026-06-15T11:00:00Z",
+            ),
+            about(
+                "jackett",
+                "two",
+                "down",
+                Level::Error,
+                1,
+                "2026-06-15T10:00:00Z",
+            ),
+            about(
+                "radarr",
+                "one",
+                "400",
+                Level::Fatal,
+                4,
+                "2026-06-15T09:00:00Z",
+            ),
+            about(
+                "radarr",
+                "one",
+                "failed",
+                Level::Error,
+                4,
+                "2026-06-15T09:00:00Z",
+            ),
+            entry(Kind::Log, "radarr", "down"),
+        ];
+        let mut backwards = entries.clone();
+        backwards.reverse();
+        for entries in [entries, backwards] {
+            let joined = join_indexers(entries);
+            assert_eq!(joined.len(), 3, "two indexers and a line about none");
+            let is_one = |entry: &&Entry| entry.indexer.as_ref().is_some_and(|it| it.id == "one");
+            let one = joined.iter().find(is_one).unwrap();
+            assert_eq!(
+                (one.service.as_str(), one.message.as_str()),
+                ("jackett", "down")
+            );
+            assert_eq!(one.count, 14);
+            assert_eq!(one.last_at.unwrap().to_string(), "2026-06-15T13:00:00Z");
+            assert_eq!(one.services(), ["jackett", "radarr", "sonarr"]);
+            assert_eq!(one.indexer.as_ref().unwrap().messages, 5);
+        }
     }
 
     #[test]

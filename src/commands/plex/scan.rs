@@ -5,7 +5,8 @@ use crate::adapters::plex::library::Library;
 use crate::commands::meta::{CHANGED, CommandMeta, Field, Output, PROBLEM, Scope, field};
 use crate::commands::{OneService, first_unknown_or_first, has_changed, problem, problem_text};
 use crate::core::error::{Error, ErrorKind, Result};
-use crate::core::output::{Outcome, line, list};
+use crate::core::output::{Outcome, app_names, line, list};
+use crate::core::redact::Redactor;
 use crate::core::runtime::Runtime;
 
 pub const META: CommandMeta = CommandMeta {
@@ -43,7 +44,12 @@ pub struct Args {
 pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
     let (service, client) = connect(runtime, args.scope.service.as_deref())?;
     // Every name is checked first, so a wrong one changes nothing.
-    let libraries = select(client.libraries()?, &args.libraries, &service.name)?;
+    let libraries = select(
+        client.libraries()?,
+        &args.libraries,
+        &service.name,
+        &runtime.redactor,
+    )?;
     let results: Vec<Result<()>> = libraries
         .iter()
         .map(|library| client.scan(library))
@@ -78,18 +84,25 @@ pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
     )))
 }
 
-fn select(all: Vec<Library>, wanted: &[String], service: &str) -> Result<Vec<Library>> {
+fn select(
+    all: Vec<Library>,
+    wanted: &[String],
+    service: &str,
+    redactor: &Redactor,
+) -> Result<Vec<Library>> {
     let is_named = |library: &Library, name: &String| {
         library.key == *name || library.title.to_lowercase() == name.to_lowercase()
     };
     let is_known = |name: &String| all.iter().any(|library| is_named(library, name));
     if !wanted.iter().all(is_known) {
-        let titles: Vec<String> = all.iter().map(|library| line(&library.title)).collect();
+        let titles = app_names(all.iter().map(|library| library.title.as_str()), redactor);
         return Err(Error::new(
             ErrorKind::NotFound,
-            format!("{service} has no library with this name. Nothing was scanned"),
+            format!(
+                "{service} has no library with this name. Nothing was scanned. Its libraries: {titles}"
+            ),
         )
-        .with_hint(format!("Libraries: {}", titles.join(", "))));
+        .with_hint("Use one of these names, or none to scan every library"));
     }
     Ok(all
         .into_iter()

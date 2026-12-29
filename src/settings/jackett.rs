@@ -12,13 +12,13 @@ use super::value::{
 };
 use super::{
     Action, Change, Exported, Files, INDEXERS, Plan, Reason, STATE_COMMAND, Sent, Target,
-    after_write, bad_file, object, only_in_app, read_back, unknown_settings,
+    after_write, bad_file, object, only_in_app, read_back, runs_program, split, unknown_settings,
 };
 use crate::adapters::jackett::{JackettAdmin, management_login};
 use crate::core::app::App;
 use crate::core::config::Service;
 use crate::core::error::{Error, ErrorKind, Result};
-use crate::core::http::{Method, segment};
+use crate::core::http::{Method, Request, segment};
 use crate::core::runtime::Runtime;
 
 const SERVER: &str = "/api/v2.0/server/config";
@@ -51,6 +51,21 @@ const ADDRESSES: [(&[&str], &[&str]); 3] = [
 
 /// Jackett sends the requests of its indexers through these, with their logins.
 const INDEXER_ROUTE: [&str; 4] = ["proxy_type", "proxy_url", "proxy_port", "flaresolverrurl"];
+
+/// Where the logins go that Jackett has or gets later, and whether another web page can use its API.
+const ACCESS: [&str; 7] = [
+    "baseurloverride",
+    "cors",
+    "flaresolverrurl",
+    "omdburl",
+    "proxy_port",
+    "proxy_type",
+    "proxy_url",
+];
+
+fn changes_access(name: &str) -> bool {
+    ACCESS.contains(&name)
+}
 
 /// The texts of an indexer that are known to hold no login. Everything else counts as a secret, because Jackett has the
 /// same type for a password, and each site has its own words.
@@ -99,7 +114,7 @@ impl JackettSettings {
         // An answer holds the key, so the redactor must know it.
         runtime.secret(service, crate::core::app::Field::ApiKey)?;
         let client = management_login(runtime, service)?;
-        let server = read_server(&client)?;
+        let server = read_server(client.read(SERVER))?;
         let mut listed: Vec<Listed> = client.read(LIST).query("configured", true).json()?;
         listed.retain(|indexer| indexer.configured);
         let wanted: Vec<&str> = files
@@ -141,8 +156,8 @@ impl JackettSettings {
     }
 }
 
-fn read_server(client: &JackettAdmin) -> Result<Fields> {
-    let server: Fields = client.read(SERVER).json()?;
+fn read_server(request: Request<'_>) -> Result<Fields> {
+    let server: Fields = request.json()?;
     if server.contains_key("api_key") {
         return Ok(server);
     }
@@ -320,17 +335,18 @@ impl JackettLive {
         if !left_out.is_empty() {
             let mut change = Change::new(AREA, AREA, Action::Skip).skipped(Reason::SecretNeeded);
             change.fields = left_out;
+            change.changes_access = change.fields.iter().any(|name| changes_access(name));
             change.warn(
                 "Jackett has a secret for the old address, or none at all. Change this in Jackett",
             );
             plan.changes.push(change);
         }
         let route = self.plan_route(&mut found.changed, plan);
-        if !found.changed.is_empty() {
-            let mut change = Change::update(AREA, AREA, found.changed);
+        let mut changes = split(AREA, AREA, found.changed, runs_program, changes_access);
+        if let Some(change) = changes.iter_mut().find(|change| change.changes_access) {
             change.warnings.extend(route);
-            plan.changes.push(change);
         }
+        plan.changes.extend(changes);
         Ok(())
     }
 
@@ -360,6 +376,7 @@ impl JackettLive {
             changed.remove(name);
             change.fields.push(name.to_owned());
         }
+        change.changes_access = true;
         change.warn(format!(
             "The logins of {count} indexers would go through the new address. Change this in Jackett"
         ));
@@ -437,7 +454,8 @@ impl JackettSettings {
             if !runtime.pause(RESTART_STEP) {
                 break;
             }
-            match read_server(&self.client) {
+            // The loop tries again. Retries of the request would make each step longer.
+            match read_server(self.client.read(SERVER).without_retries()) {
                 Ok(server) => return Ok(server),
                 Err(error) if error.kind.retryable() => last = error,
                 Err(error) => return after_write(Err(error)),

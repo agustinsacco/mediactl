@@ -1,13 +1,18 @@
 //! Movies and shows: what the library holds, what can be added, and the searches of the app itself.
 
+use std::time::Duration;
+
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
+use super::files::MediaFile;
 use super::{ArrClient, RootFolder};
 use crate::core::config::Service;
 use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::http::Method;
+use crate::core::output::{app_names, app_words};
+use crate::core::redact::Redactor;
 
 /// A movie of the library, or of a lookup.
 #[derive(Debug, Clone, Deserialize)]
@@ -23,6 +28,10 @@ pub struct Movie {
     has_file: Option<bool>,
     #[serde(rename = "movieFileId")]
     file_id: Option<u32>,
+    /// The oldest versions name the file only here.
+    #[serde(rename = "movieFile")]
+    pub file: Option<MediaFile>,
+    /// The sum of all files that the app knows for the movie. It can know more than the current one.
     pub size_on_disk: Option<u64>,
     #[serde(default)]
     pub quality_profile_id: u32,
@@ -103,6 +112,9 @@ pub struct Episode {
     pub season_number: u32,
     pub episode_number: u32,
     pub monitored: bool,
+    /// 0 without a file. Several episodes can have the same one.
+    #[serde(default)]
+    pub episode_file_id: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -129,6 +141,20 @@ pub enum Addition<T> {
 #[derive(Deserialize)]
 struct Command {
     id: u32,
+    /// `manual` for a command that came through the API.
+    trigger: Option<String>,
+}
+
+const OWN_SEARCH_TRIES: u32 = 20;
+const OWN_SEARCH_PAUSE: Duration = Duration::from_millis(500);
+
+/// One command for all: Radarr then searches for one after the other. Several commands would run side by side.
+pub fn movie_search(ids: &[u32]) -> Value {
+    json!({ "name": "MoviesSearch", "movieIds": ids })
+}
+
+pub fn episode_search(ids: &[u32]) -> Value {
+    json!({ "name": "EpisodeSearch", "episodeIds": ids })
 }
 
 impl ArrClient {
@@ -235,6 +261,10 @@ impl ArrClient {
             })
     }
 
+    pub fn show_episodes(&self, show_id: u32) -> Result<Vec<Episode>> {
+        self.read("episode").query("seriesId", show_id).json()
+    }
+
     pub fn season_episodes(&self, show_id: u32, season: u32) -> Result<Vec<Episode>> {
         let mut episodes: Vec<Episode> = self
             .read("episode")
@@ -246,16 +276,29 @@ impl ArrClient {
     }
 
     pub fn episode(&self, show: &Show, season: u32, number: u32) -> Result<Episode> {
+        self.episode_and_season(show, season, number)
+            .map(|(episode, _)| episode)
+    }
+
+    /// The episode, and all episodes of its season from the same answer.
+    pub fn episode_and_season(
+        &self,
+        show: &Show,
+        season: u32,
+        number: u32,
+    ) -> Result<(Episode, Vec<Episode>)> {
         show.season(season)?;
-        self.season_episodes(show.id, season)?
-            .into_iter()
+        let episodes = self.season_episodes(show.id, season)?;
+        let found = episodes
+            .iter()
             .find(|episode| episode.episode_number == number)
-            .ok_or_else(|| {
-                Error::new(
-                    ErrorKind::NotFound,
-                    format!("{} has no episode {number} in season {season}", show.title),
-                )
-            })
+            .cloned();
+        found.map(|episode| (episode, episodes)).ok_or_else(|| {
+            Error::new(
+                ErrorKind::NotFound,
+                format!("{} has no episode {number} in season {season}", show.title),
+            )
+        })
     }
 
     pub fn quality_profiles(&self) -> Result<Vec<QualityProfile>> {
@@ -282,6 +325,7 @@ impl ArrClient {
                     defaults.profile.as_deref(),
                     "defaults.profile",
                 ),
+                self.redactor(),
             )?,
             root_folder: choose_root(
                 paths,
@@ -291,6 +335,7 @@ impl ArrClient {
                     defaults.root_folder.as_deref(),
                     "defaults.root_folder",
                 ),
+                self.redactor(),
             )?,
         })
     }
@@ -319,16 +364,44 @@ impl ArrClient {
 
     /// Starts a command of the app, for example a search. Returns the ID of the command.
     pub fn start(&self, command: &Value) -> Result<u32> {
-        let started: Command = self
-            .write(Method::POST, "command")
+        self.start_or_join(command).map(|command| command.id)
+    }
+
+    fn start_or_join(&self, command: &Value) -> Result<Command> {
+        self.write(Method::POST, "command")
             .json_body(command)
             .state_command(format!("mediactl queue --service {}", self.name()))
-            .json()?;
-        Ok(started.id)
+            .json()
+    }
+
+    /// Like `start`, for something that is not monitored and that the app may be searching for by itself at this moment.
+    /// The app starts no second command that is equal, and answers with its own one, which skips what is not monitored.
+    /// That one is over soon, so this asks again until the command is really ours.
+    pub fn start_own(&self, command: &Value, pause: &dyn Fn(Duration) -> bool) -> Result<u32> {
+        for _ in 0..OWN_SEARCH_TRIES {
+            let started = self.start_or_join(command)?;
+            if started.trigger.is_none_or(|trigger| trigger == "manual") {
+                return Ok(started.id);
+            }
+            if !pause(OWN_SEARCH_PAUSE) {
+                break;
+            }
+        }
+        Err(Error::new(
+            ErrorKind::Conflict,
+            format!(
+                "{} is busy with a search of its own, which skips what is not monitored",
+                self.name()
+            ),
+        ))
     }
 
     pub fn search_movie(&self, id: u32) -> Result<u32> {
-        self.start(&json!({ "name": "MoviesSearch", "movieIds": [id] }))
+        self.search_movies(&[id])
+    }
+
+    pub fn search_movies(&self, ids: &[u32]) -> Result<u32> {
+        self.start(&movie_search(ids))
     }
 
     pub fn search_show(&self, id: u32) -> Result<u32> {
@@ -340,7 +413,7 @@ impl ArrClient {
     }
 
     pub fn search_episodes(&self, ids: &[u32]) -> Result<u32> {
-        self.start(&json!({ "name": "EpisodeSearch", "episodeIds": ids }))
+        self.start(&episode_search(ids))
     }
 
     /// Monitors the show and one season. Sonarr takes only the whole show, so everything else goes back as it came.
@@ -424,18 +497,22 @@ impl<'a> Wanted<'a> {
                 .with_hint("Add one in the settings of the app.")),
             (Some(_), false) => Err(Error::new(
                 ErrorKind::InputRequired,
-                format!("There is more than one {what}, and none was chosen"),
+                format!("There is more than one {what}, and none was chosen. The app has: {shown}"),
             )
-            .with_hint(format!("Add {} with one of: {shown}", self.flag))),
+            .with_hint(format!("Choose one of them, and add it with {}", self.flag))),
         }
     }
 }
 
-fn choose_profile(profiles: Vec<QualityProfile>, wanted: Wanted<'_>) -> Result<QualityProfile> {
+fn choose_profile(
+    profiles: Vec<QualityProfile>,
+    wanted: Wanted<'_>,
+    redactor: &Redactor,
+) -> Result<QualityProfile> {
     let shown = |profiles: &[QualityProfile]| {
         let shown: Vec<String> = profiles
             .iter()
-            .map(|profile| format!("{} (ID {})", profile.name, profile.id))
+            .map(|profile| format!("{} (ID {})", app_words(&profile.name, redactor), profile.id))
             .collect();
         shown.join(", ")
     };
@@ -457,21 +534,22 @@ fn choose_profile(profiles: Vec<QualityProfile>, wanted: Wanted<'_>) -> Result<Q
     match found.as_slice() {
         [only] => Ok(only.clone()),
         [] => Err(Error::usage(format!(
-            "{} names no quality profile of the app",
+            "{} names no quality profile of the app. The app has: {all}",
             wanted.place
         ))
-        .with_hint(format!("Use one of: {all}"))),
+        .with_hint("Use the name or the ID of one of them")),
         several => Err(Error::usage(format!(
-            "{} fits more than one quality profile",
-            wanted.place
+            "{} fits more than one quality profile: {}",
+            wanted.place,
+            shown(several)
         ))
-        .with_hint(format!("Use the ID of one of: {}", shown(several)))),
+        .with_hint("Use the ID of one of them")),
     }
 }
 
 /// The oldest versions accept a folder that they do not know, so it is checked here.
-fn choose_root(paths: Vec<String>, wanted: Wanted<'_>) -> Result<String> {
-    let all = paths.join(", ");
+fn choose_root(paths: Vec<String>, wanted: Wanted<'_>, redactor: &Redactor) -> Result<String> {
+    let all = app_names(paths.iter().map(String::as_str), redactor);
     let Some(text) = wanted.text else {
         return wanted.only(paths, "root folder", &all);
     };
@@ -480,8 +558,11 @@ fn choose_root(paths: Vec<String>, wanted: Wanted<'_>) -> Result<String> {
         .into_iter()
         .find(|path| plain(path) == plain(text))
         .ok_or_else(|| {
-            Error::usage(format!("{} is no root folder of the app", wanted.place))
-                .with_hint(format!("Use one of: {all}"))
+            Error::usage(format!(
+                "{} is no root folder of the app. The app has: {all}",
+                wanted.place
+            ))
+            .with_hint("Use one of them")
         })
 }
 
@@ -500,6 +581,7 @@ mod tests {
         choose_profile(
             profiles,
             Wanted::new(wanted, "--profile", None, "defaults.profile"),
+            &Redactor::new(),
         )
         .map(|profile| profile.id)
     }
@@ -514,8 +596,8 @@ mod tests {
         let error = profile(None, &two).unwrap_err();
         assert_eq!(error.kind, ErrorKind::InputRequired);
         assert_eq!(
-            error.hint.unwrap(),
-            "Add --profile with one of: Any (ID 1), HD-1080p (ID 4)"
+            error.message,
+            "There is more than one quality profile, and none was chosen. The app has: Any (ID 1), HD-1080p (ID 4)"
         );
         assert_eq!(
             profile(Some("HD"), &two).unwrap_err().kind,
@@ -536,7 +618,7 @@ mod tests {
         ] {
             let error = profile(Some(wanted), &names).unwrap_err();
             assert_eq!(error.kind, ErrorKind::Usage, "{wanted}");
-            assert!(error.hint.unwrap().contains("(ID 2)"));
+            assert!(error.message.contains("(ID 2)"));
         }
         assert_eq!(profile(Some("Hd"), &[(1, "HD"), (2, "Hd")]), Ok(2));
     }
@@ -548,6 +630,7 @@ mod tests {
             choose_root(
                 paths,
                 Wanted::new(flag, "--root", config, "defaults.root_folder"),
+                &Redactor::new(),
             )
         };
         assert_eq!(root(Some("/b/"), Some("/a"), &["/a", "/b"]).unwrap(), "/b");

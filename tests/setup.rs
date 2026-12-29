@@ -351,6 +351,28 @@ fn a_cluster_is_searched_with_kubectl() {
         (&json!(app.url), &json!("1.41.0.8992"))
     );
     assert_eq!(item["source"], "kubernetes media/plex");
+    assert_eq!(
+        item["logs"],
+        json!({"kubernetes": {"namespace": "media", "target": "service/plex"}})
+    );
+
+    // The one of k3s fails for a user who did not name a file.
+    home.add_program(
+        "kubectl",
+        &format!("[ \"$1\" = --kubeconfig ] && [ -r \"$2\" ] && echo '{services}'"),
+    );
+    let run = home.run(&["discover"]);
+    assert_eq!(run.json["items"], json!([]));
+    assert!(run.err.contains("Skipped kubectl"), "{}", run.err);
+    let own = home.directory.path().join("home/.kube/config");
+    fs::create_dir_all(own.parent().unwrap()).unwrap();
+    write(&own, "", 0o600);
+    let run = home.run(&["discover"]);
+    assert_eq!(run.err, "");
+    assert_eq!(
+        run.json["items"][0]["logs"]["kubernetes"]["kubeconfig"],
+        json!(own)
+    );
 }
 
 #[test]
@@ -500,6 +522,20 @@ fn the_wizard_goes_from_nothing_to_working() {
         "{}",
         again.err
     );
+}
+
+#[test]
+fn the_wizard_does_not_ask_for_an_app_that_the_config_has_under_another_address() {
+    let app = apps::arr("radarr");
+    let config = format!(
+        "[services.radarr]\nurl = \"http://127.0.0.1:1\"\nalso_known_as = [\"{}\"]\napi_key = \"{RADARR_KEY}\"\n",
+        app.url
+    );
+    let home = Home::with_config(&config);
+    add_docker(&home, &app, "linuxserver/radarr", 7878);
+    let run = home.run_with(&["init"], Input::person("n\n", &[]));
+    assert!(run.err.contains("is configured"), "{}", run.err);
+    assert!(!run.err.contains("Add Radarr"), "{}", run.err);
 }
 
 #[test]

@@ -29,10 +29,11 @@ const ITEM: &[Field] = &[
         "boolean",
         "Whether the app answered and accepted the credential",
     ),
+    field("version", "string|null", "null when it is not known"),
     field(
-        "version",
+        "version_note",
         "string|null",
-        "null when the app did not tell it",
+        "Why the version is not known, when there is a reason: Jackett tells it only after a login with its admin password, and doctor does that",
     ),
     field(
         "facts",
@@ -77,6 +78,7 @@ fn item(service: &Service, report: &Result<Report>) -> Value {
         "type": service.app.as_str(),
         "up": report.is_ok(),
         "version": known.and_then(|report| report.version.as_deref()),
+        "version_note": known.and_then(|report| report.version_note.as_deref()),
         "facts": known.map_or_else(Map::new, |report| report.facts.clone()),
         "warnings": known.map_or(&[][..], |report| &report.warnings),
         "problem": problem(report),
@@ -97,6 +99,12 @@ fn lines(service: &Service, report: &Result<Report>) -> String {
                     .map(|(key, value)| fact(key, value)),
             );
             let mut lines = vec![parts.join("  ")];
+            lines.extend(
+                report
+                    .version_note
+                    .as_deref()
+                    .map(|note| format!("  version not known: {}", line(note))),
+            );
             lines.extend(
                 report
                     .warnings

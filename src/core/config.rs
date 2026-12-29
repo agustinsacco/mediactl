@@ -13,16 +13,17 @@ use url::Url;
 use super::app::{App, Field};
 use super::error::{Error, Result};
 use super::files;
+use super::pattern::constant;
 use super::secret::{SecretRef, SecretSource};
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 /// For `[checks]` and log sources.
 const DEFAULT_COMMAND_TIMEOUT: Duration = Duration::from_secs(60);
+/// A seeder that is online only in the evening is back within a day.
+const DEFAULT_STALLED_AFTER: Duration = Duration::from_hours(24);
+const MOST_SECONDS: u64 = 86_400;
 
-static SERVICE_NAME: LazyLock<Regex> = LazyLock::new(|| {
-    // Invariant: the pattern is a constant, and a test uses it.
-    Regex::new("^[a-z][a-z0-9-]{0,40}$").expect("a constant pattern compiles")
-});
+static SERVICE_NAME: LazyLock<Regex> = LazyLock::new(|| constant("^[a-z][a-z0-9-]{0,40}$"));
 
 #[must_use]
 pub fn is_service_name(name: &str) -> bool {
@@ -55,6 +56,8 @@ pub struct Service {
     pub time_zone: Option<TimeZone>,
     /// Whether `plex users` may ask plex.tv.
     pub plex_tv: bool,
+    /// How long a torrent of Transmission tries without any data before it counts as stalled.
+    pub stalled_after: Duration,
     pub logs: Option<LogSource>,
     pub defaults: AddDefaults,
     pub ca_file: Option<PathBuf>,
@@ -71,6 +74,8 @@ pub struct AddDefaults {
 #[derive(Debug, Clone)]
 pub struct LogSource {
     pub kind: LogSourceKind,
+    /// The zone of the local times in a file, or in the output of a command. It goes before the one of the service.
+    pub time_zone: Option<TimeZone>,
     pub timeout: Duration,
 }
 
@@ -83,6 +88,7 @@ pub enum LogSourceKind {
         namespace: String,
         target: String,
         context: Option<String>,
+        kubeconfig: Option<PathBuf>,
     },
     Journald(String),
     File(PathBuf),
@@ -162,6 +168,7 @@ struct RawService {
     timeout_seconds: Option<u64>,
     timezone: Option<String>,
     plex_tv: Option<bool>,
+    stalled_after_seconds: Option<u64>,
     logs: Option<RawLogSource>,
     defaults: Option<AddDefaults>,
 }
@@ -189,6 +196,7 @@ struct RawLogTable {
     file: Option<PathBuf>,
     command: Option<Vec<String>>,
     timeout_seconds: Option<u64>,
+    timezone: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -197,6 +205,7 @@ struct RawKubernetes {
     namespace: String,
     target: String,
     context: Option<String>,
+    kubeconfig: Option<PathBuf>,
 }
 
 #[derive(Deserialize, Default)]
@@ -255,8 +264,9 @@ pub fn normalize_url(text: &str) -> Result<String> {
             Error::usage("The address is not an http or https URL").with_hint(example)
         })?;
     if !url.username().is_empty() || url.password().is_some() {
-        return Err(Error::usage("Do not put a login in the URL")
-            .with_hint("Store it with: mediactl secret set <service>.<field>"));
+        return Err(Error::usage("Do not put a login in the URL").with_hint(
+            "Leave it out. `mediactl init` then shows which secrets to store, and how",
+        ));
     }
     if url.query().is_some() || url.fragment().is_some() {
         return Err(Error::usage("The address must not have a query").with_hint(example));
@@ -302,9 +312,9 @@ pub fn parse(text: &str, path: &Path) -> Result<Config> {
 /// The parser repeats the value that it did not like. It could be a secret in the wrong place.
 fn without_values(message: &str) -> String {
     static VALUE: LazyLock<Regex> = LazyLock::new(|| {
-        // Invariant: the pattern is a constant, and a test uses it.
-        Regex::new(r#"(string|character|integer|float|floating point|boolean) ("(?:[^"\\]|\\.)*"|`[^`]*`)"#)
-            .expect("a constant pattern compiles")
+        constant(
+            r#"(string|character|integer|float|floating point|boolean) ("(?:[^"\\]|\\.)*"|`[^`]*`)"#,
+        )
     });
     let line = message.lines().next().unwrap_or_default();
     VALUE.replace_all(line, "$1").into_owned()
@@ -407,19 +417,16 @@ impl RawService {
         if self.plex_tv.is_some() && app != App::Plex {
             return wrong(at(".plex_tv"), "only plex has it");
         }
+        if self.stalled_after_seconds.is_some() && app != App::Transmission {
+            return wrong(at(".stalled_after_seconds"), "only transmission has it");
+        }
         if self.defaults.is_some() && !matches!(app, App::Radarr | App::Sonarr) {
             return wrong(at(".defaults"), "only radarr and sonarr have it");
         }
         if let Some(proxy) = &self.proxy {
             check_proxy(proxy).map_err(|problem| (at(".proxy"), problem))?;
         }
-        let time_zone = match &self.timezone {
-            None => None,
-            Some(text) => match TimeZone::get(text) {
-                Ok(zone) => Some(zone),
-                Err(_) => return wrong(at(".timezone"), "use a name such as Europe/Amsterdam"),
-            },
-        };
+        let time_zone = time_zone(&at(".timezone"), self.timezone.as_deref())?;
         Ok(Service {
             app,
             url: url(".url", &self.url)?,
@@ -440,6 +447,12 @@ impl RawService {
             )?,
             time_zone,
             plex_tv: self.plex_tv.unwrap_or(true),
+            stalled_after: seconds_up_to(
+                30 * MOST_SECONDS,
+                &at(".stalled_after_seconds"),
+                self.stalled_after_seconds,
+                DEFAULT_STALLED_AFTER,
+            )?,
             logs: self
                 .logs
                 .map(|raw| raw.check(&at(".logs"), directory, true))
@@ -486,11 +499,22 @@ fn check_proxy(text: &str) -> std::result::Result<(), String> {
 }
 
 fn seconds(at: &str, value: Option<u64>, default: Duration) -> Checked<Duration> {
+    seconds_up_to(MOST_SECONDS, at, value, default)
+}
+
+fn seconds_up_to(most: u64, at: &str, value: Option<u64>, default: Duration) -> Checked<Duration> {
     match value {
         None => Ok(default),
-        Some(value @ 1..=86_400) => Ok(Duration::from_secs(value)),
-        Some(_) => wrong(at, "use a number of seconds from 1 to 86400"),
+        Some(value) if (1..=most).contains(&value) => Ok(Duration::from_secs(value)),
+        Some(_) => wrong(at, format!("use a number of seconds from 1 to {most}")),
     }
+}
+
+fn time_zone(at: &str, name: Option<&str>) -> Checked<Option<TimeZone>> {
+    name.map(|name| {
+        TimeZone::get(name).or_else(|_| wrong(at, "use a name such as Europe/Amsterdam"))
+    })
+    .transpose()
 }
 
 fn command(at: &str, argv: Vec<String>) -> Checked<Vec<String>> {
@@ -510,6 +534,7 @@ impl RawLogSource {
             Self::Name(name) if name == "api" && has_api => {
                 return Ok(LogSource {
                     kind: LogSourceKind::Api,
+                    time_zone: None,
                     timeout: DEFAULT_COMMAND_TIMEOUT,
                 });
             }
@@ -539,6 +564,7 @@ impl RawLogSource {
                     .context
                     .map(|text| name("kubernetes.context", text))
                     .transpose()?,
+                kubeconfig: raw.kubeconfig.map(|path| directory.join(path)),
             });
         }
         if let Some(text) = table.journald {
@@ -558,8 +584,21 @@ impl RawLogSource {
             table.timeout_seconds,
             DEFAULT_COMMAND_TIMEOUT,
         )?;
+        let at_zone = format!("{at}.timezone");
+        let time_zone = time_zone(&at_zone, table.timezone.as_deref())?;
         match (kinds.pop(), kinds.is_empty()) {
-            (Some(kind), true) => Ok(LogSource { kind, timeout }),
+            // The times that Docker, Kubernetes and journald give have their zone.
+            (Some(kind), true)
+                if time_zone.is_some()
+                    && !matches!(kind, LogSourceKind::File(_) | LogSourceKind::Command(_)) =>
+            {
+                wrong(at_zone, "only file and command can have a timezone")
+            }
+            (Some(kind), true) => Ok(LogSource {
+                kind,
+                time_zone,
+                timeout,
+            }),
             _ => wrong(
                 at,
                 "give exactly one of docker, kubernetes, journald, file and command",
@@ -808,6 +847,7 @@ enabled = false
 url = "http://192.0.2.10:9091/transmission/rpc"
 username = "admin"
 logs = { docker = "transmission", timeout_seconds = 5 }
+stalled_after_seconds = 172800
 [services.jackett]
 url = "http://192.0.2.10:9117"
 also_known_as = ["http://jackett:9117/"]
@@ -868,6 +908,9 @@ command = ["ssh", "nas", "cat /proc/mdstat"]
         let plex = config.service("plex").unwrap();
         assert_eq!(plex.timeout, Duration::from_secs(10));
         assert!(!plex.plex_tv && plex.time_zone.is_some());
+        let transmission = config.service("transmission").unwrap();
+        assert_eq!(transmission.stalled_after, Duration::from_hours(48));
+        assert_eq!(plex.stalled_after, Duration::from_hours(24), "the default");
         let jackett = config.service("jackett").unwrap();
         assert_eq!(jackett.also_known_as, ["http://jackett:9117"]);
         assert_eq!(jackett.logs.as_ref().unwrap().kind, LogSourceKind::Api);
@@ -885,6 +928,14 @@ command = ["ssh", "nas", "cat /proc/mdstat"]
             ("token = \"x\"", "services.radarr.token"),
             ("plex_tv = true", "services.radarr.plex_tv"),
             ("timeout_seconds = 0", "services.radarr.timeout_seconds"),
+            (
+                "stalled_after_seconds = 60",
+                "services.radarr.stalled_after_seconds",
+            ),
+            (
+                "[services.transmission]\nurl = \"http://h\"\nstalled_after_seconds = 2592001",
+                "services.transmission.stalled_after_seconds",
+            ),
             ("timezone = \"Mars/Base\"", "services.radarr.timezone"),
             ("proxy = \"http://u:p@h\"", "services.radarr.proxy"),
             ("type = \"plexx\"", "services.radarr.type"),
