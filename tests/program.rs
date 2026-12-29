@@ -276,6 +276,42 @@ fn nohup_still_works() {
     assert_eq!(output.status.code(), Some(0), "{:?}", output.status);
 }
 
+/// Such a parent leaves the kernel to reap its children, and the programs that it starts inherit that.
+#[test]
+fn a_parent_that_ignores_the_end_of_its_children_changes_nothing() {
+    let home = Home::with_config(
+        "[checks.bad]\ncommand = [\"bad\"]\n[checks.good]\ncommand = [\"good\"]\n[checks.inherits]\ncommand = [\"inherits\"]\n",
+    );
+    home.add_program("bad", "echo broken; exit 3");
+    home.add_program("good", "echo fine");
+    // Bit 17 is SIGCHLD.
+    home.add_program(
+        "inherits",
+        "[ -e /proc/self/status ] || exit 0; mask=$(sed -n 's/^SigIgn:[[:space:]]*//p' /proc/$$/status); [ $((0x$mask >> 16 & 1)) = 0 ]",
+    );
+    let started = Instant::now();
+    // Not a shell: some of them do not pass an ignored SIGCHLD on.
+    let output = Command::new("/usr/bin/perl")
+        .args(["-e", "$SIG{CHLD} = 'IGNORE'; exec @ARGV"])
+        .args([env!("CARGO_BIN_EXE_mediactl"), "check"])
+        .env_clear()
+        .envs(home.env())
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert!(started.elapsed() < Duration::from_secs(20));
+    assert_eq!(output.status.code(), Some(20), "{}", text(&output.stderr));
+    let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let codes: Vec<&Value> = ["bad", "good", "inherits"]
+        .iter()
+        .map(|name| {
+            let mut items = result["items"].as_array().unwrap().iter();
+            &items.find(|item| item["name"] == *name).unwrap()["exit_code"]
+        })
+        .collect();
+    assert_eq!(codes, [&json!(3), &json!(0), &json!(0)], "{result}");
+}
+
 #[test]
 fn a_signal_during_a_request_ends_the_program_at_once() {
     // To wait for the answer would take longer than the limit below.
