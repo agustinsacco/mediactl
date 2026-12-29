@@ -3,13 +3,12 @@
 mod support;
 
 use std::fs;
-use std::net::TcpListener;
 use std::os::unix::fs::symlink;
 
 use serde_json::{Value, json};
 use support::apps::{JACKETT_KEY, RADARR_KEY, SECRETS};
 use support::settings::{self, Lab, STORED_SECRETS, VERSIONS, WEBHOOK, named, service, writes};
-use support::{FakeApp, Reply};
+use support::{CLOSED_ADDRESS, FakeApp, Reply};
 
 const APPS: [&str; 6] = [
     "jackett",
@@ -473,10 +472,6 @@ fn one_broken_app_does_not_stop_the_others_and_keeps_its_old_files() {
 /// A broken app: nothing is written, and the error says what is wrong.
 #[test]
 fn a_broken_app_has_the_right_kind_and_no_file() {
-    let closed = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap();
     for app in APPS {
         for (reply, kind) in [
             (Some(Reply::text(401, "")), "auth"),
@@ -488,7 +483,7 @@ fn a_broken_app_has_the_right_kind_and_no_file() {
             let fake = FakeApp::start(move |_| reply.clone().unwrap_or(Reply::text(503, "")));
             let mut config = service(app, app, &fake);
             if kind == "unreachable" {
-                config = config.replace(&fake.url, &format!("http://{closed}"));
+                config = config.replace(&fake.url, CLOSED_ADDRESS);
             }
             let lab = Lab::new(&[config]);
             let run = lab.run("export", &[]);

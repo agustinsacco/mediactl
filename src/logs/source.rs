@@ -809,7 +809,6 @@ fn newest_local_stamp(log: &[u8], now: Timestamp) -> Option<Stamp> {
         .or_else(|| newest_stamp(log, now))
 }
 
-/// The time of the last line that has one and that is wanted.
 /// How further lines about a request start, ` - [Req#1a] `, from its line `Request: [...] GET /x (2 live) #1a`.
 fn request_prefix(line: &str) -> Option<String> {
     let (_, number) = line.split_once(" live) #")?;
@@ -819,6 +818,7 @@ fn request_prefix(line: &str) -> Option<String> {
     (end > 0).then(|| format!(" - [Req#{}] ", &number[..end]))
 }
 
+/// The time of the last line that has one and that is wanted.
 fn newest_line(
     log: &[u8],
     now: Timestamp,

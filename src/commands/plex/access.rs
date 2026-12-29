@@ -18,6 +18,7 @@ use crate::commands::meta::{
 use crate::commands::{OneService, SINCE, problem, problem_text};
 use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::output::{Outcome, line, list};
+use crate::core::pattern::constant;
 use crate::core::runtime::{Runtime, in_parallel};
 use crate::core::time::parse_since;
 use crate::logs::{LogLine, read_plex};
@@ -216,7 +217,7 @@ impl<'t> Message<'t> {
     fn parse(text: &'t str) -> Option<Self> {
         static PARTS: LazyLock<Regex> = LazyLock::new(|| {
             // The time is there when the zone is not known.
-            pattern(
+            constant(
                 r"^(?:\w{3} +\d{1,2}, \d{4} [\d:.]+ )?\[(\w+)\] [A-Z]+ - (?:\[Req#([0-9a-f]+)\] )?",
             )
         });
@@ -237,12 +238,6 @@ fn request_key(number: &str) -> String {
     format!("request {number}")
 }
 
-/// Every pattern in this file goes through here.
-fn pattern(text: &str) -> Regex {
-    // Invariant: the patterns are constants, and a test uses each of them.
-    Regex::new(text).expect("a constant pattern compiles")
-}
-
 struct Request<'t> {
     address: Option<IpAddr>,
     route: &'static str,
@@ -255,9 +250,9 @@ impl<'t> Request<'t> {
     /// `Request: [192.0.2.7:49822 (WAN)] GET /library (4 live) #563 TLS GZIP Signed-in Token (Ann)`
     fn parse(message: &'t str) -> Option<Self> {
         static REQUEST: LazyLock<Regex> =
-            LazyLock::new(|| pattern(r"^Request: \[(\S+) \((.*?)\)\] [A-Z]+ (\S+)(.*)$"));
+            LazyLock::new(|| constant(r"^Request: \[(\S+) \((.*?)\)\] [A-Z]+ (\S+)(.*)$"));
         static TOKEN: LazyLock<Regex> =
-            LazyLock::new(|| pattern(r"Token \(([^()]*(?:\([^()]*\)[^()]*)*)\)"));
+            LazyLock::new(|| constant(r"Token \(([^()]*(?:\([^()]*\)[^()]*)*)\)"));
         let parts = REQUEST.captures(message)?;
         let rest = parts.get(4)?.as_str();
         let user = TOKEN
@@ -300,7 +295,8 @@ impl<'t> Request<'t> {
 }
 
 fn number_of(rest: &str) -> Option<&str> {
-    static NUMBER: LazyLock<Regex> = LazyLock::new(|| pattern(r"^(?: \(\d+ live\))? #([0-9a-f]+)"));
+    static NUMBER: LazyLock<Regex> =
+        LazyLock::new(|| constant(r"^(?: \(\d+ live\))? #([0-9a-f]+)"));
     Some(NUMBER.captures(rest)?.get(1)?.as_str())
 }
 
@@ -329,14 +325,14 @@ fn address_of(text: &str) -> Option<IpAddr> {
 }
 
 static COMPLETED: LazyLock<Regex> =
-    LazyLock::new(|| pattern(r"^Completed: \[(\S+)\] (\d{3}) [A-Z]+ \S+(.*)$"));
+    LazyLock::new(|| constant(r"^Completed: \[(\S+)\] (\d{3}) [A-Z]+ \S+(.*)$"));
 
 impl Tally {
     fn add(&mut self, line: &LogLine) {
         static AUTHENTICATED: LazyLock<Regex> =
-            LazyLock::new(|| pattern(r"^Auth: authenticated user \d+ as (.+)$"));
+            LazyLock::new(|| constant(r"^Auth: authenticated user \d+ as (.+)$"));
         static FORWARDED: LazyLock<Regex> =
-            LazyLock::new(|| pattern(r"X-Forwarded-For: ([^,\s]+)"));
+            LazyLock::new(|| constant(r"X-Forwarded-For: ([^,\s]+)"));
 
         let Some(message) = Message::parse(&line.text) else {
             return;

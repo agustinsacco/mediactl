@@ -9,6 +9,8 @@ pub mod files;
 pub mod http;
 pub mod interrupt;
 pub mod output;
+pub mod owned_directory;
+pub mod pattern;
 pub mod redact;
 pub mod runtime;
 pub mod secret;

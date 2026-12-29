@@ -230,7 +230,7 @@ impl ArrLive {
                 continue;
             }
             let value = match key.as_str() {
-                "fields" => self.shown_fields(area, name, value, warnings),
+                "fields" => Self::shown_fields(area, name, value, warnings),
                 "specifications" => value
                     .as_array()
                     .into_iter()
@@ -241,7 +241,7 @@ impl ArrLive {
                         let fields = part.get("fields").cloned().unwrap_or_default();
                         part.insert(
                             "fields".into(),
-                            self.shown_fields(area, name, &fields, warnings),
+                            Self::shown_fields(area, name, &fields, warnings),
                         );
                         Value::Object(part)
                     })
@@ -279,12 +279,7 @@ impl ArrLive {
         labels.into()
     }
 
-    #[expect(
-        clippy::unused_self,
-        reason = "it belongs to the other parts of `shown`"
-    )]
     fn shown_fields(
-        &self,
         area: &str,
         name: &str,
         fields: &Value,

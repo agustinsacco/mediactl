@@ -1,6 +1,6 @@
 //! What was played to the end.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use jiff::Timestamp;
 use serde::Deserialize;
@@ -12,6 +12,8 @@ use crate::core::error::{Error, ErrorKind, Result};
 const PAGE_SIZE: usize = 1000;
 /// A million plays. An app that gives more is not Plex.
 const MAX_PAGES: usize = 1000;
+/// The most time between the two entries that an old Plex can write for one play.
+const COPY_SECONDS: u64 = 1;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -38,10 +40,10 @@ impl Play {
         (self.viewed_at, self.account_id, self.device_id, item)
     }
 
-    /// What makes it one play. `None` when Plex does not tell enough.
-    fn identity(&self) -> Option<(i64, i64, Option<i64>, String)> {
-        let (viewed_at, account_id, device_id, item) = self.marks();
-        Some((viewed_at?, account_id?, device_id, item?))
+    /// Who played what, and on which device. `None` when Plex does not tell all of it.
+    fn identity(&self) -> Option<(i64, i64, String)> {
+        let (_, account_id, device_id, item) = self.marks();
+        Some((account_id?, device_id?, item?))
     }
 }
 
@@ -98,10 +100,22 @@ impl PlexClient {
     }
 }
 
-/// An old Plex writes one play twice when the client reports the end and also marks the item as watched.
+/// An old Plex writes one play twice when the client reports the end and also marks the item as watched. The second entry
+/// can come a second later. The newer one stays.
 fn without_copies(mut plays: Vec<Play>) -> Vec<Play> {
-    let mut seen = HashSet::new();
-    plays.retain(|play| play.identity().is_none_or(|identity| seen.insert(identity)));
+    let mut last_kept: HashMap<(i64, i64, String), i64> = HashMap::new();
+    plays.retain(|play| {
+        let Some((identity, at)) = play.identity().zip(play.viewed_at) else {
+            return true;
+        };
+        let is_copy = last_kept
+            .get(&identity)
+            .is_some_and(|kept| kept.abs_diff(at) <= COPY_SECONDS);
+        if !is_copy {
+            last_kept.insert(identity, at);
+        }
+        !is_copy
+    });
     plays
 }
 
@@ -136,15 +150,21 @@ mod tests {
             without_copies(plays.collect()).len()
         };
         let other = with("accountID", json!(3));
-        assert_eq!(count(&[first.clone(), other.clone(), first.clone()]), 2);
-        for (key, value) in [
-            ("ratingKey", json!("9")),
-            ("viewedAt", json!(51)),
-            ("deviceID", json!(4)),
+        assert_eq!(count(&[first.clone(), other, first.clone()]), 2);
+        for (key, value, expected) in [
+            ("viewedAt", json!(49), 1),
+            ("viewedAt", json!(48), 2),
+            ("ratingKey", json!("9"), 2),
+            ("deviceID", json!(4), 2),
         ] {
-            assert_eq!(count(&[first.clone(), with(key, value)]), 2, "{key}");
+            let second = with(key, value);
+            assert_eq!(count(&[first.clone(), second]), expected, "{key}");
         }
-        let unknown = json!({"title": "Film"});
-        assert_eq!(count(&[unknown.clone(), unknown]), 2, "nobody knows");
+        let at = |second: i64| with("viewedAt", json!(second));
+        assert_eq!(count(&[at(50), at(49), at(48)]), 2, "no chain of copies");
+        for key in ["ratingKey", "viewedAt", "accountID", "deviceID"] {
+            let unknown = with(key, Value::Null);
+            assert_eq!(count(&[unknown.clone(), unknown]), 2, "{key} is not known");
+        }
     }
 }

@@ -2,19 +2,13 @@
 
 mod support;
 
-use std::net::TcpListener;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use jiff::{Timestamp, ToSpan as _};
 use serde_json::{Value, json};
 use support::apps::{self, TRANSMISSION_PASSWORD};
 use support::library::{Library, VERSIONS, home, queue_id, recorded, recorded_json, writes};
-use support::{Clock, FakeApp, Home, Input, Reply};
-
-fn unused_address() -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    format!("http://{}", listener.local_addr().unwrap())
-}
+use support::{CLOSED_ADDRESS, Clock, FakeApp, Home, Input, Reply};
 
 fn both(version: &'static str) -> (FakeApp, FakeApp, Home) {
     let (radarr, sonarr) = (
@@ -48,8 +42,8 @@ fn one_broken_service_does_not_hide_the_other() {
             let bad = reply.map(|reply| FakeApp::start(move |_| reply.clone()));
             let address = bad
                 .as_ref()
-                .map_or_else(unused_address, |fake| fake.url.clone());
-            let mixed = home(&[("radarr", &good.url), ("sonarr", &address)]);
+                .map_or(CLOSED_ADDRESS, |fake| fake.url.as_str());
+            let mixed = home(&[("radarr", &good.url), ("sonarr", address)]);
             let run = mixed.run(argv);
             assert_eq!(run.code, 0, "{argv:?} {kind}: {}", run.err);
             assert_ne!(run.json["items"], json!([]));
@@ -780,9 +774,7 @@ fn an_indexer_test_without_an_answer_is_not_hidden_by_the_other_service() {
 }
 
 fn transmission_home(url: &str) -> Home {
-    Home::with_config(&format!(
-        "[services.transmission]\nurl = \"{url}/transmission/rpc\"\ntimeout_seconds = 1\nusername = \"admin\"\npassword = \"{TRANSMISSION_PASSWORD}\"\n"
-    ))
+    Home::with_config(&apps::transmission_config(url, TRANSMISSION_PASSWORD))
 }
 
 /// Speaks one of the two protocols. The answer to anything but `torrent_get` is an error.
@@ -963,9 +955,7 @@ fn torrents_fails_with_the_right_kind() {
         assert_eq!(transmission_home(&fake.url).run(&["torrents"]).kind(), kind);
     }
     assert_eq!(
-        transmission_home(&unused_address())
-            .run(&["torrents"])
-            .kind(),
+        transmission_home(CLOSED_ADDRESS).run(&["torrents"]).kind(),
         "unreachable"
     );
     for answer in [

@@ -4,8 +4,8 @@ use serde_json::{Map, Value, json};
 
 use super::value::{compare, hidden};
 use super::{
-    Action, Change, Exported, Files, Plan, Reason, Sent, Target, after_write, bad_file, object,
-    read_back, runs_program, split, unknown_settings,
+    Action, Change, Exported, Files, Plan, Reason, STATE_COMMAND, Sent, Target, after_write,
+    bad_file, object, read_back, runs_program, split, unknown_settings,
 };
 use crate::adapters::transmission::TransmissionClient;
 use crate::core::app::App;
@@ -213,8 +213,12 @@ impl Target for TransmissionSettings {
             .iter()
             .filter_map(|(name, value)| Some((own_name(name)?.clone(), value.clone())))
             .collect();
-        self.client
-            .write(runtime, "session_set", &Value::Object(arguments))?;
+        self.client.write(
+            runtime,
+            "session_set",
+            &Value::Object(arguments),
+            Some(STATE_COMMAND),
+        )?;
         let before = settable(&self.session);
         self.session = after_write(read_session(&self.client, runtime))?;
         let wanted = change

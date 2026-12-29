@@ -2,7 +2,6 @@
 
 mod support;
 
-use std::net::TcpListener;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::{Value, json};
@@ -10,16 +9,11 @@ use support::library::{
     Library, State, VERSIONS, give_file, grabbed_file_7, home, media_file, recorded, recorded_json,
     writes,
 };
-use support::{Clock, FakeApp, Home, Input, Reply};
+use support::{CLOSED_ADDRESS, Clock, FakeApp, Home, Input, Reply};
 
 const NEW_MOVIE: &str = "1627969";
 const NEW_SHOW: &str = "71547";
 const SEASONS_OF_NEW_SHOW: [u32; 4] = [0, 1, 2, 3];
-
-fn unused_address() -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    format!("http://{}", listener.local_addr().unwrap())
-}
 
 /// Runs `test` with a fresh app and its home, for the oldest and the latest version.
 fn each_version(app: &'static str, test: impl Fn(&str, &FakeApp, &Home)) {
@@ -76,8 +70,7 @@ fn each_way_to_fail_has_its_kind_and_nothing_is_changed() {
         }
         assert_eq!(writes(&fake), Vec::<String>::new());
     }
-    let down = unused_address();
-    let home = home(&[("radarr", &down), ("sonarr", &down)]);
+    let home = home(&[("radarr", CLOSED_ADDRESS), ("sonarr", CLOSED_ADDRESS)]);
     for (_, argv) in COMMANDS {
         assert_eq!(home.run(argv).kind(), "unreachable", "{argv:?}");
     }
@@ -1138,7 +1131,7 @@ fn replace_blocks_the_old_release_and_waits_for_its_own_search() {
                 let home = home(&[(app, &fake.url)]);
                 let preview = home.run(argv);
                 assert_eq!(
-                    [&preview.json["release"], &preview.json["release_blocked"]],
+                    [&preview.json["release"], &preview.json["blocklisted"]],
                     [&json!("Film.2008.CAM-LAB"), &json!(false)]
                 );
                 let clock = Clock::at("2026-06-15T12:00:00Z").with_pauses(2);
@@ -1149,7 +1142,7 @@ fn replace_blocks_the_old_release_and_waits_for_its_own_search() {
                 let run = home.run_with(&confirmed, input);
                 assert_eq!(run.code, 0, "{app} {version}: {}", run.err);
                 assert_eq!(
-                    [&run.json["release_blocked"], &run.json["command_id"]],
+                    [&run.json["blocklisted"], &run.json["command_id"]],
                     [&json!(true), &command]
                 );
                 let sent = writes(&fake);
@@ -1162,7 +1155,7 @@ fn replace_blocks_the_old_release_and_waits_for_its_own_search() {
                 let fake = start(&[1, 2, 3], true);
                 let run = home(&[(app, &fake.url)]).run(&confirmed);
                 assert_eq!(
-                    [&run.json["release"], &run.json["release_blocked"]],
+                    [&run.json["release"], &run.json["blocklisted"]],
                     [&Value::Null, &json!(false)],
                     "a season pack is not blocked for one file"
                 );
@@ -1190,7 +1183,7 @@ fn without_the_block_replace_starts_no_search() {
         let run = home(&[("radarr", &fake.url)]).run(&[REPLACE_MOVIE, &["--yes", "7"]].concat());
         assert_eq!((run.code, run.kind().as_str()), (12, "partial"));
         assert_eq!(
-            ["deleted", "release_blocked", "search_started"].map(|name| run.json[name].clone()),
+            ["deleted", "blocklisted", "search_started"].map(|name| run.json[name].clone()),
             [json!(true), blocked, json!(false)]
         );
         assert!(

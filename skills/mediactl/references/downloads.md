@@ -82,7 +82,7 @@ mediactl show replace 7 2 5            # season 2, episode 5
 - `unmonitors: true`: the app searches once and does not look again by itself. Tell the user.
 - `release` goes on the blocklist of the app. The search can still take the same bad release again: from another indexer, or when `release` is `null` and nothing is blocked. The app may then import nothing, and the queue does not show it. So look a few minutes later whether there is a new file: `mediactl movie list <title>` or `mediactl show files 7 2`. When there is none, choose another release with `releases` and `grab`.
 - Exit code 9: there is another file now. Look at it again, and ask again.
-- Exit code 12: the file is deleted, but the block or the search did not work. `release_blocked` and `search_started` say which. Run the command in the hint, not `replace`.
+- Exit code 12: the file is deleted, but the block or the search did not work. `blocklisted` and `search_started` say which. Run the command in the hint, not `replace`.
 - One file per call. Do not run it in a loop over a list without the consent of the user for each file.
 
 ## A download is stuck

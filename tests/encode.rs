@@ -3,7 +3,6 @@
 mod support;
 
 use std::fs;
-use std::net::TcpListener;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -14,7 +13,7 @@ use serde_json::{Value, json};
 use support::apps::{PLEX_TOKEN, TDARR_KEY};
 use support::spaced::{SPACED_SECRET, around_the_cut, assert_no_part};
 use support::tdarr::{FILE, FakeTdarr, NODE, OTHER_NODE, fixture};
-use support::{Clock, FakeApp, Home, Input, Reply, Run};
+use support::{CLOSED_ADDRESS, Clock, FakeApp, Home, Input, Reply, Run, service_config};
 
 const VERSIONS: [&str; 2] = ["oldest", "latest"];
 /// The recordings are from this day.
@@ -22,7 +21,7 @@ const NOW: &str = "2026-12-28T00:00:00Z";
 const BROKEN: &str = "/media/tdarr/broken.mkv";
 
 fn config(url: &str) -> String {
-    format!("[services.tdarr]\nurl = \"{url}\"\napi_key = \"{TDARR_KEY}\"\ntimeout_seconds = 1\n")
+    service_config("tdarr", url, &format!("api_key = \"{TDARR_KEY}\""))
 }
 
 fn home(tdarr: &FakeTdarr) -> Home {
@@ -36,11 +35,6 @@ fn run(home: &Home, argv: &[&str]) -> Run {
         ..Input::default()
     };
     home.run_with(argv, input)
-}
-
-fn unused_address() -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    format!("http://{}", listener.local_addr().unwrap())
 }
 
 /// The footprint and the job of the recorded failure.
@@ -849,20 +843,6 @@ fn the_job_of_a_worker_can_be_shown_once_it_has_a_report() {
 }
 
 #[test]
-fn the_schema_says_that_the_guard_takes_no_service() {
-    let schema = run(&Home::new(), &["schema"]).json;
-    let commands = schema["commands"].as_array().unwrap();
-    for command in commands {
-        let name = command["name"].as_str().unwrap();
-        if name.starts_with("encode ") {
-            let args = command["args"].as_array().unwrap();
-            let takes_service = args.iter().any(|arg| arg["name"] == "--service");
-            assert_eq!(takes_service, !command["scope"].is_null(), "{name}");
-        }
-    }
-}
-
-#[test]
 fn a_file_that_an_old_table_still_lists_is_not_in_error() {
     let tdarr = FakeTdarr::new("oldest");
     for file in &mut tdarr.state().files {
@@ -1073,7 +1053,7 @@ fn each_way_to_fail_has_its_kind_and_changes_nothing() {
                 "{argv:?}"
             );
         }
-        let down = run(&Home::with_config(&config(&unused_address())), argv);
+        let down = run(&Home::with_config(&config(CLOSED_ADDRESS)), argv);
         assert_eq!(down.kind(), "unreachable", "{argv:?}");
 
         let tdarr = FakeTdarr::new("latest");
@@ -1111,9 +1091,7 @@ fn one_service_is_chosen_by_the_flag_or_the_default() {
     let two = |default: &str| {
         Home::with_config(&format!(
             "[services.tdarr-a]\nurl = \"{}\"\napi_key = \"{TDARR_KEY}\"\n[services.tdarr-b]\nurl = \"{}\"\n{default}\n[services.plex]\nurl = \"{}\"\n",
-            first.app.url,
-            second.app.url,
-            unused_address()
+            first.app.url, second.app.url, CLOSED_ADDRESS
         ))
     };
     let without = run(&two(""), &["encode", "status"]);

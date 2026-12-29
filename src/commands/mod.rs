@@ -48,7 +48,7 @@ use crate::adapters::arr::library::QualityProfile;
 use crate::core::app::App;
 use crate::core::config::Service;
 use crate::core::error::{Error, ErrorKind, Result};
-use crate::core::output::{columns, line, list};
+use crate::core::output::{Outcome, columns, line, list};
 use crate::core::runtime::Runtime;
 
 /// `--service` of a command with the scope `one`.
@@ -206,6 +206,16 @@ pub fn problem_text(error: &Error) -> String {
         Some(hint) => format!("  ! {message}\n    {}", line(hint)),
         None => format!("  ! {message}"),
     }
+}
+
+/// The result of a command whose first step can't be undone, and whose later one failed.
+fn partly(data: Value, text: &str, what: &str, error: &Error) -> Outcome {
+    let partial = Error {
+        kind: ErrorKind::Partial,
+        message: format!("{what}: {}", error.message),
+        hint: error.hint.clone(),
+    };
+    Outcome::new(data, format!("{text}\n{}", problem_text(error))).with_error(partial)
 }
 
 /// The rows of a list as text, with a word about what was left out.

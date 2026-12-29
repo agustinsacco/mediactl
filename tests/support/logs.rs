@@ -4,6 +4,7 @@ use jiff::{SignedDuration, Timestamp};
 use serde_json::{Value, json};
 
 use super::apps::{ADMIN_PASSWORD, JACKETT_KEY, RADARR_KEY, TDARR_KEY};
+use super::home::service_config;
 use super::plex::{fixture, fixture_text};
 use super::server::{FakeApp, Reply, Seen};
 
@@ -11,7 +12,7 @@ use super::server::{FakeApp, Reply, Seen};
 pub type Files = Vec<(&'static str, &'static str, String)>;
 
 pub fn arr_config(name: &str, url: &str) -> String {
-    format!("[services.{name}]\nurl = \"{url}\"\napi_key = \"{RADARR_KEY}\"\ntimeout_seconds = 1\n")
+    service_config(name, url, &format!("api_key = \"{RADARR_KEY}\""))
 }
 
 pub fn arr_with_files(files: Files) -> FakeApp {

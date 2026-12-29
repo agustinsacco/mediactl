@@ -143,6 +143,9 @@ impl Reply {
 
 type Handler = dyn Fn(&Seen) -> Reply + Send + Sync;
 
+/// Where nothing listens. A port that was free a moment ago is no such place: the next fake can get it.
+pub const CLOSED_ADDRESS: &str = "http://127.0.0.1:1";
+
 pub struct FakeApp {
     /// `http://127.0.0.1:<port>`
     pub url: String,

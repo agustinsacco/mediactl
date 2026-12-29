@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use serde_json::{Value, json};
 
 use super::super::meta::{CHANGED, Field, PROBLEM, field};
-use super::super::{OneService, problem_text};
+use super::super::{OneService, partly};
 use super::{APPS, wait};
 use crate::adapters::arr::ArrClient;
 use crate::adapters::arr::commands::CommandState;
@@ -360,13 +360,6 @@ fn retried(
     let Err(error) = problem else {
         return Outcome::new(data, text);
     };
-    let partial = Error {
-        kind: ErrorKind::Partial,
-        message: format!(
-            "The download was removed, but not everything after it worked: {}",
-            error.message
-        ),
-        hint: error.hint.clone(),
-    };
-    Outcome::new(data, format!("{text}\n{}", problem_text(&error))).with_error(partial)
+    let what = "The download was removed, but not everything after it worked";
+    partly(data, &text, what, &error)
 }

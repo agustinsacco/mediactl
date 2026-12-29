@@ -4,6 +4,7 @@ use std::sync::Mutex;
 
 use serde_json::{Value, json};
 
+use super::home::service_config;
 use super::server::{FakeApp, Reply, Seen};
 
 pub const RADARR_KEY: &str = "radarr-key-0123456789abcdef";
@@ -23,6 +24,11 @@ pub const SECRETS: &[&str] = &[
     TRANSMISSION_PASSWORD,
     "cookie-0123456789",
 ];
+
+pub fn transmission_config(url: &str, password: &str) -> String {
+    let login = format!("username = \"admin\"\npassword = \"{password}\"");
+    service_config("transmission", &format!("{url}/transmission/rpc"), &login)
+}
 
 pub fn arr(app: &'static str) -> FakeApp {
     FakeApp::start(move |request| arr_reply(app, request))

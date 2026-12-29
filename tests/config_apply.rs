@@ -3,7 +3,6 @@
 mod support;
 
 use std::fs;
-use std::net::TcpListener;
 use std::os::unix::fs::symlink;
 
 use serde_json::{Value, json};
@@ -12,7 +11,7 @@ use support::settings::{
     self, ArrState, CLIENT_PASSWORD, INDEXER_KEY, Lab, STORED_SECRETS, Stateful, TDARR_LIBRARIES,
     VERSIONS, field, named, service, writes,
 };
-use support::{FakeApp, Home, Reply};
+use support::{CLOSED_ADDRESS, FakeApp, Home, Reply};
 
 const JACKETT_FEED: &str = "http://jackett:9117/api/v2.0/indexers/mediactl-lab/results/torznab/";
 
@@ -120,10 +119,6 @@ fn without_an_export_there_is_nothing_to_compare() {
 
 #[test]
 fn a_broken_app_is_reported_and_gets_no_write() {
-    let closed = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap();
     let (radarr, lab) = arr_lab("radarr", "latest");
     let sonarr = settings::arr("sonarr", "latest");
     let all = |second: &str| {
@@ -150,7 +145,7 @@ fn a_broken_app_is_reported_and_gets_no_write() {
         let broken = FakeApp::start(move |_| reply.clone());
         let mut second = service("sonarr", "sonarr", &broken);
         if kind == "unreachable" {
-            second = second.replace(&broken.url, &format!("http://{closed}"));
+            second = second.replace(&broken.url, CLOSED_ADDRESS);
         }
         lab.home.write_config(&all(&second));
         let diff = lab.run("diff", &[]);
@@ -1754,6 +1749,26 @@ fn a_file_cannot_say_who_needs_no_login_in_plex() {
     let run = lab.apply(&["--allow-scripts", "--allow-access"]);
     assert_eq!(run.kind(), "usage");
     assert_eq!(writes(&plex.app), Vec::<String>::new());
+}
+
+#[test]
+fn a_lost_answer_of_transmission_names_the_command_that_shows_the_settings() {
+    let transmission = settings::transmission("latest");
+    let lab = Lab::new(&[service("transmission", "transmission", &transmission.app)]);
+    lab.export();
+    lab.edit("transmission/session", |session| {
+        session["speed_limit_down"] = 900.into();
+    });
+    transmission.state().drops_writes = true;
+    let run = lab.apply(&[]);
+    let problem = &items(&run)[0]["problem"];
+    assert_eq!(problem["kind"], "unknown_outcome");
+    assert!(
+        problem["hint"]
+            .as_str()
+            .unwrap()
+            .contains("mediactl config diff")
+    );
 }
 
 /// The change was sent. "Unreachable" would say that nothing happened.

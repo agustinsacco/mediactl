@@ -20,13 +20,7 @@ pub fn ask(runtime: &Runtime, current: Option<&Config>, no_discover: bool) -> Re
                 continue;
             };
             found_any = true;
-            let already = current.is_some_and(|config| {
-                config.all_services().iter().any(|service| {
-                    service.app == found.app
-                        && (service.url == url || found.also_at.contains(&service.url))
-                })
-            });
-            if already {
+            if plan.known_name(current, &found).is_some() {
                 runtime.note(&format!("{} at {url} is configured.", found.app.title()));
             } else if confirm(
                 runtime,
@@ -111,13 +105,7 @@ fn ask_service(runtime: &Runtime, current: Option<&Config>, plan: &mut Plan) -> 
 /// Asks for the secrets of each new service, and for the required ones that are missing in the old ones.
 fn ask_secrets(runtime: &Runtime, current: Option<&Config>, plan: &mut Plan) -> Result<()> {
     let store = read_store(&runtime.config_file()?)?;
-    let mut offered = Plan {
-        services: Vec::new(),
-        ..Plan::default()
-    };
-    std::mem::swap(&mut offered.services, &mut plan.services);
-    offered.use_local_keys(runtime, current)?;
-    std::mem::swap(&mut offered.services, &mut plan.services);
+    let offered = plan.local_keys(runtime, current)?;
 
     let new = plan.services.iter().map(|item| {
         (
@@ -140,20 +128,11 @@ fn ask_secrets(runtime: &Runtime, current: Option<&Config>, plan: &mut Plan) -> 
             .filter(|item| is_new || item.required)
         {
             let label = format!("{name}.{}", item.field);
-            let is_set = match find_service(current, &name) {
-                Some(service) => has_source(runtime, service, item.field, &store),
-                None => {
-                    store.contains_key(&label)
-                        || runtime
-                            .env
-                            .get(&crate::core::secret::env_name(&name, item.field.as_str()))
-                            .is_some()
-                }
-            };
-            if is_set {
+            let service = find_service(current, &name);
+            if has_source(runtime, &name, service, item.field, &store) {
                 continue;
             }
-            let local = offered.references.iter().find(|(other, _)| *other == label);
+            let local = offered.iter().find(|(other, _)| *other == label);
             if let Some((_, reference)) = local {
                 let place = line(&reference.place().unwrap_or_default());
                 if confirm(

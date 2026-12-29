@@ -33,9 +33,7 @@ fn radarr(items: &[Value]) -> FakeApp {
 
 fn config(radarr: &FakeApp, transmission: Option<&str>) -> Home {
     let client = transmission.map_or_else(String::new, |url| {
-        format!(
-            "[services.transmission]\nurl = \"{url}/transmission/rpc\"\ntimeout_seconds = 1\nusername = \"admin\"\npassword = \"{TRANSMISSION_PASSWORD}\"\n"
-        )
+        apps::transmission_config(url, TRANSMISSION_PASSWORD)
     });
     Home::with_config(&format!(
         "[services.radarr]\nurl = \"{}\"\napi_key = \"{RADARR_KEY}\"\ntimeout_seconds = 1\n{client}",

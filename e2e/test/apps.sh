@@ -411,7 +411,7 @@ replace_a_file() {
     grabbed=$(grabs $name)
     # shellcheck disable=SC2086
     run 0 $replace --yes "$id"
-    check "replace deletes and searches" '.changed and .deleted and .release_blocked and .search_started and .problem == null'
+    check "replace deletes and searches" '.changed and .deleted and .blocklisted and .search_started and .problem == null'
     arr "$name" 'blocklist?pageSize=20' | app "$name has the release on its blocklist" 'any(.records[]; .sourceTitle | contains("-LAB"))'
     word=$([ $name = radarr ] && echo MoviesSearch || echo EpisodeSearch)
     arr $name "command/$(jq .command_id "$OUT")" | app "$name searches" '.name == $name' --arg name "$word"
@@ -798,7 +798,7 @@ one_app_down() {
 # The short file is refused as a sample, so it stays in the queue until somebody decides. This ends the queue, so it is
 # the last part.
 blocked_imports() {
-  local name id file hash
+  local name id file hash paths inode
   for name in radarr sonarr; do
     until_true 150 "$name calls the short file stuck" is_stuck $name -SHORT
     id=$(queue_item $name -SHORT)
@@ -813,6 +813,10 @@ blocked_imports() {
     run 0 queue import "$id" --service $name --yes --wait --file "$file"
     check "queue import saw the import in $name" '.changed and .files[0].imported and .problem == null'
     arr $name "history?pageSize=100" | app "$name imported the file" 'any(.records[]; .eventType == "downloadFolderImported" and (.data.droppedPath | contains("-SHORT")))'
+    # Everything below /data of the containers is one file system here.
+    mapfile -t paths < <(arr $name "history?pageSize=100" | jq -r '[.records[] | select(.eventType == "downloadFolderImported" and (.data.droppedPath | contains("-SHORT")))][0].data | .droppedPath, .importedPath')
+    inode=$(stat -c %i "$(on_disk "${paths[0]}")")
+    same "the imported file of $name is a hard link to the one of the torrent" "$inode" "$(stat -c %i "$(on_disk "${paths[1]}")")"
     torrents | app "the torrent still seeds" '.arguments.torrents[] | select(.hashString == $hash) | .percentDone == 1' --arg hash "$hash"
     gone_from_queue() { refresh_queue "$name"; ! queue_item "$name" -SHORT >/dev/null; }
     until_true 60 "$name has it no more in its queue" gone_from_queue

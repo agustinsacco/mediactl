@@ -5,6 +5,8 @@ mod support;
 use std::io::Read as _;
 use std::os::unix::process::ExitStatusExt as _;
 use std::process::{Command, Output, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 use mediactl::core::interrupt;
@@ -210,6 +212,9 @@ fn start_with_hanging_secret(home: &Home, hang: &str) -> (std::process::Child, i
 
 #[test]
 fn a_signal_stops_the_child_and_then_the_program() {
+    // Under `nohup` the tests ignore SIGHUP, and a program inherits that. A signal with a handler starts as usual there.
+    let is_hangup = Arc::new(AtomicBool::new(false));
+    signal_hook::flag::register(signal_hook::consts::SIGHUP, is_hangup).unwrap();
     // The last one closes its pipes and still runs.
     for (signal, code, hang) in [
         (Signal::SIGINT, 130, "sleep 25"),

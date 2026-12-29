@@ -36,6 +36,11 @@ impl Home {
         home
     }
 
+    /// One service, see `service_config`.
+    pub fn with_service(name: &str, url: &str, more: &str) -> Self {
+        Self::with_config(&service_config(name, url, more))
+    }
+
     pub fn set_env(&mut self, name: &str, value: &str) -> &mut Self {
         self.env.insert(name.into(), value.into());
         self
@@ -82,6 +87,11 @@ impl Home {
         });
         result.unwrap()
     }
+}
+
+/// A service with one second of patience. `more` holds its other lines.
+pub fn service_config(name: &str, url: &str, more: &str) -> String {
+    format!("[services.{name}]\nurl = \"{url}\"\ntimeout_seconds = 1\n{more}\n")
 }
 
 pub fn write(path: &Path, text: &str, mode: u32) {

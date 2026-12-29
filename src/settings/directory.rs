@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
-use std::fs::{self, File, OpenOptions, TryLockError};
+use std::fs::{self, OpenOptions};
 use std::io;
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
@@ -14,9 +14,10 @@ use super::value::normal;
 use super::{Files, INDEXERS, areas};
 use crate::core::app::App;
 use crate::core::config::{Service, is_service_name};
-use crate::core::error::{Error, ErrorKind, Result};
-use crate::core::files::{MAX_FILE_BYTES, random_u64, read_limited, write_new};
+use crate::core::error::{Error, Result};
+use crate::core::files::{MAX_FILE_BYTES, read_limited};
 use crate::core::output::line;
+use crate::core::owned_directory::{OwnedDirectories, exists, is_real_directory};
 
 /// Written by every export. A directory without it belongs to somebody else.
 const OWNER_FILE: &str = ".mediactl-export";
@@ -41,15 +42,6 @@ fn wrong(path: &Path, problem: &str) -> Error {
 
 fn cannot(action: &str, path: &Path, error: &io::Error) -> Error {
     wrong(path, &format!("can't be {action} ({})", error.kind()))
-}
-
-fn is_real_directory(path: &Path) -> bool {
-    path.symlink_metadata()
-        .is_ok_and(|metadata| metadata.is_dir())
-}
-
-fn exists(path: &Path) -> bool {
-    path.symlink_metadata().is_ok()
 }
 
 /// Reads a file, but never through a symlink: it could lead to a file that nobody meant to give.
@@ -184,193 +176,56 @@ fn is_own(path: &Path) -> bool {
             .is_ok_and(|metadata| metadata.is_file())
 }
 
-/// What a crash leaves between two steps can be empty: our file is the first to come and the last to go.
-fn is_own_or_empty(path: &Path) -> bool {
-    is_own(path)
-        || (is_real_directory(path)
-            && fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_none()))
-}
-
-/// Our file goes last, so what is left after a crash is still known as ours.
-fn remove(path: &Path) -> io::Result<()> {
-    for entry in fs::read_dir(path)? {
-        let entry = entry?;
-        if entry.file_name() == OWNER_FILE {
-            continue;
-        }
-        if entry.file_type()?.is_dir() {
-            fs::remove_dir_all(entry.path())?;
-        } else {
-            fs::remove_file(entry.path())?;
-        }
-    }
-    let owner = path.join(OWNER_FILE);
-    if exists(&owner) {
-        fs::remove_file(owner)?;
-    }
-    fs::remove_dir(path)
-}
-
-fn sync(directory: &Path) -> io::Result<()> {
-    File::open(directory)?.sync_all()
-}
-
-/// Called before each step of a write. A test makes it fail, which is what a crash at that point leaves behind.
-type Step<'s> = &'s dyn Fn(&str) -> io::Result<()>;
-
 /// D while an export writes to it. No second export can.
-pub struct ExportDirectory {
-    path: PathBuf,
-    _lock: File,
-}
+pub struct ExportDirectory(OwnedDirectories);
 
 impl ExportDirectory {
     /// Creates D when it does not exist.
     pub fn open(path: &Path) -> Result<Self> {
-        fs::create_dir_all(path).map_err(|error| cannot("created", path, &error))?;
-        let lock = File::open(path).map_err(|error| cannot("opened", path, &error))?;
-        match lock.try_lock() {
-            Ok(()) => Ok(Self {
-                path: path.to_owned(),
-                _lock: lock,
-            }),
-            Err(TryLockError::WouldBlock) => Err(Error::new(
-                ErrorKind::Conflict,
-                format!("Another export writes to {}", path.display()),
-            )),
-            Err(TryLockError::Error(error)) => Err(cannot("locked", path, &error)),
-        }
-    }
-
-    fn target(&self, service: &str) -> PathBuf {
-        self.path.join(service)
-    }
-
-    fn old(&self, service: &str) -> PathBuf {
-        self.path.join(format!(".{service}.old"))
+        OwnedDirectories::open(path, OWNER_FILE, is_own).map(Self)
     }
 
     /// Refuses a place that is not ours, before anything is written.
     pub fn check(&self, service: &str) -> Result<()> {
-        let conflict = |path: &Path, problem: &str| {
-            Error::new(ErrorKind::Conflict, format!("{} {problem}", path.display()))
-                .with_hint("Move it away, or use --dir with another directory")
-        };
-        let target = self.target(service);
-        if target.is_symlink() {
-            return Err(conflict(
-                &target,
-                "is a symlink, and an export would replace it",
-            ));
-        }
-        if exists(&target) && !is_own(&target) {
-            return Err(conflict(&target, "exists, and mediactl did not write it"));
-        }
-        let old = self.old(service);
-        if exists(&old) && !is_own_or_empty(&old) {
-            return Err(conflict(
-                &old,
-                "is in the way, and mediactl did not write it",
-            ));
-        }
-        Ok(())
+        self.0.check(service)
     }
 
     /// Replaces `D/<service>/`. False when it already has exactly these files.
     pub fn write(&self, service: &Service, files: &Texts) -> Result<bool> {
         let name = &service.name;
-        self.check(name)?;
-        let failed = |error: io::Error| cannot("written", &self.target(name), &error);
-        self.repair(name).map_err(failed)?;
+        self.0.check(name)?;
+        self.0.repair(name)?;
         let owner = format!(
             "{:#}\n",
             json!({ "format": FORMAT, "type": service.app.as_str() })
         );
-        if self.has(name, files, &owner) {
+        let files = with_owner(files, &owner);
+        if has(&self.0.target(name), &files) {
             return Ok(false);
         }
-        let written = self.replace(name, files, &owner, &|_| Ok(()));
-        if written.is_err() {
-            // The first error is the one to report. The next export repairs what is left.
-            let _ = self.repair(name);
-        }
-        written.map(|()| true).map_err(failed)
+        self.0.write(name, files).map(|()| true)
     }
+}
 
-    fn has(&self, service: &str, files: &Texts, owner: &str) -> bool {
-        let root = self.target(service);
-        let mut wanted: BTreeMap<PathBuf, &str> = files
-            .iter()
-            .map(|(name, text)| (root.join(name), text.as_str()))
-            .collect();
-        wanted.insert(root.join(OWNER_FILE), owner);
-        let found = files_below(&root, 2).unwrap_or_default();
-        found.len() == wanted.len()
-            && found.iter().all(|path| {
-                wanted
-                    .get(path)
-                    .is_some_and(|text| read_file(path).is_ok_and(|found| found == **text))
-            })
-    }
+fn with_owner<'t>(files: &'t Texts, owner: &'t str) -> BTreeMap<&'t str, &'t str> {
+    let files = files
+        .iter()
+        .map(|(name, text)| (name.as_str(), text.as_str()));
+    files.chain([(OWNER_FILE, owner)]).collect()
+}
 
-    fn replace(&self, service: &str, files: &Texts, owner: &str, step: Step<'_>) -> io::Result<()> {
-        let random = random_u64();
-        let new = self.path.join(format!(".{service}.new-{random:016x}"));
-        let (target, old) = (self.target(service), self.old(service));
-        step("create")?;
-        fs::create_dir(&new)?;
-        step("own")?;
-        write_new(&new.join(OWNER_FILE), owner)?;
-        for (name, text) in files {
-            step("file")?;
-            let path = new.join(name);
-            if let Some(parent) = path.parent() {
-                fs::create_dir_all(parent)?;
-            }
-            write_new(&path, text)?;
-        }
-        sync(&new)?;
-        step("move the old one away")?;
-        let had_old = exists(&target);
-        if had_old {
-            fs::rename(&target, &old)?;
-        }
-        step("move the new one in")?;
-        fs::rename(&new, &target)?;
-        sync(&self.path)?;
-        if had_old {
-            step("remove the old one")?;
-            remove(&old)?;
-        }
-        step("end")
-    }
-
-    /// Finishes or undoes what a crashed export left.
-    fn repair(&self, service: &str) -> io::Result<()> {
-        let (target, old) = (self.target(service), self.old(service));
-        if exists(&old) {
-            if exists(&target) {
-                remove(&old)?;
-            } else {
-                fs::rename(&old, &target)?;
-            }
-        }
-        let prefix = format!(".{service}.new-");
-        for entry in fs::read_dir(&self.path)? {
-            let entry = entry?;
-            let is_leftover = entry
-                .file_name()
-                .to_str()
-                .and_then(|name| name.strip_prefix(&prefix))
-                .is_some_and(|random| {
-                    random.len() == 16 && random.bytes().all(|byte| byte.is_ascii_hexdigit())
-                });
-            if is_leftover && is_own_or_empty(&entry.path()) {
-                remove(&entry.path())?;
-            }
-        }
-        Ok(())
-    }
+fn has(root: &Path, files: &BTreeMap<&str, &str>) -> bool {
+    let wanted: BTreeMap<PathBuf, &str> = files
+        .iter()
+        .map(|(name, text)| (root.join(name), *text))
+        .collect();
+    let found = files_below(root, 2).unwrap_or_default();
+    found.len() == wanted.len()
+        && found.iter().all(|path| {
+            wanted
+                .get(path)
+                .is_some_and(|text| read_file(path).is_ok_and(|found| found == **text))
+        })
 }
 
 /// Anything that is not a file or a directory counts as a file, so it is noticed as one too many.
@@ -393,6 +248,7 @@ mod tests {
 
     use super::*;
     use crate::core::config::{self, Config};
+    use crate::core::error::ErrorKind;
 
     const OWNER: &str = "{\n  \"format\": 1,\n  \"type\": \"radarr\"\n}\n";
 
@@ -433,13 +289,15 @@ mod tests {
                         Ok(())
                     }
                 };
-                let result = directory.replace("radarr", &texts("new"), OWNER, &crash);
+                let new = texts("new");
+                let files: Vec<_> = with_owner(&new, OWNER).into_iter().collect();
+                let result = directory.0.replace("radarr", &files, &crash);
                 if result.is_ok() {
                     // Every step had its crash.
                     assert_eq!(crash_at, if had_old { 8 } else { 7 });
                     break;
                 }
-                directory.repair("radarr").unwrap();
+                directory.0.repair("radarr").unwrap();
                 let found = load(place.path(), service).unwrap();
                 match found {
                     Some(files) => {

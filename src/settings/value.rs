@@ -6,15 +6,12 @@ use regex::Regex;
 use serde_json::{Map, Number, Value, json};
 use url::Url;
 
+use crate::core::pattern::constant;
 use crate::core::redact::{Redactor, is_secret_name};
 
 /// Names that the redactor does not hide in a result, but that have no place in a public repository.
 static PRIVATE_NAME: LazyLock<Regex> = LazyLock::new(|| {
-    // Invariant: the pattern is a constant, and a test uses it.
-    Regex::new(
-        r"(?i)(keys?|web_?hook(_?urls?)?|user(_?name)?|e?mail|pin|topics?|stateless_?urls?)$",
-    )
-    .expect("a constant pattern compiles")
+    constant(r"(?i)(keys?|web_?hook(_?urls?)?|user(_?name)?|e?mail|pin|topics?|stateless_?urls?)$")
 });
 
 /// Knows no secret, so it finds only what looks like one: a login in a URL, `passkey=...`, a cookie.

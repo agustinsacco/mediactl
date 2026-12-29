@@ -9,7 +9,7 @@ use std::sync::{Barrier, Mutex};
 use serde_json::{Value, json};
 use support::apps::{self, JACKETT_KEY, PLEX_TOKEN, RADARR_KEY, TDARR_KEY, TRANSMISSION_PASSWORD};
 use support::library::{Library, VERSIONS, recorded};
-use support::logs::table_page;
+use support::logs::{arr_config, table_page};
 use support::plex::{LateBundles, OWN_REQUEST, bundle, patient_config, with_late_lines, with_mark};
 use support::spaced::{SPACED_SECRET, around_the_cut, assert_no_part};
 use support::tdarr::{FILE, FakeTdarr};
@@ -26,10 +26,6 @@ fn run(home: &Home, argv: &[&str]) -> Run {
         ..Input::default()
     };
     home.run_with(argv, input)
-}
-
-fn arr_config(name: &str, url: &str) -> String {
-    format!("[services.{name}]\nurl = \"{url}\"\napi_key = \"{RADARR_KEY}\"\ntimeout_seconds = 1\n")
 }
 
 /// What a Radarr or Sonarr says when all is well.

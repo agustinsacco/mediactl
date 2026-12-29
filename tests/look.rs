@@ -2,25 +2,17 @@
 
 mod support;
 
-use std::net::TcpListener;
 use std::sync::Barrier;
 
 use serde_json::{Value, json};
 use support::apps::{self, JACKETT_KEY, PLEX_TOKEN, RADARR_KEY, TDARR_KEY, TRANSMISSION_PASSWORD};
 use support::home::set_mode;
-use support::{FakeApp, Home, Input, Reply};
+use support::{CLOSED_ADDRESS, FakeApp, Home, Input, Reply};
 
 const REPORTS: [&str; 2] = ["status", "doctor"];
 
 fn radarr_at(url: &str) -> Home {
-    Home::with_config(&format!(
-        "[services.radarr]\nurl = \"{url}\"\ntimeout_seconds = 1\napi_key = \"{RADARR_KEY}\"\n"
-    ))
-}
-
-fn unused_address() -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    format!("http://{}", listener.local_addr().unwrap())
+    Home::with_service("radarr", url, &format!("api_key = \"{RADARR_KEY}\""))
 }
 
 #[test]
@@ -99,9 +91,7 @@ fn one_broken_app_does_not_hide_the_others() {
     let app = apps::arr("radarr");
     let home = Home::with_config(&format!(
         "[services.radarr]\nurl = \"{}\"\napi_key = \"{RADARR_KEY}\"\n[services.sonarr]\nurl = \"{}\"\napi_key = \"{RADARR_KEY}\"\n[services.plex]\nurl = \"{}\"\n",
-        app.url,
-        unused_address(),
-        app.url
+        app.url, CLOSED_ADDRESS, app.url
     ));
     let status = home.run(&["status"]);
     assert_eq!((status.code, &status.json["ok"]), (0, &json!(false)));

@@ -12,6 +12,6 @@ pub mod settings;
 pub mod spaced;
 pub mod tdarr;
 
-pub use home::Home;
+pub use home::{Home, service_config};
 pub use run::{Clock, Input, Run, feed};
-pub use server::{FakeApp, Reply, Seen};
+pub use server::{CLOSED_ADDRESS, FakeApp, Reply, Seen};

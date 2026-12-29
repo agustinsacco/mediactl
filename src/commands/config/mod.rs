@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 
 use super::meta::{CHANGED, CHANGED_IF_KNOWN, CommandMeta, Field, Output, PROBLEM, Scope, field};
-use super::{Limit, ManyServices};
+use super::{Limit, ManyServices, SERVICES};
 use crate::core::error::Result;
 use crate::core::output::{Outcome, line};
 use crate::core::runtime::Runtime;
@@ -50,7 +50,6 @@ pub const METADATA: &[CommandMeta] = &[
     },
 ];
 
-const SERVICES: Field = field("services", "array", "Each service: service, type, problem");
 const WARNINGS: Field = field(
     "warnings",
     "array",

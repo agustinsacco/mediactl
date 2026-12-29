@@ -35,7 +35,7 @@ gh attestation verify mediactl-linux-x64.tar.gz --repo agustinsacco/mediactl
 
 ### From source
 
-With a current stable [Rust](https://rustup.rs) and a C compiler, in a copy of this repository:
+With [Rust](https://rustup.rs) 1.95 or newer and a C compiler, in a copy of this repository:
 
 ```bash
 cargo install --locked --path .
@@ -110,7 +110,7 @@ Films  processing=on  files=3  queued=0  transcoded=1  not_required=1  errors=1 
 saved in total: 99.4kB
 ```
 
-`encode errors` says why an encode failed. `encode guard` keeps a Tdarr node idle while Plex transcodes.
+`encode errors` says why an encode failed, and `encode retry` queues the file again. `encode guard` keeps a Tdarr node idle while Plex transcodes.
 
 ### Settings as files
 
@@ -156,7 +156,7 @@ token = { command = ["op", "read", "op://home/plex/token"] }
 node = "my-gpu-node"
 ```
 
-All keys that you may need are in [the config file](skills/mediactl/references/config.md).
+Every key is in [the config file](skills/mediactl/references/config.md).
 
 ## Versions
 

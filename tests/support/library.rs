@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use serde_json::{Value, json};
 
 use super::apps::RADARR_KEY;
-use super::home::Home;
+use super::home::{Home, service_config};
 use super::server::{FakeApp, Reply, Seen};
 
 pub const VERSIONS: [&str; 2] = ["oldest", "latest"];
@@ -469,9 +469,7 @@ fn page(items: &[Value], request: &Seen) -> Reply {
 pub fn home(services: &[(&str, &str)]) -> Home {
     let text: Vec<String> = services
         .iter()
-        .map(|(name, url)| {
-            format!("[services.{name}]\nurl = \"{url}\"\ntimeout_seconds = 1\napi_key = \"{RADARR_KEY}\"\n")
-        })
+        .map(|(name, url)| service_config(name, url, &format!("api_key = \"{RADARR_KEY}\"")))
         .collect();
     Home::with_config(&text.concat())
 }

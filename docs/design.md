@@ -29,17 +29,19 @@ This document is the contract. Code, tests and the agent skill follow it. Change
 src/main.rs                 collects argv, env and stdio, calls mediactl::run, exits
 src/lib.rs                  run(argv, &mut Host) -> exit code
 src/cli.rs                  top-level clap enum, global options, dispatch
-src/core/                   error, redact, secret, config, http, child, output, time, files, runtime
+src/core/                   app, error, redact, secret, config, config_edit, http, child, interrupt, output, pattern,
+                            time, files, owned_directory, runtime
 src/adapters/<app>.rs       everything about talking to one app
 src/discovery/              candidates (ports, docker, kubernetes), fingerprints, merge
 src/logs/                   log sources, line parsing, filters, grouping
+src/settings/               settings as code: the form of each app's settings in a file, what changes, how it is sent
 src/commands/<group>.rs     clap args, metadata, run function, text rendering
 skills/mediactl/            agent skill, embedded in the binary
 tests/                      integration tests per command group, plus support/
 e2e/                        tests against real apps in containers
 ```
 
-One command group is one file, or one directory if it grows. A command file may use `core`, `adapters` and `logs`. It never uses another command file, except for `init` and `errors`, which reuse public functions of `doctor` and of the area they summarize.
+One command group is one file, or one directory if it grows. A command file may use `core`, `adapters` and `logs`. Only `config` uses `settings`, and only `init` and `discover` use `discovery`. What several commands share is in `src/commands/{mod,meta,files,releases}.rs`. Apart from that a command never uses the file of another command, with two exceptions: `init` uses `doctor` for its tests and `secret` for the store, and `errors` uses public functions of the areas that it summarizes.
 
 ## 4. Core contracts
 
@@ -63,7 +65,7 @@ One command group is one file, or one directory if it grows. A command file may 
 | `partial` | 12 | no | A command that changes several things changed only some. stdout still holds the result, with `changed` and `problem` for each item |
 | `rejected` | 13 | no | The app refused the request as invalid. `message` holds the app's own words |
 | `tls` | 14 | no | The certificate is not trusted, or is for another name |
-| `unknown_outcome` | 15 | no | A request that changes something was sent and no clear answer came. The change may have happened. `hint` names the command that shows the state |
+| `unknown_outcome` | 15 | no | A request that changes something was sent and no clear answer came. The change may have happened. `hint` names the command that shows the state, or after `api`, where no command does, the service to look in |
 
 Exit 20 (`problems_found`) is an outcome, not an error: a complete report found problems. Only `doctor`, `errors` and `check` use it. Exit 21 (`changes_pending`) is the same idea for `config diff`.
 
@@ -77,7 +79,10 @@ SIGINT ends mediactl with exit code 130, SIGTERM with 143, SIGHUP (the terminal 
 - `completions` and `skill show` give a text for another program. They print it as plain text in a pipe too, unless `--json` or `--output json` is given, so `source <(mediactl completions bash)` works. `MEDIACTL_OUTPUT` does not change that. Their errors have the usual format. The metadata marks such a command, and `schema` shows it as `piped_output: "text"`.
 - stdout holds only the result. Notes and progress go to stderr.
 - JSON: `snake_case` names, times as RFC 3339 UTC, sizes in bytes with a `_bytes` suffix, durations with a `_seconds` suffix, ratios from 0 to 1. A missing value is `null`, not absent.
-- Lists are `{"items": [...], "total": N, "truncated": bool}`. `total` counts matches before the limit. Every command that can return many items has `--limit`. `status`, `doctor`, `discover` and `secret list` have none, because the config and the machine bound them.
+- Lists are `{"items": [...], "total": N, "truncated": bool}`. `total` counts matches before the limit. Every command that can return many items has `--limit`. A list that something else keeps short has none, and a test compares the schema with this list:
+  - The services, checks and secrets in the config, or what runs on the machine: `status`, `doctor`, `check`, `secret list`, `discover`, `config export`.
+  - What one app has only a few of: `indexers`, `plex sessions`, `plex scan` (libraries), `plex access` (users, each with at most 20 addresses and items).
+  - What must be shown in full, because each item was a change: `config apply`. `config diff` shows the same items before, with a limit.
 - A command that changes something returns `"changed"`: `true` when at least one part is known to have changed, `null` when none is and one was sent without a clear answer, else `false`. The parts of a result follow the same rule. `null` can only be there where the schema says `boolean|null`: elsewhere the command fails with `unknown_outcome`.
 - An error in JSON mode is one line, the last line of stderr: `{"error":{"kind","message","hint"}}`.
 - Text: one item per line, `key=value` facts, two-space columns, no colour, no box drawing. Control characters are removed, also bidirectional overrides, and before secrets are hidden, because one of them can split a secret. So are characters that nobody can see, because a text for an agent could hide in them: U+00AD, U+200B, U+2060 to U+2064, U+FEFF and U+E0000 to U+E007F. U+200C and U+200D stay, because some languages and many emoji need them. JSON has all of these characters as `\u` escapes, so the value stays as the app gave it. The words of an app in a message are one line of at most 300 characters.
@@ -98,8 +103,9 @@ A command gets a `&Runtime`: environment, config, output format, redactor, stdin
 
 Each command declares a scope in its metadata. `--service` is an option of the command, not a global one.
 
-- **`one(type)`**: movie, show, plex, encode (except guard, whose services are in `[guard]`), torrents, queue retry, queue import, logs, api, secret set. `--service NAME`, else the only service of that type, else the one with `default = true`, else `usage` with the names. A name of another type is `usage`.
+- **`one(type)`**: movie, show, plex, encode (except guard, whose services are in `[guard]`), torrents, queue retry, queue import, logs, api, secret set, secret rm. `--service NAME`, else the only service of that type, else the one with `default = true`, else `usage` with the names. A name of another type is `usage`.
 - **`many(types)`**: status, errors, doctor, queue, history, indexers, config. Every configured service of those types, or only the named ones; `--service` may repeat.
+- **none**: every other command has no choice of a service, and `scope` in the schema is `null`. `secret list` always shows the secrets of all services.
 
 In `status` and `doctor`, each item is a service, with `problem: null | {kind,message,hint}`. `errors` has `sections` instead, see below. The other `many` commands add `"services": [{"service","type","problem"}]` to the list, and every item has `service`. They exit 0 when at least one selected service answered. When all failed, they fail with the first one's kind, but an `unknown_outcome` goes before the others: `unreachable` says that nothing was sent. `plex scan`, `encode pause`, `encode resume` and the guard follow the same rule for their parts. `status`, `doctor` and `errors` are reports: they never fail because a service is down.
 
@@ -327,7 +333,7 @@ Service names match `^[a-z][a-z0-9-]{0,40}$`. The environment name is `MEDIACTL_
 | Command | Behavior |
 |---|---|
 | `plex sessions` | User, title, progress, device, route (`lan`, `wan`, `relay`), bandwidth, video and audio decision |
-| `plex history [--since 7d] [--user U] [--limit N]` | Finished plays. An old Plex can write one play twice; it counts once |
+| `plex history [--since 7d] [--user U] [--limit N]` | Finished plays. An old Plex can write one play twice, up to a second apart. So two entries of the same item, account and device that are at most one second apart count once, with the newer time. When Plex does not tell one of these, both count |
 | `plex users [--local]` | plex.tv shares (accepted or pending) with plays and last play, and the accounts the server knows |
 | `plex access [--since 24h] [--user U]` | From the server log: requests, route, client addresses, items played with minutes, relay use, denied requests |
 | `plex scan [library]...` M | Refreshes every library, or the named ones |
@@ -430,7 +436,7 @@ An indexer, download client or connection whose test fails is saved disabled and
 - Transmission: the RPC method, `-d` is its arguments, and `-X` is `usage`. The answer is the content only, without the `arguments` or `result` around it. The names in the request and in the answer are those of the protocol: `snake_case` from 4.1 on, `camelCase` and `kebab-case` before.
 - A JSON answer is returned as it is, apart from redaction. Any other body is `{"body","content_type"}`. A `-d` body that contains `<redacted>` is refused with `usage`, because sending it would overwrite a real secret.
 - A body that holds a credential goes through `-d -` or `-d @file`. The skill says so.
-- `skill install` replaces only `<dir>/mediactl/`, and only when the SKILL.md in it is mediactl's own.
+- `skill install` replaces only `<dir>/mediactl/`, and only when the SKILL.md in it is mediactl's own. It writes like `config export`: beside the old one, then a rename, and the next install repairs what a crash left.
 
 ## 6. Adapters
 
@@ -482,7 +488,7 @@ Grouping replaces numbers, hex strings, UUIDs and random IDs, then counts. A ran
 4. **Contract tests:** the schema validates against The CLI Spec; each JSON result has every declared output field, on every element of `items`; the skill and README name only real commands and flags.
 5. **End-to-end tests** against real apps in containers, with writes. Never against a user's stack. They run the oldest supported and the latest version of each app, and `doctor` warns below the oldest.
 6. **Guard tests** kill a pass between every two steps and prove that the next pass repairs it.
-7. Platforms in CI: Linux x86_64 and arm64 (static musl), macOS arm64 and x86_64.
+7. **Platforms.** `ci.yml` runs the tests on Linux x86_64 and arm64 (glibc) and on macOS x86_64. It also builds the static musl program and builds with the `rust-version` of `Cargo.toml`. `release.yml` runs the tests on every target of a release: Linux x86_64 and arm64 with musl, macOS arm64 and x86_64. macOS on arm64 is only there, because its machines are often not available.
 
 ## 9. Release
 
