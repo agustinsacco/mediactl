@@ -13,7 +13,7 @@ use super::{AREAS, ArrLive, ArrSettings, CONNECTIONS, Entry, Item, REFERENCES, i
 use crate::adapters::arr::confirm;
 use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::http::Method;
-use crate::core::output::app_words;
+use crate::core::output::{app_words, without_links};
 use crate::core::runtime::Runtime;
 
 impl ArrLive {
@@ -245,7 +245,10 @@ impl ArrSettings {
             .collect();
         words.extend(problems["message"].as_str());
         Ok(Saved::Refused {
-            words: app_words(&words.join("; "), self.client.redactor()),
+            words: app_words(
+                &without_links(&words.join("; "), self.client.redactor()),
+                self.client.redactor(),
+            ),
             is_warning: !list.is_empty() && list.iter().all(|item| item["isWarning"] == true),
         })
     }
