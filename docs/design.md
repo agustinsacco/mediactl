@@ -420,7 +420,7 @@ An indexer, download client or connection whose test fails is saved disabled and
 - Transmission: the RPC method, `-d` is its arguments, and `-X` is `usage`. The answer is the content only, without the `arguments` or `result` around it. The names in the request and in the answer are those of the protocol: `snake_case` from 4.1 on, `camelCase` and `kebab-case` before.
 - A JSON answer is returned as it is, apart from redaction. Any other body is `{"body","content_type"}`. A `-d` body that contains `<redacted>` is refused with `usage`, because sending it would overwrite a real secret.
 - A body that holds a credential goes through `-d -` or `-d @file`. The skill says so.
-- `skill install` replaces only `<dir>/mediactl/`, and only when the SKILL.md in it is mediactl's own.
+- `skill install` replaces only `<dir>/mediactl/`, and only when the SKILL.md in it is mediactl's own. It writes like `config export`: beside the old one, then a rename, and the next install repairs what a crash left.
 
 ## 6. Adapters
 
