@@ -3,7 +3,6 @@
 mod support;
 
 use std::fs;
-use std::net::TcpListener;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -16,7 +15,7 @@ use serde_json::{Value, json};
 use support::apps::{PLEX_TOKEN, TDARR_KEY};
 use support::spaced::{SPACED_SECRET, around_the_cut, assert_no_part};
 use support::tdarr::{FILE, FakePlex, FakeTdarr, Killer, NODE, OTHER_NODE};
-use support::{Clock, Home, Input, Reply, Run};
+use support::{CLOSED_ADDRESS, Clock, Home, Input, Reply, Run};
 
 const VERSIONS: [&str; 2] = ["oldest", "latest"];
 const NOW: &str = "2026-12-27T22:00:00Z";
@@ -81,11 +80,6 @@ fn config(tdarr: &str, plex: &str, guard: &str) -> String {
     format!(
         "[services.tdarr]\nurl = \"{tdarr}\"\napi_key = \"{TDARR_KEY}\"\ntimeout_seconds = 1\n[services.plex]\nurl = \"{plex}\"\ntoken = \"{PLEX_TOKEN}\"\ntimeout_seconds = 1\n[guard]\n{guard}\n"
     )
-}
-
-fn unused_address() -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    format!("http://{}", listener.local_addr().unwrap())
 }
 
 fn actions(run: &Run) -> Vec<&str> {
@@ -455,7 +449,7 @@ fn an_app_that_cannot_be_read_changes_nothing() {
         lab.set_transcoding(true);
         let address = |is_down: bool, url: &str| {
             if is_down {
-                unused_address()
+                CLOSED_ADDRESS.to_owned()
             } else {
                 url.to_owned()
             }

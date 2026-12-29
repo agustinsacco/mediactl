@@ -3,7 +3,6 @@
 mod support;
 
 use std::fs;
-use std::net::TcpListener;
 use std::os::unix::fs::symlink;
 
 use serde_json::{Value, json};
@@ -12,7 +11,7 @@ use support::settings::{
     self, ArrState, CLIENT_PASSWORD, INDEXER_KEY, Lab, STORED_SECRETS, Stateful, TDARR_LIBRARIES,
     VERSIONS, field, named, service, writes,
 };
-use support::{FakeApp, Home, Reply};
+use support::{CLOSED_ADDRESS, FakeApp, Home, Reply};
 
 const JACKETT_FEED: &str = "http://jackett:9117/api/v2.0/indexers/mediactl-lab/results/torznab/";
 
@@ -120,10 +119,6 @@ fn without_an_export_there_is_nothing_to_compare() {
 
 #[test]
 fn a_broken_app_is_reported_and_gets_no_write() {
-    let closed = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap();
     let (radarr, lab) = arr_lab("radarr", "latest");
     let sonarr = settings::arr("sonarr", "latest");
     let all = |second: &str| {
@@ -150,7 +145,7 @@ fn a_broken_app_is_reported_and_gets_no_write() {
         let broken = FakeApp::start(move |_| reply.clone());
         let mut second = service("sonarr", "sonarr", &broken);
         if kind == "unreachable" {
-            second = second.replace(&broken.url, &format!("http://{closed}"));
+            second = second.replace(&broken.url, CLOSED_ADDRESS);
         }
         lab.home.write_config(&all(&second));
         let diff = lab.run("diff", &[]);

@@ -2,7 +2,6 @@
 
 mod support;
 
-use std::net::TcpListener;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::{Value, json};
@@ -10,16 +9,11 @@ use support::library::{
     Library, State, VERSIONS, give_file, grabbed_file_7, home, media_file, recorded, recorded_json,
     writes,
 };
-use support::{Clock, FakeApp, Home, Input, Reply};
+use support::{CLOSED_ADDRESS, Clock, FakeApp, Home, Input, Reply};
 
 const NEW_MOVIE: &str = "1627969";
 const NEW_SHOW: &str = "71547";
 const SEASONS_OF_NEW_SHOW: [u32; 4] = [0, 1, 2, 3];
-
-fn unused_address() -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    format!("http://{}", listener.local_addr().unwrap())
-}
 
 /// Runs `test` with a fresh app and its home, for the oldest and the latest version.
 fn each_version(app: &'static str, test: impl Fn(&str, &FakeApp, &Home)) {
@@ -76,8 +70,7 @@ fn each_way_to_fail_has_its_kind_and_nothing_is_changed() {
         }
         assert_eq!(writes(&fake), Vec::<String>::new());
     }
-    let down = unused_address();
-    let home = home(&[("radarr", &down), ("sonarr", &down)]);
+    let home = home(&[("radarr", CLOSED_ADDRESS), ("sonarr", CLOSED_ADDRESS)]);
     for (_, argv) in COMMANDS {
         assert_eq!(home.run(argv).kind(), "unreachable", "{argv:?}");
     }

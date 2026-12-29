@@ -12,7 +12,7 @@ use mediactl::core::http::{HttpClient, HttpSettings, Method, TrustRoots};
 use mediactl::core::redact::Redactor;
 use mediactl::core::secret::Secret;
 use serde_json::{Value, json};
-use support::{FakeApp, Reply};
+use support::{CLOSED_ADDRESS, FakeApp, Reply};
 
 fn settings(url: &str) -> HttpSettings<'_> {
     HttpSettings {
@@ -177,12 +177,7 @@ fn an_answer_that_ends_too_early_is_not_a_success() {
 
 #[test]
 fn a_write_that_never_left_is_unreachable_or_a_timeout() {
-    let port = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
-    let refused = client(&format!("http://127.0.0.1:{port}"));
+    let refused = client(CLOSED_ADDRESS);
     assert_eq!(
         refused.write(Method::POST, "x").send().err().unwrap().kind,
         ErrorKind::Unreachable
