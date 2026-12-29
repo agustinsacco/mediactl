@@ -252,7 +252,7 @@ impl Section<'_> {
                 ..self.entry(
                     runtime,
                     "",
-                    "older failed jobs. See: mediactl encode errors",
+                    "older failed jobs, or cancelled ones: their reports were not read. See: mediactl encode errors",
                 )
             });
         }

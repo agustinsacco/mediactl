@@ -121,7 +121,7 @@ const ITEM: &[Field] = &[
     field(
         "messages",
         "integer",
-        "How many different messages are joined in it. Above 1 only for an indexer. mediactl logs SERVICE --errors --grep INDEXER shows them",
+        "How many different messages are joined in it, counted for each service. Above 1 only for an indexer. mediactl logs SERVICE --errors --grep INDEXER shows them",
     ),
 ];
 

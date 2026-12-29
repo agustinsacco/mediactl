@@ -279,7 +279,7 @@ struct Add {
 struct Search {
     /// The IDs in Radarr, from `movie list`. At most 20
     #[arg(required = true, value_name = "ID")]
-    ids: Vec<u32>,
+    id: Vec<u32>,
     #[command(flatten)]
     scope: OneService,
 }
@@ -444,7 +444,7 @@ fn added(
 
 fn search(args: &Search, client: &ArrClient) -> Result<Outcome> {
     let mut ids: Vec<u32> = Vec::new();
-    for id in &args.ids {
+    for id in &args.id {
         if !ids.contains(id) {
             ids.push(*id);
         }

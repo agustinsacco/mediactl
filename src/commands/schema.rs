@@ -147,21 +147,22 @@ fn argument(arg: &clap::Arg) -> Option<Value> {
 fn type_name(arg: &clap::Arg) -> &'static str {
     let parser = arg.get_value_parser().type_id();
     let is_one_of = |types: &[TypeId]| types.iter().any(|known| parser == *known);
-    if !arg.get_action().takes_values() {
-        "boolean"
-    } else if matches!(arg.get_action(), ArgAction::Append)
-        || arg
-            .get_num_args()
-            .is_some_and(|count| count.max_values() > 1)
-    {
-        "string[]"
-    } else if is_one_of(&[
+    let is_integer = is_one_of(&[
         TypeId::of::<u16>(),
         TypeId::of::<u32>(),
         TypeId::of::<u64>(),
         TypeId::of::<i64>(),
         TypeId::of::<usize>(),
-    ]) {
+    ]);
+    let is_list = matches!(arg.get_action(), ArgAction::Append)
+        || arg
+            .get_num_args()
+            .is_some_and(|count| count.max_values() > 1);
+    if !arg.get_action().takes_values() {
+        "boolean"
+    } else if is_list {
+        if is_integer { "integer[]" } else { "string[]" }
+    } else if is_integer {
         "integer"
     } else if is_one_of(&[TypeId::of::<PathBuf>()]) {
         "path"

@@ -104,7 +104,7 @@ impl FileFilter {
         let has_language = self
             .without_languages
             .iter()
-            .any(|name| languages.contains(&name.as_str()));
+            .any(|name| name != UNKNOWN && languages.contains(&name.as_str()));
         let is_large = self
             .larger_than
             .is_none_or(|limit| file.size.is_none_or(|size| size > limit));
@@ -358,6 +358,7 @@ mod tests {
             (filter(&[], &["English"], None), false),
             (filter(&[], &["German", "French"], None), false),
             (filter(&[], &["German"], None), true),
+            (filter(&[], &["Unknown"], None), true),
             (filter(&[], &[], Some(100)), false),
             (filter(&[], &[], Some(99)), true),
             (filter(&["CAM"], &["German"], Some(100)), false),

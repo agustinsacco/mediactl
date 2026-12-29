@@ -59,7 +59,19 @@ fn parse_method(text: &str) -> std::result::Result<Method, &'static str> {
 
 pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
     let service = runtime.config()?.service(&args.service)?;
-    let read = args.data.as_deref().map(|data| || read_body(data, runtime));
+    let read =
+        args.data.as_deref().map(|data| {
+            move || {
+                // The file could be one with secrets, and nobody is asked before a call that only reads.
+                if args.read_only && data.starts_with('@') {
+                    return Err(Error::usage(
+                        "--read-only takes no file for --data. Nothing was sent",
+                    )
+                    .with_hint("Write the JSON behind --data, or give it on stdin with --data -"));
+                }
+                read_body(data, runtime)
+            }
+        });
     let body = if args.read_only {
         read_only::require(service.app, args.method.as_ref(), &args.path, read)?
     } else {

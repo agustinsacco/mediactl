@@ -7,9 +7,9 @@ use proptest::prelude::*;
 use serde_json::json;
 
 use super::pass::{Report, World, pass};
-use super::state::GuardState;
+use super::state::{Cancelled, GuardState, Time};
 use super::step::{
-    Action, Activity, CancelledView, CpuLimits, Job, Keep, NodeView, Rules, Skip, TdarrView,
+    Action, Activity, CancelledView, CpuLimits, Job, Keep, NodeView, Rules, Skip, TdarrView, step,
 };
 use super::view::{node_view, our_node};
 use crate::adapters::tdarr::encode::{EncodeNode, JobRef, Staged, Worker};
@@ -1200,5 +1200,57 @@ proptest! {
             }
         }
         sim.check_it_recovers();
+    }
+}
+
+/// The job may still run on the node, so its item must stay.
+#[test]
+fn a_cancel_that_was_not_confirmed_waits_while_the_node_is_not_connected() {
+    let now: Timestamp = "2026-01-02T03:04:05Z".parse().unwrap();
+    let ago = |seconds: i64| Time(now - SignedDuration::from_secs(seconds));
+    for (confirmed, is_in_library, age, actions, left, missing) in [
+        (false, true, 120, 0, 1, false),
+        (false, false, 120, 0, 1, false),
+        (true, true, 120, 1, 1, false),
+        // Given up with a warning, not silently.
+        (false, true, 4000, 0, 0, false),
+    ] {
+        let mut state = GuardState::default();
+        state.requeue.push(Cancelled {
+            file: "/m/a.mkv".into(),
+            job: "j1".into(),
+            since: ago(age),
+            confirmed,
+            is_missing: false,
+        });
+        let view = TdarrView {
+            cancelled: BTreeMap::from([(
+                "j1".to_owned(),
+                CancelledView {
+                    is_in_library: Some(is_in_library),
+                    file_status: Some("Queued".into()),
+                    staged: Some(("processing".into(), json!({}))),
+                },
+            )]),
+            ..TdarrView::default()
+        };
+        let decision = step(state, Activity::default(), &view, now, &rules());
+        let case = format!("{confirmed} {is_in_library} {age}");
+        assert_eq!(decision.actions.len(), actions, "{case}");
+        assert_eq!(decision.state.requeue.len(), left, "{case}");
+        assert!(
+            decision
+                .state
+                .requeue
+                .iter()
+                .all(|file| file.is_missing == missing),
+            "{case}"
+        );
+        let warned = decision
+            .state
+            .log
+            .iter()
+            .any(|entry| entry.text.contains("did not confirm"));
+        assert_eq!(warned, age > 3600, "{case}");
     }
 }

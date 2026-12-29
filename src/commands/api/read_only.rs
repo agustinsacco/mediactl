@@ -307,8 +307,9 @@ fn fits(pattern: &str, path: &str) -> bool {
 
 impl Query {
     fn allows(&self, query: &str) -> bool {
-        // `#` ends the query for some, and is a part of it for others.
-        if query.contains('#') {
+        // `#` ends the query for some, and is a part of it for others. A tab or the end of a line is removed on the way,
+        // so what the app gets would not be what was checked here.
+        if query.contains(|character: char| character == '#' || character.is_control()) {
             return false;
         }
         let mut pairs = url::form_urlencoded::parse(query.as_bytes());
@@ -316,11 +317,10 @@ impl Query {
             Self::Any => true,
             Self::Only(names) => pairs.all(|(name, _)| names.contains(&name.as_ref())),
             Self::Torznab(values) => {
-                // Jackett takes `T` for `t`, and the search is what it does without one.
-                let asked: Vec<_> = pairs
-                    .filter(|(name, _)| name.trim().eq_ignore_ascii_case("t"))
-                    .collect();
-                matches!(asked.as_slice(), [(name, value)] if name == "t" && values.contains(&value.as_ref()))
+                // Jackett takes `T` and `request.t` for `t`, and the search is what it does without one.
+                let (asked, others): (Vec<_>, Vec<_>) = pairs.partition(|(name, _)| name == "t");
+                matches!(asked.as_slice(), [(_, value)] if values.contains(&value.as_ref()))
+                    && others.iter().all(|(name, _)| name == "configured")
             }
         }
     }
@@ -515,6 +515,9 @@ mod tests {
             "?t=caps&+t=search",
             "?t=",
             "?t=caps#&t=search",
+            "?%\t74=search&q=x&t=caps",
+            "?t=caps&request.t=search&request.q=x",
+            "?t=caps&q=x",
         ] {
             let path = format!("{torznab}{query}");
             assert!(!allows_get(App::Jackett, &path), "{path}");
@@ -525,6 +528,7 @@ mod tests {
             "library/metadata/1?type=1&%63heckFiles=1",
             "library/sections?X-Plex-Token=x",
             "library/sections?Sort=x",
+            "library/sections?type=1\n",
         ] {
             assert!(!allows_get(App::Plex, path), "{path}");
         }

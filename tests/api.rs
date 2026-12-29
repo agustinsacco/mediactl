@@ -120,6 +120,24 @@ fn read_only_sends_what_is_known_to_read() {
     assert_eq!(run.code, 0, "{}", run.err);
 }
 
+/// It could be the file with the secrets, and `--read-only` runs without a question.
+#[test]
+fn a_read_only_call_sends_no_file() {
+    let app = apps::tdarr(false);
+    let home = Home::with_service("tdarr", &app.url, "");
+    let run = home.run(&[
+        "api",
+        "tdarr",
+        "client/jobs",
+        "--read-only",
+        "-d",
+        "@config.toml",
+    ]);
+    assert_eq!(run.code, 2, "{}", run.err);
+    assert!(run.err.contains("takes no file"), "{}", run.err);
+    assert!(app.lines().is_empty(), "{:?}", app.lines());
+}
+
 fn echo() -> FakeApp {
     FakeApp::start(|_| Reply::json(&json!({"ok": true})))
 }

@@ -335,10 +335,10 @@ fn requeue(state: &mut GuardState, tdarr: &TdarrView, now: Timestamp) -> Vec<Act
     let mut actions = Vec::new();
     let mut warnings = Vec::new();
     state.requeue.retain_mut(|file| {
-        let is_running = tdarr
-            .node
-            .iter()
-            .any(|node| node.jobs.iter().any(|job| job.id == file.job));
+        // While the node is not connected nobody knows, so a job whose cancel was never confirmed counts as running.
+        let is_running = tdarr.node.as_ref().map_or(!file.confirmed, |node| {
+            node.jobs.iter().any(|job| job.id == file.job)
+        });
         let view = tdarr.cancelled.get(&file.job);
         if file.is_missing && view.and_then(|view| view.is_in_library) == Some(true) {
             // Somebody brought it back, so the hour starts again.
@@ -354,7 +354,9 @@ fn requeue(state: &mut GuardState, tdarr: &TdarrView, now: Timestamp) -> Vec<Act
             // Only the file itself ends this warning, or a person.
             Verdict::Wait if file.is_missing => {}
             // The cancel never arrived, and the job just goes on.
-            Verdict::Wait if age > GIVE_UP_SECONDS && is_running => return false,
+            Verdict::Wait if age > GIVE_UP_SECONDS && is_running && tdarr.node.is_some() => {
+                return false;
+            }
             Verdict::Wait if age > GIVE_UP_SECONDS => {
                 warnings.push(gave_up(&file.file));
                 return false;
