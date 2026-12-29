@@ -88,13 +88,14 @@ pub fn run_checks(runtime: &Runtime, names: &[String]) -> Result<Vec<CheckResult
     let checks = select(runtime.config()?, names)?;
     runtime.hide_all_secrets()?;
     let config_file = runtime.config_file()?;
+    let env = runtime.child_env();
     Ok(in_parallel(&checks, |(name, check)| {
         let mut output = Vec::new();
         let mut is_cut = false;
         let ended = child::run_streaming(
             &ChildSpec {
                 argv: &check.command,
-                env: &runtime.env,
+                env: &env,
                 config_dir: directory_of(&config_file),
                 timeout: check.timeout,
                 max_output_bytes: 0,

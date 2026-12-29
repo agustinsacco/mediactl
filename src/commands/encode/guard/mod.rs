@@ -312,7 +312,7 @@ impl<'r, 'h> Guard<'r, 'h> {
         let config_file = self.runtime.config_file()?;
         let output = child::run(&ChildSpec {
             argv,
-            env: &self.runtime.env,
+            env: &self.runtime.child_env(),
             config_dir: directory_of(&config_file),
             timeout: CPU_TIMEOUT,
             max_output_bytes: 4096,

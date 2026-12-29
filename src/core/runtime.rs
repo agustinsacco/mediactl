@@ -181,6 +181,31 @@ impl<'h> Runtime<'h> {
         }
     }
 
+    /// The environment of a program that mediactl starts, without the variables of `{ env = "..." }`. They hold the
+    /// secrets of the services, and the program could print them or pass them on. The command of a secret keeps them: it
+    /// can need one to log in to a password manager, and its output is never shown.
+    #[must_use]
+    pub fn child_env(&self) -> Env {
+        // Without a config that can be read, nobody knows such a name.
+        let config = self.optional_config().ok().flatten();
+        let services = config.into_iter().flat_map(Config::all_services);
+        let references = services.flat_map(|service| {
+            // A user name is no secret, and its variable can be `USER`.
+            let secrets = service.secrets.iter();
+            let secrets = secrets.filter(|(field, _)| field.is_hidden());
+            secrets
+                .map(|(_, reference)| reference)
+                .chain(service.headers.values())
+        });
+        let names: Vec<&str> = references
+            .filter_map(|reference| match &reference.source {
+                SecretSource::Env(name) => Some(name.as_str()),
+                _ => None,
+            })
+            .collect();
+        self.env.without(&names)
+    }
+
     /// The value of a secret field, from the config, the environment or the secret store.
     pub fn secret(&self, service: &Service, field: Field) -> Result<Option<Secret>> {
         self.resolve(

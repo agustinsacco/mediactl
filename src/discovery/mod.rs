@@ -398,7 +398,7 @@ fn run_listing(runtime: &Runtime, argv: &[&str]) -> Result<Listing> {
     let config_file = runtime.config_file()?;
     let output = child::run(&ChildSpec {
         argv: &argv,
-        env: &runtime.env,
+        env: &runtime.child_env(),
         config_dir: files::directory_of(&config_file),
         timeout: DISCOVERY_TIMEOUT,
         max_output_bytes: MAX_LISTING_BYTES,

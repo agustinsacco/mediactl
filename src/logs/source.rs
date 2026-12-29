@@ -696,7 +696,7 @@ impl Reading<'_, '_> {
         let config_file = self.runtime.config_file()?;
         run(&ChildSpec {
             argv,
-            env: &self.runtime.env,
+            env: &self.runtime.child_env(),
             config_dir: directory_of(&config_file),
             timeout: self.target.timeout,
             max_output_bytes: 0,
