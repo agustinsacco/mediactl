@@ -347,6 +347,39 @@ The question was: does a cancelled worker report its error after the file was qu
 
 **What works in every case:** cancel, wait until the worker is gone, then look at the staged item. If its status is `transcodeCancelled`, reset it. If there is none and the file is `Transcode error`, set the status to `Queued`.
 
+### What a cancel does in each step
+
+Measured with a classic library, and with flows of this shape: encode, a custom step that waits, a custom step that renames the original into another folder and waits, "Replace Original File", and from its error output a step that moves the original back.
+
+**A cancel can leave the library without the file.** In both versions a cancel during the step that had moved the original stopped the flow at once. The library folder was empty, the original was in the other folder only, and the step that moves it back did not run. The file record says `Transcode error`, as after each cancel of a flow.
+
+| Cancel during | Oldest and latest |
+|---|---|
+| the encode, classic or flow | the original stays at its place |
+| a custom step before the original is moved | stops at once, the original stays at its place |
+| a custom step after it moved the original | stops at once, **no file at its place** |
+| classic library, after the encode | no effect: the server replaces the file, not the worker |
+
+- "Replace Original File" has the same kind of gap by itself. From its source: it copies the new file beside the original as `.tmp`, renames the original to `.partial.old`, waits 2 seconds, and renames the `.tmp`. A cancel inside of it was not tested.
+- For 1 to 3 seconds the server also leaves a classic library without the file under its name, while it replaces it.
+
+**What tells the step.**
+
+- **`get-nodes` can be old.** The node sends its workers every 2 seconds in oldest. In latest the time between two of them grows during a job from 3 to 16 seconds. A step of 12 seconds was never seen there.
+- In a flow, `status` of the worker is the name that the user gave the step. `percentage` starts again at 0 in each step, but `ETA`, `fps` and `CLIType` stay from the step before. `runClassicTranscodePlugin` leaves `CLIType` empty.
+- **`ETA` is a guess.** On short files oldest still said 42% and `0:03:07` when the encode had already ended. `ETA` is `Calc...` at first, then `H:MM:SS`.
+- **The staged item is new.** The worker writes it itself at the end of each step. `workerGenus` is `classic` or `flow`. `flowPluginHandler` has `flowPluginStates` (each plugin with `id`, `pluginName`, `sourceRepo` and its `runs` with `successTime` and `outputNumber`) and `flowEdges` (`source`, `sourceHandle`, `target`). The current step is the target of the edge from the newest run. That is how Tdarr finds it too.
+- In a classic library the staged item is `processing` during the encode and `accepted` from its end until the file is replaced.
+
+**Is a file there?**
+
+- `verify-folder-exists` is no help: in latest it is `false` for each file. In oldest it is right for files too.
+- `POST scan-individual-file` `{"file": {"_id": PATH, "file": PATH, ...}, "scanTypes": {"exifToolScan": true, "mediaInfoScan": false, "closedCaptionScan": false}}` reads one file and changes no record. `scannerReads` has `ffProbeRead` and `exiftoolRead`: both `success` for a video, only the second for a file that is no video, and an error text in both when there is no file.
+
+**An ID can start with a hyphen**, seen in oldest: the footprint `-rnhBb9Ng`. So a command line must not take it for an option.
+
+**A failed encode** leaves no staged item, with a classic library and with a flow. To set the status to `Queued` is enough to start it again.
+
 **A flow can fail to start in oldest.** In some runs the server logged "Plugin does not exist: .../CommunityFlowPlugins///inputFile/1.0.0/index.js", with an empty folder name, and never started the queued file. To queue it again gave the same line each time, for ten minutes. The server looks through the folders on its disk for each job and keeps no list, so an empty name means that `FlowPlugins/CommunityFlowPlugins/*/inputFile/1.0.0/index.js` was missing or not readable at that moment. Why it was missing was not found. A restart downloads the plugins again only when `gotCommit.txt` in the plugin folder is not the newest commit. `POST update-plugins` `{"force": true}` always does. **Not checked:** that this brings the flow back; it is what the code of 2.17.01 does. `encode status` cannot show this: the file is only `Queued`.
 
 ### Reading state

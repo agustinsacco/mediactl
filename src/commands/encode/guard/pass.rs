@@ -4,7 +4,9 @@
 use jiff::Timestamp;
 
 use super::state::{GuardState, PlexRefresh, Time};
-use super::step::{Action, Activity, Rules, Skip, TdarrView, after, blind, step};
+use super::step::{
+    Action, Activity, Job, Keep, Rules, Skip, TdarrView, after, before_cancel, blind, step,
+};
 use crate::commands::{any_changed, first_unknown_or_first, has_changed};
 use crate::core::error::{Error, ErrorKind, Result};
 
@@ -16,6 +18,8 @@ pub trait World {
     fn now(&self) -> Timestamp;
     fn activity(&mut self) -> Result<Activity>;
     fn tdarr(&mut self, state: &GuardState) -> Result<TdarrView>;
+    /// Whether the file is at its place in the library.
+    fn has_library_file(&mut self, file: &str) -> Result<bool>;
     fn save(&mut self, state: &GuardState) -> Result<()>;
     fn send(&mut self, action: &Action) -> Result<()>;
     fn transcode_count(&mut self) -> Result<u64>;
@@ -30,6 +34,8 @@ pub struct Report {
     pub reason: Option<String>,
     pub skipped: Option<Skip>,
     pub done: Vec<Done>,
+    /// The files whose encode goes on although Plex transcodes, and why.
+    pub kept: Vec<(String, Keep)>,
 }
 
 /// An action that was sent.
@@ -91,12 +97,30 @@ fn guard_node(
         report.is_busy = Some(decision.busy.is_some());
         report.reason = decision.busy;
         report.skipped = decision.skipped;
+        report.kept = decision.kept;
         save_if_new(world, state, decision.state)?;
         if decision.actions.is_empty() {
             return Ok(());
         }
         let mut first_error = None;
         for action in &decision.actions {
+            if let Action::Cancel { job, .. } = action {
+                match look_again(world, state, job) {
+                    Ok(Look::Safe) => {
+                        let next = before_cancel(state.clone(), job, world.now());
+                        save_if_new(world, state, next)?;
+                    }
+                    Ok(Look::Keep(keep)) => {
+                        report.kept.push((job.file.clone(), keep));
+                        continue;
+                    }
+                    Ok(Look::Over) => continue,
+                    Err(error) => {
+                        first_error = first_error.or(Some(error));
+                        continue;
+                    }
+                }
+            }
             let result = world.send(action);
             let next = after(state.clone(), action, result.is_ok(), world.now(), rules);
             report.done.push(done(action, &result));
@@ -123,6 +147,30 @@ fn guard_node(
         }
     }
     Ok(())
+}
+
+enum Look {
+    Safe,
+    Keep(Keep),
+    /// The job has ended, or someone resumed the node.
+    Over,
+}
+
+/// The last look before a cancel. The view of the round can be old by now, for example after a slow cancel of another
+/// job. The file comes first, because its scan takes longer than the view.
+fn look_again(world: &mut impl World, state: &GuardState, job: &Job) -> Result<Look> {
+    if !world.has_library_file(&job.file)? {
+        return Ok(Look::Keep(Keep::FileNotInLibrary));
+    }
+    let node = world.tdarr(state)?.node.filter(|node| node.is_paused);
+    let now = node.and_then(|node| node.jobs.into_iter().find(|now| now.id == job.id));
+    Ok(match now {
+        None => Look::Over,
+        Some(Job {
+            keep: Some(keep), ..
+        }) => Look::Keep(keep),
+        Some(_) => Look::Safe,
+    })
 }
 
 fn remember_blind(

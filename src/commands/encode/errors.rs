@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use super::{Field, PROBLEM, field};
 use crate::adapters::tdarr::TdarrClient;
 use crate::adapters::tdarr::encode::{FileInError, JobRecord, JobRef};
-use crate::commands::{problem, problem_text};
+use crate::commands::{left_out_text, problem, problem_text};
 use crate::core::config::{EncodeCause, Service};
 use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::output::{Outcome, app_words, line, list, shown_text};
@@ -250,7 +250,8 @@ pub fn run(runtime: &Runtime, service: &Service, since: &str, limit: usize) -> R
     let text = if failed.is_empty() {
         "no failed encodes".to_owned()
     } else {
-        failed.iter().map(item_text).collect::<Vec<_>>().join("\n")
+        let items: Vec<String> = failed.iter().map(item_text).collect();
+        items.join("\n") + &left_out_text(failed.len(), total)
     };
     Ok(Outcome::new(
         list(failed.iter().map(item).collect(), total),

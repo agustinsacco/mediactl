@@ -595,6 +595,193 @@ fn errors_shows_files_in_error_first_and_keeps_to_the_time_and_the_limit() {
 }
 
 #[test]
+fn the_text_of_errors_says_when_the_list_is_cut() {
+    let tdarr = FakeTdarr::new("latest");
+    {
+        let mut state = tdarr.state();
+        let failed = state.jobs.iter().find(|job| job["file"] == BROKEN);
+        let failed = failed.unwrap().clone();
+        state.jobs = vec![failed; 3];
+    }
+    let home = home(&tdarr);
+    let text = |limit: &str| {
+        let argv = ["encode", "errors", "--limit", limit, "--output", "text"];
+        run(&home, &argv).out
+    };
+    let cut = text("2");
+    assert!(
+        cut.trim_end().ends_with("\n2 of 3. Add --limit for more"),
+        "{cut}"
+    );
+    assert!(!text("3").contains("--limit"));
+}
+
+#[test]
+fn a_failed_encode_is_queued_again_by_its_id_or_its_file() {
+    for version in VERSIONS {
+        for is_file in [true, false] {
+            let tdarr = FakeTdarr::new(version);
+            let home = home(&tdarr);
+            let listed = run(&home, &["encode", "errors"]).json["items"][0].clone();
+            let item = listed[if is_file { "file" } else { "id" }]
+                .as_str()
+                .unwrap();
+            let result = run(&home, &["encode", "retry", item]);
+            assert_eq!(result.code, 0, "{version} {item}: {}", result.err);
+            assert_eq!(
+                result.json,
+                json!({
+                    "changed": true,
+                    "file": BROKEN,
+                    "status_before": "Transcode error",
+                    "status": "Queued",
+                    "staged_item_removed": false,
+                })
+            );
+            assert_eq!(tdarr.changes().len(), 1);
+            assert_eq!(tdarr.file_status(BROKEN), "Queued");
+            // It is not in error any more.
+            assert_eq!(run(&home, &["encode", "retry", BROKEN]).kind(), "conflict");
+            assert_eq!(tdarr.changes().len(), 1);
+        }
+    }
+}
+
+/// Seen in the lab: the footprint `-rnhBb9Ng`.
+#[test]
+fn an_id_can_start_with_a_hyphen() {
+    let tdarr = FakeTdarr::new("oldest");
+    let home = home(&tdarr);
+    let id = "-rnhBb9Ng/qlz6eLtZjmn";
+    for argv in [
+        &["encode", "job", id][..],
+        &["encode", "job", id, "--full"],
+        &["encode", "job", "--full", id],
+        &["encode", "retry", id],
+        &["encode", "retry", "--service", "tdarr", id],
+    ] {
+        let result = run(&home, argv);
+        assert_eq!(result.kind(), "not_found", "{argv:?}: {}", result.err);
+    }
+    for argv in [
+        &["encode", "job", "--ful", id][..],
+        &["encode", "retry", id, "--nope"],
+    ] {
+        assert_eq!(run(&home, argv).kind(), "usage", "{argv:?}");
+    }
+
+    // The whole way, with the footprint of the lab.
+    let report = tdarr.state().reports[0].clone();
+    let (footprint, job) = failed_job("oldest");
+    for file in &mut tdarr.state().files {
+        if file["_id"] == BROKEN {
+            file["footprintId"] = "-rnhBb9Ng".into();
+        }
+    }
+    tdarr.state().reports = vec![report.replacen(&footprint, "-rnhBb9Ng", 1)];
+    let listed = run(&home, &["encode", "errors"]).json["items"][0]["id"].clone();
+    assert_eq!(listed, format!("-rnhBb9Ng/{job}"));
+    let result = run(&home, &["encode", "retry", listed.as_str().unwrap()]);
+    assert_eq!((result.code, &result.json["file"]), (0, &json!(BROKEN)));
+}
+
+#[test]
+fn an_old_staged_item_is_removed_before_the_file_is_queued() {
+    for status in ["transcodeError", "transcodeCancelled"] {
+        let tdarr = FakeTdarr::new("latest");
+        let mut old = tdarr.state().staged[0].clone();
+        old["_id"] = BROKEN.into();
+        old["originalLibraryFile"]["_id"] = BROKEN.into();
+        old["status"] = status.into();
+        tdarr.state().staged.push(old);
+        let result = run(&home(&tdarr), &["encode", "retry", BROKEN]);
+        assert_eq!(result.json["staged_item_removed"], true, "{}", result.err);
+        let changes = tdarr.changes();
+        assert_eq!(changes.len(), 2);
+        assert!(changes[0].contains("/transcode-user-verdict"));
+        assert!(changes[1].contains("/cruddb"));
+        assert_eq!(tdarr.state().staged.len(), 1, "the other item stays");
+    }
+}
+
+#[test]
+fn a_retry_that_makes_no_sense_changes_nothing() {
+    type Prepare = fn(&FakeTdarr);
+    let cases: [(&str, &str, Prepare, &str); 8] = [
+        ("unknown job", "no-such-job", |_| {}, "not_found"),
+        ("unknown report", "no/such-job", |_| {}, "not_found"),
+        ("unknown file", "/media/tdarr/no.mkv", |_| {}, "not_found"),
+        ("not in error", FILE, |_| {}, "conflict"),
+        (
+            "a worker has it",
+            FILE,
+            |tdarr| {
+                for file in &mut tdarr.state().files {
+                    file["TranscodeDecisionMaker"] = "Transcode error".into();
+                }
+                tdarr.state().staged.clear();
+            },
+            "conflict",
+        ),
+        (
+            "it is staged",
+            BROKEN,
+            |tdarr| {
+                let mut item = tdarr.state().staged[0].clone();
+                item["originalLibraryFile"]["_id"] = BROKEN.into();
+                tdarr.state().staged.push(item);
+            },
+            "conflict",
+        ),
+        (
+            "not in the library",
+            BROKEN,
+            |tdarr| tdarr.state().away.push(BROKEN.to_owned()),
+            "not_found",
+        ),
+        (
+            "nobody knows whether it is in the library",
+            BROKEN,
+            |tdarr| {
+                tdarr.state().broken = vec![("scan-individual-file", Reply::json(&json!({})))];
+            },
+            "bad_response",
+        ),
+    ];
+    for version in VERSIONS {
+        for (name, item, prepare, kind) in &cases {
+            let tdarr = FakeTdarr::new(version);
+            prepare(&tdarr);
+            let result = run(&home(&tdarr), &["encode", "retry", item]);
+            assert_eq!(result.kind(), *kind, "{version} {name}: {}", result.err);
+            assert_eq!(result.out, "", "{name}");
+            assert_eq!(tdarr.changes(), Vec::<String>::new(), "{version} {name}");
+        }
+    }
+    // A health check has a job too.
+    let tdarr = FakeTdarr::new("latest");
+    for job in &mut tdarr.state().jobs {
+        job["job"]["type"] = "healthcheck".into();
+    }
+    let result = run(&home(&tdarr), &["encode", "retry", &job_id("latest")]);
+    assert_eq!(result.kind(), "conflict");
+    assert!(result.err.contains("health check"), "{}", result.err);
+}
+
+#[test]
+fn a_retry_without_a_clear_answer_is_an_unknown_outcome() {
+    let tdarr = FakeTdarr::new("latest");
+    let mut old = tdarr.state().staged[0].clone();
+    old["originalLibraryFile"]["_id"] = BROKEN.into();
+    old["status"] = "transcodeError".into();
+    tdarr.state().staged = vec![old];
+    tdarr.state().lost = vec![("transcode-user-verdict", Reply::dropped())];
+    let result = run(&home(&tdarr), &["encode", "retry", BROKEN]);
+    assert_eq!(result.kind(), "unknown_outcome", "{}", result.err);
+    assert_eq!(tdarr.changes().len(), 1, "nothing is sent after it");
+}
+
+#[test]
 fn a_file_still_in_error_is_listed_whatever_its_age() {
     for version in VERSIONS {
         let tdarr = FakeTdarr::new(version);

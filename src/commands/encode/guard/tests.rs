@@ -9,10 +9,10 @@ use serde_json::json;
 use super::pass::{Report, World, pass};
 use super::state::GuardState;
 use super::step::{
-    Action, Activity, CancelledView, CpuLimits, Job, NodeView, Rules, Skip, TdarrView,
+    Action, Activity, CancelledView, CpuLimits, Job, Keep, NodeView, Rules, Skip, TdarrView,
 };
 use super::view::{node_view, our_node};
-use crate::adapters::tdarr::encode::{EncodeNode, JobRef, Worker};
+use crate::adapters::tdarr::encode::{EncodeNode, JobRef, Staged, Worker};
 use crate::core::error::{Error, ErrorKind, Result};
 
 const QUIET: i64 = 300;
@@ -29,9 +29,20 @@ enum Owner {
     Person,
 }
 
+/// Where a job is. A cancel in `Moving` would leave the library without the file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stage {
+    /// With this ETA of Tdarr.
+    Encoding(&'static str),
+    Moving,
+}
+
+const LONG: Stage = Stage::Encoding("1:00:00");
+
 #[derive(Debug, Clone)]
 struct Running {
     job: Job,
+    stage: Stage,
     cancelled_at: Option<Timestamp>,
 }
 
@@ -62,11 +73,19 @@ struct Sim {
     now: Timestamp,
     library: Library,
     transcodes: usize,
+    /// What `cpu_command` says. `None` without one.
+    cpu_percent: Option<f64>,
     is_plex_down: bool,
     is_tdarr_down: bool,
     is_globally_paused: bool,
     /// A person pauses the node while the guard asks Plex.
     is_paused_during_look: bool,
+    /// Each job goes on to this stage while Tdarr scans a file for the guard.
+    stage_after_scan: Option<Stage>,
+    /// Files that are not at their place in the library.
+    away: BTreeSet<String>,
+    /// Tdarr can't tell whether a file is there.
+    is_scan_broken: bool,
     /// The end of the last whole pass that saw something busy, or could not see. Quiet can only count from here.
     not_quiet_at: Option<Timestamp>,
     nodes: BTreeMap<&'static str, SimNode>,
@@ -94,10 +113,14 @@ impl Sim {
             now: "2026-06-15T12:00:00Z".parse().unwrap(),
             library,
             transcodes: 0,
+            cpu_percent: None,
             is_plex_down: false,
             is_tdarr_down: false,
             is_globally_paused: false,
             is_paused_during_look: false,
+            stage_after_scan: None,
+            away: BTreeSet::new(),
+            is_scan_broken: false,
             not_quiet_at: None,
             nodes: BTreeMap::from([(OURS, SimNode::default()), (OTHER, SimNode::default())]),
             files: (0..8)
@@ -138,6 +161,7 @@ impl Sim {
                     id: format!("job-{}", self.next_job),
                     worker: format!("{name}-worker-{}", self.next_job),
                     file: file.clone(),
+                    keep: None,
                 };
                 self.staged.push(SimStaged {
                     file: job.file.clone(),
@@ -146,6 +170,7 @@ impl Sim {
                 });
                 node.jobs.push(Running {
                     job,
+                    stage: LONG,
                     cancelled_at: None,
                 });
             }
@@ -216,9 +241,12 @@ impl Sim {
                 file_id: String::new(),
                 kind: "transcode".into(),
             }),
-            progress: None,
+            progress: Some(0.1),
             fps: None,
-            eta: None,
+            eta: match running.stage {
+                Stage::Encoding(eta) => Some(eta.to_owned()),
+                Stage::Moving => Some("1:00:00".to_owned()),
+            },
         };
         let nodes = self.nodes.iter();
         nodes
@@ -230,6 +258,28 @@ impl Sim {
                 unread_workers: 0,
             })
             .collect()
+    }
+
+    fn staged_items(&self) -> Vec<Staged> {
+        let jobs = self.nodes.values().flat_map(|node| &node.jobs);
+        let moving: BTreeSet<&str> = jobs
+            .filter(|running| running.stage == Stage::Moving)
+            .map(|running| running.job.id.as_str())
+            .collect();
+        let item = |item: &SimStaged| Staged {
+            job_id: Some(item.job.clone()),
+            status: item.status.to_owned(),
+            file: item.file.clone(),
+            is_encoding: item.status == "processing" && !moving.contains(item.job.as_str()),
+            item: json!({ "job": item.job }),
+        };
+        self.staged.iter().map(item).collect()
+    }
+
+    fn set_stage(&mut self, stage: Stage) {
+        for running in &mut self.nodes.get_mut(OURS).unwrap().jobs {
+            running.stage = stage;
+        }
     }
 
     fn ours(&self) -> &SimNode {
@@ -343,7 +393,7 @@ impl World for Sim {
         }
         Ok(Activity {
             transcodes: self.transcodes,
-            cpu_percent: None,
+            cpu_percent: self.cpu_percent.filter(|_| self.transcodes == 0),
         })
     }
 
@@ -353,6 +403,7 @@ impl World for Sim {
         }
         let node = our_node(self.encode_nodes(), OUR_NAME)?;
         let view = |job: &str, file: &str| CancelledView {
+            is_in_library: (!self.is_scan_broken).then(|| !self.away.contains(file)),
             file_status: self.files.get(file).cloned(),
             staged: self
                 .staged
@@ -362,13 +413,25 @@ impl World for Sim {
         };
         Ok(TdarrView {
             is_globally_paused: self.is_globally_paused,
-            node: node.map(|node| node_view(node, &[])).transpose()?,
+            node: node
+                .map(|node| node_view(node, &self.staged_items()))
+                .transpose()?,
             cancelled: state
                 .requeue
                 .iter()
                 .map(|known| (known.job.clone(), view(&known.job, &known.file)))
                 .collect(),
         })
+    }
+
+    fn has_library_file(&mut self, file: &str) -> Result<bool> {
+        if self.is_tdarr_down || self.is_dead() || self.is_scan_broken {
+            return Err(Error::new(ErrorKind::BadResponse, "Tdarr can't scan"));
+        }
+        if let Some(stage) = self.stage_after_scan {
+            self.set_stage(stage);
+        }
+        Ok(!self.away.contains(file))
     }
 
     fn save(&mut self, state: &GuardState) -> Result<()> {
@@ -420,7 +483,13 @@ impl World for Sim {
                 );
                 let now = self.now;
                 for running in &mut self.nodes.get_mut(OURS).unwrap().jobs {
-                    if running.job == *job {
+                    if running.job.id == job.id {
+                        assert!(
+                            matches!(running.stage, Stage::Encoding("1:00:00")),
+                            "cancelled in {:?}",
+                            running.stage
+                        );
+                        assert!(!self.away.contains(&job.file), "it was not in the library");
                         running.cancelled_at.get_or_insert(now);
                         self.cancelled_files.insert(job.file.clone());
                     }
@@ -510,6 +579,108 @@ fn without_cancel_running_a_job_goes_on() {
     assert_eq!(sim.ours().jobs.len(), 2);
 }
 
+#[test]
+fn only_an_encode_with_time_left_is_cancelled_and_the_others_get_another_look() {
+    for (stage, keep) in [
+        (Stage::Moving, Keep::NotEncoding),
+        (Stage::Encoding("Calc..."), Keep::TimeLeftUnknown),
+        (Stage::Encoding("0:04:59"), Keep::EndsSoon),
+    ] {
+        for library in [Library::Classic, Library::Flow] {
+            let mut sim = Sim::new(library);
+            sim.transcodes = 1;
+            sim.set_stage(stage);
+            for expected in [&["pause"][..], &[], &[]] {
+                let (report, result) = sim.pass();
+                result.unwrap();
+                assert_eq!(names(&report), expected, "{stage:?}");
+                let kept: Vec<_> = report.kept.iter().map(|(_, keep)| *keep).collect();
+                assert_eq!(kept, [keep; 2]);
+                assert_eq!(sim.disk.requeue, [], "nothing was cancelled");
+                sim.wait(60);
+            }
+            sim.set_stage(LONG);
+            let (report, _) = sim.pass();
+            assert_eq!(names(&report)[..2], ["cancel", "cancel"]);
+            assert_eq!(report.kept, []);
+            sim.check_it_recovers();
+        }
+    }
+}
+
+#[test]
+fn a_job_that_moves_on_between_the_look_and_the_cancel_goes_on() {
+    for stage in [Stage::Moving, Stage::Encoding("0:01:00")] {
+        let mut sim = Sim::new(Library::Flow);
+        sim.transcodes = 1;
+        sim.stage_after_scan = Some(stage);
+        let (report, result) = sim.pass();
+        result.unwrap();
+        assert_eq!((names(&report), report.kept.len()), (vec!["pause"], 2));
+        assert_eq!(sim.disk.requeue, []);
+        sim.check_it_recovers();
+    }
+}
+
+#[test]
+fn a_job_whose_file_is_away_or_cannot_be_checked_is_not_cancelled() {
+    let mut sim = Sim::new(Library::Flow);
+    sim.transcodes = 1;
+    let files: Vec<String> = sim.files.keys().cloned().collect();
+    sim.away.extend(files);
+    let (report, result) = sim.pass();
+    result.unwrap();
+    assert_eq!(names(&report), ["pause"]);
+    assert_eq!(report.kept.len(), 2, "{:?}", report.kept);
+    let is_away = |(_, keep): &(String, Keep)| *keep == Keep::FileNotInLibrary;
+    assert!(report.kept.iter().all(is_away));
+
+    sim.away.clear();
+    sim.is_scan_broken = true;
+    let (report, result) = sim.pass();
+    assert_eq!(result.unwrap_err().kind, ErrorKind::BadResponse);
+    assert_eq!((names(&report).len(), &sim.disk.requeue[..]), (0, &[][..]));
+    // It does not keep the node from being resumed.
+    sim.transcodes = 0;
+    sim.wait(QUIET);
+    sim.pass().1.unwrap();
+    assert_eq!(sim.ours().paused_by, None);
+}
+
+#[test]
+fn a_file_that_is_gone_after_the_cancel_is_reported_until_it_is_back() {
+    for library in [Library::Classic, Library::Flow] {
+        let mut sim = Sim::new(library);
+        sim.transcodes = 1;
+        // Killed after both cancels were sent.
+        sim.pass_killed_at(9);
+        let files: Vec<String> = sim.cancelled_files.iter().cloned().collect();
+        assert_eq!(files.len(), 2);
+        sim.away.insert(files[0].clone());
+        let missing = |sim: &Sim| -> Vec<String> {
+            let missing = sim.disk.requeue.iter().filter(|file| file.is_missing);
+            missing.map(|file| file.file.clone()).collect()
+        };
+        sim.pass().1.unwrap();
+        assert_eq!(missing(&sim), Vec::<String>::new(), "it can be a moment");
+        sim.transcodes = 0;
+        for _ in 0..50 {
+            sim.wait(3600);
+            sim.pass().1.unwrap();
+            assert_eq!(missing(&sim), [files[0].as_str()]);
+        }
+        assert_eq!(sim.disk.requeue.len(), 1, "the other file is done");
+        assert_eq!(sim.disk.hold, None, "the node runs again");
+        // Tdarr can't tell it any more: the last answer counts.
+        sim.is_scan_broken = true;
+        sim.pass().1.unwrap();
+        assert_eq!(missing(&sim), [files[0].as_str()]);
+        sim.is_scan_broken = false;
+        sim.away.clear();
+        sim.check_it_recovers();
+    }
+}
+
 /// Every effect of every kind of pass is a place to die. The list comes from a run that is not killed.
 #[test]
 fn a_pass_killed_at_any_step_is_repaired_by_the_next() {
@@ -525,7 +696,7 @@ fn a_pass_killed_at_any_step_is_repaired_by_the_next() {
             |sim| {
                 sim.transcodes = 1;
                 // Killed after both cancels were sent: nothing is queued again yet.
-                sim.pass_killed_at(8);
+                sim.pass_killed_at(9);
                 sim.wait(60);
             },
             &["requeue", "requeue"],
@@ -721,7 +892,7 @@ fn a_clock_that_goes_backwards_counts_as_no_quiet_time() {
 fn a_file_that_is_never_confirmed_is_given_up_after_an_hour_with_a_warning() {
     let mut sim = Sim::new(Library::Classic);
     sim.transcodes = 1;
-    sim.pass_killed_at(8);
+    sim.pass_killed_at(9);
     sim.wait(60);
     for item in sim
         .staged
@@ -752,7 +923,7 @@ fn a_file_that_tdarr_does_not_know_is_watched_for_an_hour() {
     for comes_back in [true, false] {
         let mut sim = Sim::new(Library::Flow);
         sim.transcodes = 1;
-        sim.pass_killed_at(8);
+        sim.pass_killed_at(9);
         let files: Vec<String> = sim.cancelled_files.iter().cloned().collect();
         sim.wait(60);
         for file in &files {
@@ -786,7 +957,7 @@ fn a_file_is_queued_again_also_when_tdarr_was_down_for_longer_than_an_hour() {
     for library in [Library::Classic, Library::Flow] {
         let mut sim = Sim::new(library);
         sim.transcodes = 1;
-        sim.pass_killed_at(8);
+        sim.pass_killed_at(9);
         assert_eq!(sim.cancelled_files.len(), 2);
         sim.is_tdarr_down = true;
         for _ in 0..3 {
@@ -821,7 +992,7 @@ fn a_file_that_looks_queued_right_after_the_cancel_is_still_watched() {
 fn a_finished_encode_that_waits_for_its_verdict_is_never_reset() {
     let mut sim = Sim::new(Library::Classic);
     sim.transcodes = 1;
-    sim.pass_killed_at(8);
+    sim.pass_killed_at(9);
     sim.wait(60);
     for item in &mut sim.staged {
         item.status = "transcodeSuccess";
@@ -844,6 +1015,45 @@ fn a_hold_on_another_node_stops_the_guard_with_a_clear_error() {
     let error = sim.pass_with(&moved).1.unwrap_err();
     assert_eq!(error.kind, ErrorKind::Conflict);
     assert_eq!((sim.sent.len(), sim.disk), (sent, state));
+}
+
+#[test]
+fn load_on_the_cpu_pauses_and_only_plex_cancels() {
+    let rules = Rules {
+        cpu: Some(CpuLimits {
+            max: 50.0,
+            resume: 30.0,
+        }),
+        ..rules()
+    };
+    let mut sim = Sim::new(Library::Classic);
+    sim.cpu_percent = Some(90.0);
+    for expected in [&["pause"][..], &[], &[]] {
+        let (report, result) = sim.pass_with(&rules);
+        result.unwrap();
+        assert_eq!(names(&report), expected);
+        sim.wait(60);
+    }
+    // Held for the CPU, then Plex starts.
+    sim.transcodes = 1;
+    let (report, _) = sim.pass_with(&rules);
+    assert_eq!(names(&report), ["cancel", "cancel", "requeue", "requeue"]);
+
+    // Held for Plex, then only the CPU is busy: a job that still runs goes on.
+    let mut sim = Sim::new(Library::Classic);
+    sim.transcodes = 1;
+    sim.pass_killed_at(2);
+    assert_eq!(sim.ours().paused_by, Some(Owner::Guard));
+    sim.transcodes = 0;
+    sim.cpu_percent = Some(40.0);
+    for _ in 0..10 {
+        sim.wait(60);
+        let (report, result) = sim.pass_with(&rules);
+        result.unwrap();
+        assert_eq!((names(&report).len(), report.is_busy), (0, Some(true)));
+    }
+    assert_eq!(sim.ours().jobs.len(), 2);
+    assert_eq!(sim.ours().paused_by, Some(Owner::Guard));
 }
 
 #[test]
@@ -915,8 +1125,19 @@ enum Event {
     ClockBack(i64),
     Wait(i64),
     JobEnds(bool),
+    Stage(Stage),
+    StageAfterScan(Option<Stage>),
     Pass,
     KilledPass(usize),
+}
+
+fn stage() -> impl Strategy<Value = Stage> {
+    prop_oneof![
+        Just(LONG),
+        Just(Stage::Moving),
+        Just(Stage::Encoding("0:01:00")),
+        Just(Stage::Encoding("Calc...")),
+    ]
 }
 
 fn event() -> impl Strategy<Value = Event> {
@@ -931,15 +1152,18 @@ fn event() -> impl Strategy<Value = Event> {
         1 => (1..100_000_i64).prop_map(Event::ClockBack),
         6 => prop_oneof![0..90_i64, 0..8000_i64].prop_map(Event::Wait),
         2 => any::<bool>().prop_map(Event::JobEnds),
+        3 => stage().prop_map(Event::Stage),
+        2 => prop::option::of(stage()).prop_map(Event::StageAfterScan),
         8 => Just(Event::Pass),
-        5 => (0..14_usize).prop_map(Event::KilledPass),
+        5 => (0..16_usize).prop_map(Event::KilledPass),
     ]
 }
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(1000))]
 
-    /// `Sim::send` checks each action: only our node, only a pause of the guard, only a job with a written intent.
+    /// `Sim::send` checks each action: only our node, only a pause of the guard, only a job with a written intent that
+    /// encodes and has time left.
     #[test]
     fn no_sequence_of_events_breaks_a_promise(
         is_flow in any::<bool>(),
@@ -962,6 +1186,8 @@ proptest! {
                 Event::ClockBack(seconds) => sim.jump_back(seconds),
                 Event::Wait(seconds) => sim.wait(seconds),
                 Event::JobEnds(is_ours) => sim.finish_a_job(if is_ours { OURS } else { OTHER }),
+                Event::Stage(stage) => sim.set_stage(stage),
+                Event::StageAfterScan(stage) => sim.stage_after_scan = stage,
                 Event::Pass => {
                     let is_blind = sim.is_plex_down || sim.is_tdarr_down;
                     let (_, result) = sim.pass();

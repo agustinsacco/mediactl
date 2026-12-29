@@ -89,6 +89,10 @@ pub struct Cancelled {
     pub since: Time,
     /// Tdarr took the cancel. Before that it may have arrived or not.
     pub confirmed: bool,
+    /// The library had no file at its place after the cancel. Absent in the file when it is false, as in a state from
+    /// before this field.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_missing: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -274,6 +278,7 @@ mod tests {
                 job: "j1".into(),
                 since: time,
                 confirmed: false,
+                is_missing: false,
             }],
             plex_refresh: Some(PlexRefresh {
                 transcodes: 3,

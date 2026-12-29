@@ -210,16 +210,18 @@ pub fn problem_text(error: &Error) -> String {
 
 /// The rows of a list as text, with a word about what was left out.
 fn rows_text(rows: &[Vec<String>], total: usize, nothing: &str) -> String {
-    let shown = rows.len();
     match total {
         0 => nothing.to_owned(),
-        total if shown < total => {
-            format!(
-                "{}\n{shown} of {total}. Add --limit for more",
-                columns(rows)
-            )
-        }
-        _ => columns(rows),
+        _ => columns(rows) + &left_out_text(rows.len(), total),
+    }
+}
+
+/// The last line of a list that is cut. It starts with a line end. Empty when everything is shown.
+fn left_out_text(shown: usize, total: usize) -> String {
+    if shown < total {
+        format!("\n{shown} of {total}. Add --limit for more")
+    } else {
+        String::new()
     }
 }
 

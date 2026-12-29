@@ -71,6 +71,8 @@ pub struct TdarrState {
     pub settings: Value,
     pub staged: Vec<Value>,
     pub files: Vec<Value>,
+    /// The paths of files that are not at their place on the disk.
+    pub away: Vec<String>,
     pub jobs: Vec<Value>,
     /// The names of all reports. Only the recorded one has a text.
     pub reports: Vec<String>,
@@ -99,6 +101,12 @@ impl FakeTdarr {
     pub fn new(version: &'static str) -> Self {
         let mut nodes = fixture("tdarr", version, "nodes-busy.json");
         nodes.as_object_mut().unwrap().remove("no-such-node");
+        // The recording is from the first seconds of the encode.
+        for node in nodes.as_object_mut().unwrap().values_mut() {
+            for worker in node["workers"].as_object_mut().unwrap().values_mut() {
+                worker["ETA"] = "2:46:36".into();
+            }
+        }
         let node = nodes.as_object().unwrap().values().next().unwrap().clone();
         let mut other = node.clone();
         other["_id"] = "other-id".into();
@@ -110,9 +118,8 @@ impl FakeTdarr {
         other["workers"] = json!({ "other-worker": worker });
         nodes["other-id"] = other;
 
-        let facts = fixture("tdarr", version, "facts.json");
-        let mut staged = facts["cancel_and_no_requeue"]["staged_item"].clone();
-        staged["status"] = "processing".into();
+        let staged = fixture("tdarr", version, "staged-busy.json")[0].clone();
+        assert_eq!(staged["status"], "processing");
         let mut files = fixture("tdarr", version, "files.json");
         for file in files.as_array_mut().unwrap() {
             if file["_id"] == FILE {
@@ -125,6 +132,7 @@ impl FakeTdarr {
             settings: fixture("tdarr", version, "settings-global.json")[0].clone(),
             staged: vec![staged],
             files: files.as_array().unwrap().clone(),
+            away: Vec::new(),
             jobs: fixture("tdarr", version, "jobs-db.json")
                 .as_array()
                 .unwrap()
@@ -180,6 +188,37 @@ impl FakeTdarr {
             .find(|(_, node)| node["nodeName"] == NODE)
             .unwrap();
         id.clone()
+    }
+
+    /// The job is in a flow like the one of the lab, and this many of its plugins have ended.
+    pub fn use_flow(&self, ended: i64) {
+        let names = [
+            "inputFile",
+            "ffmpegCommandExecute",
+            "customFunction",
+            "customFunction",
+            "replaceOriginalFile",
+        ];
+        let plugin = |(index, name): (i64, &str)| {
+            let run = json!({ "successTime": 1_798_412_900_000 + index, "outputNumber": 1 });
+            let runs = if index < ended { vec![run] } else { Vec::new() };
+            json!({ "id": format!("lab::{index}"), "pluginName": name, "sourceRepo": "Community", "runs": runs })
+        };
+        let edge = |index: i64| json!({ "source": format!("lab::{index}"), "sourceHandle": "1", "target": format!("lab::{}", index + 1) });
+        let plugins: Vec<Value> = (0..).zip(names).map(plugin).collect();
+        let edges: Vec<Value> = (0..4).map(edge).collect();
+        let item = &mut self.state().staged[0];
+        item["workerGenus"] = "flow".into();
+        item["flowPluginHandler"] = json!({ "flowPluginStates": plugins, "flowEdges": edges });
+    }
+
+    pub fn set_eta(&self, eta: &str) {
+        let id = self.node_id();
+        let mut state = self.state();
+        let workers = state.nodes[&id]["workers"].as_object_mut().unwrap();
+        for worker in workers.values_mut() {
+            worker["ETA"] = eta.into();
+        }
     }
 
     pub fn give_node_a_new_id(&self, new: &str) {
@@ -293,6 +332,7 @@ impl TdarrState {
                 }
                 Reply::text(200, "OK")
             }
+            "scan-individual-file" => self.scan(&data["file"], &data["scanTypes"]),
             "transcode-user-verdict" => {
                 assert_eq!(data["verdict"], "reset");
                 self.staged.retain(|item| *item != data["obj"]);
@@ -352,6 +392,23 @@ impl TdarrState {
                 .header("Content-Type", "text/html"),
             other => panic!("the lab did not record {other}"),
         }
+    }
+
+    /// The words are those of both versions, for a file that is there and for one that is not.
+    fn scan(&self, file: &Value, types: &Value) -> Reply {
+        let id = file["_id"].as_str().unwrap();
+        assert_eq!(file["file"], id);
+        assert_eq!(types["exifToolScan"], true);
+        let is_known = self.files.iter().any(|file| file["_id"] == id);
+        let reads = if is_known && !self.away.iter().any(|away| away == id) {
+            json!({ "ffProbeRead": "success", "exiftoolRead": "success" })
+        } else {
+            json!({
+                "ffProbeRead": format!("\"FFprobe was unable to extract any data from this file: {id} as the FFprobe result is {{}}\""),
+                "exiftoolRead": format!("\"File not found - {id}\""),
+            })
+        };
+        Reply::json(&json!({ "_id": id, "file": id, "scannerReads": reads }))
     }
 
     fn crud(&mut self, data: &Value) -> Reply {

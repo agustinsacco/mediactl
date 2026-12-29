@@ -113,6 +113,7 @@ fn the_metadata_is_complete() {
         "plex scan",
         "encode pause",
         "encode resume",
+        "encode retry",
         "encode guard",
         "config export",
         "config apply",

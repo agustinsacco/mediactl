@@ -15,6 +15,10 @@ const SETTLE_SECONDS: i64 = 30;
 /// After this time a file that is still not queued is given up, with a warning.
 const GIVE_UP_SECONDS: i64 = 3600;
 
+/// An encode that ends sooner goes on: the job could be in its next step when the cancel arrives, and in that step the
+/// original can be away from the library. In the lab the guess of Tdarr was up to three minutes too high.
+const SAFE_SECONDS: i64 = 300;
+
 /// The part of the config that the decisions need.
 #[derive(Debug, Clone)]
 pub struct Rules {
@@ -23,6 +27,7 @@ pub struct Rules {
     pub known_services: Vec<String>,
     pub node: String,
     pub quiet_seconds: i64,
+    /// Cancel the encodes that run while Plex transcodes. Load on the CPU only pauses the node.
     pub cancel_running: bool,
     pub cpu: Option<CpuLimits>,
 }
@@ -66,10 +71,36 @@ pub struct Job {
     pub worker: String,
     /// The ID of its file record.
     pub file: String,
+    /// Why it must not be cancelled now. `None`: it encodes, and has time left.
+    pub keep: Option<Keep>,
+}
+
+/// Why a job goes on although Plex transcodes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Keep {
+    /// It is in a step that can move the original, or nobody knows the step.
+    NotEncoding,
+    TimeLeftUnknown,
+    EndsSoon,
+    /// An earlier step may have moved it away.
+    FileNotInLibrary,
+}
+
+impl Keep {
+    pub fn of(is_encoding: bool, seconds_left: Option<i64>) -> Option<Self> {
+        match seconds_left {
+            _ if !is_encoding => Some(Self::NotEncoding),
+            None => Some(Self::TimeLeftUnknown),
+            Some(seconds) if seconds < SAFE_SECONDS => Some(Self::EndsSoon),
+            Some(_) => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct CancelledView {
+    /// Whether the file is at its place in the library. `None` when Tdarr could not tell it.
+    pub is_in_library: Option<bool>,
     /// `None` when Tdarr says that it does not know the file.
     pub file_status: Option<String>,
     /// The item of the cancelled job in the staging section: its status, and all of it.
@@ -113,6 +144,8 @@ pub struct Decision {
     pub state: GuardState,
     pub actions: Vec<Action>,
     pub skipped: Option<Skip>,
+    /// The jobs that would be cancelled if it was safe.
+    pub kept: Vec<(String, Keep)>,
     /// Why the machine is needed for something else. `None` is quiet.
     pub busy: Option<String>,
 }
@@ -155,12 +188,15 @@ pub fn step(
         state,
         actions: Vec::new(),
         skipped: None,
+        kept: Vec::new(),
         busy,
     };
     if tdarr.is_globally_paused {
         decision.skipped = Some(Skip::GlobalPause);
     } else if let Some(node) = &tdarr.node {
-        control(&mut decision, node, now, rules);
+        // Only Plex is worth the lost work. Load on the CPU can be short, and it lets an encode run to its end.
+        let may_cancel = rules.cancel_running && activity.transcodes > 0;
+        control(&mut decision, node, may_cancel, now, rules);
     } else {
         decision.skipped = Some(Skip::NodeNotConnected);
         let text = format!("the node {} is not connected", rules.node);
@@ -189,7 +225,13 @@ fn forget_ended_hold(state: &mut GuardState, tdarr: &TdarrView, now: Timestamp, 
 }
 
 /// Rules 4, 6 and 7.
-fn control(decision: &mut Decision, node: &NodeView, now: Timestamp, rules: &Rules) {
+fn control(
+    decision: &mut Decision,
+    node: &NodeView,
+    may_cancel: bool,
+    now: Timestamp,
+    rules: &Rules,
+) {
     let state = &mut decision.state;
     let node_id = node.id.clone();
     if node.is_paused && state.hold.is_none() {
@@ -211,8 +253,16 @@ fn control(decision: &mut Decision, node: &NodeView, now: Timestamp, rules: &Rul
             });
             decision.actions.push(Action::Pause { node_id });
         }
-        Some(_) if rules.cancel_running => {
-            decision.actions.extend(cancel(state, node, now));
+        Some(_) if may_cancel => {
+            for job in node.jobs.iter().filter(|job| !is_ending(state, job, now)) {
+                match job.keep {
+                    Some(keep) => decision.kept.push((job.file.clone(), keep)),
+                    None => decision.actions.push(Action::Cancel {
+                        node_id: node_id.clone(),
+                        job: job.clone(),
+                    }),
+                }
+            }
         }
         None if state.hold.is_some() => {
             let last_busy = *state.last_busy_at.get_or_insert(Time(now));
@@ -248,37 +298,26 @@ fn busy_reason(activity: Activity, is_held: bool, rules: &Rules) -> Option<Strin
     is_busy.then(|| format!("other work uses {percent:.0}% of the CPU"))
 }
 
-/// The node is paused, so none of its workers can take another file any more.
-fn cancel(state: &mut GuardState, node: &NodeView, now: Timestamp) -> Vec<Action> {
-    let mut actions = Vec::new();
-    for job in &node.jobs {
-        match state.requeue.iter_mut().find(|known| known.job == job.id) {
-            // It takes some seconds until the worker is gone.
-            Some(known) if known.confirmed && known.since.seconds_until(now) < SETTLE_SECONDS => {
-                continue;
-            }
-            // The cancel did not arrive, or did nothing. This one starts the time again.
-            Some(known) => {
-                known.since = Time(now);
-                known.confirmed = false;
-            }
-            None => {
-                // An older job of the same file is history: this one started after it.
-                state.requeue.retain(|known| known.file != job.file);
-                state.requeue.push(Cancelled {
-                    file: job.file.clone(),
-                    job: job.id.clone(),
-                    since: Time(now),
-                    confirmed: false,
-                });
-            }
-        }
-        actions.push(Action::Cancel {
-            node_id: node.id.clone(),
-            job: job.clone(),
-        });
-    }
-    actions
+/// It takes some seconds until a cancelled worker is gone.
+fn is_ending(state: &GuardState, job: &Job, now: Timestamp) -> bool {
+    state.requeue.iter().any(|known| {
+        known.job == job.id && known.confirmed && known.since.seconds_until(now) < SETTLE_SECONDS
+    })
+}
+
+/// The intent to cancel. To be written right before the request.
+pub fn before_cancel(mut state: GuardState, job: &Job, now: Timestamp) -> GuardState {
+    // An older job of the same file is history: this one started after it. An earlier cancel of this job did not
+    // arrive, or did nothing, so its time starts again.
+    state.requeue.retain(|known| known.file != job.file);
+    state.requeue.push(Cancelled {
+        file: job.file.clone(),
+        job: job.id.clone(),
+        since: Time(now),
+        confirmed: false,
+        is_missing: false,
+    });
+    state
 }
 
 enum Verdict {
@@ -286,6 +325,8 @@ enum Verdict {
     Done,
     Act(Action),
     Wait,
+    /// The library has no file at its place.
+    Missing,
 }
 
 /// Looks at each cancelled file. A file is queued again only when its record says so and its cancelled job has left
@@ -293,16 +334,25 @@ enum Verdict {
 fn requeue(state: &mut GuardState, tdarr: &TdarrView, now: Timestamp) -> Vec<Action> {
     let mut actions = Vec::new();
     let mut warnings = Vec::new();
-    state.requeue.retain(|file| {
+    state.requeue.retain_mut(|file| {
         let is_running = tdarr
             .node
             .iter()
             .any(|node| node.jobs.iter().any(|job| job.id == file.job));
+        let view = tdarr.cancelled.get(&file.job);
+        if file.is_missing && view.and_then(|view| view.is_in_library) == Some(true) {
+            // Somebody brought it back, so the hour starts again.
+            file.is_missing = false;
+            file.since = Time(now);
+        }
         let age = file.since.seconds_until(now);
-        match verdict(file, tdarr.cancelled.get(&file.job), is_running, age) {
+        match verdict(file, view, is_running, age) {
             Verdict::Done => return false,
             // Also after the hour, once: Tdarr may have been down all the time. `after` then drops it.
             Verdict::Act(action) => actions.push(action),
+            Verdict::Missing => file.is_missing = true,
+            // Only the file itself ends this warning, or a person.
+            Verdict::Wait if file.is_missing => {}
             // The cancel never arrived, and the job just goes on.
             Verdict::Wait if age > GIVE_UP_SECONDS && is_running => return false,
             Verdict::Wait if age > GIVE_UP_SECONDS => {
@@ -324,6 +374,13 @@ fn verdict(file: &Cancelled, view: Option<&CancelledView>, is_running: bool, age
         return Verdict::Wait;
     };
     let is_settled = age >= SETTLE_SECONDS;
+    match view.is_in_library {
+        Some(true) => {}
+        // A job that goes on, or a replace by the server, can have moved it for a moment.
+        Some(false) if is_settled && !is_running => return Verdict::Missing,
+        // It is not queued before it is known to be there.
+        Some(false) | None => return Verdict::Wait,
+    }
     if let Some((status, item)) = &view.staged {
         let is_over = match status.as_str() {
             "transcodeCancelled" | "transcodeError" => true,

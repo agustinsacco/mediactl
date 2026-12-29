@@ -8,6 +8,8 @@ source "$E2E_DIR/test/player.sh"
 
 FAILED_ENCODE=/media/tdarr/broken.mkv
 QUIET_SECONDS=15
+# With this file in the library the plugin of the lab is quick. The guard cancels only an encode that takes long.
+FAST=$WORK/media/tdarr/.fast
 
 post() { http tdarr POST "/api/v2/$1" "$(jq -nc --argjson data "$2" '{data: $data}')"; }
 crud() { # COLLECTION MODE [ID [OBJECT]]
@@ -24,11 +26,14 @@ has_status() { [[ $(file_status "$1") =~ ^($2)$ ]]; }
 queue_file() { crud FileJSONDB update "$1" '{"TranscodeDecisionMaker": "Queued"}' >/dev/null; }
 staged_of() { crud StagedJSONDB getAll | jq -c --arg file "$1" '[.[]? | select(._id == $file or .originalLibraryFile._id? == $file)]'; }
 encodes() { lab_node | jq -e --arg file "$1" 'any(.workers[]; .file == $file and .percentage > 0)'; }
+takes_long() { # FILE. The ETA is H:MM:SS, and "Calc..." at first. The guard needs five minutes
+  lab_node | jq -e --arg file "$1" 'any(.workers[]; .file == $file and (.ETA | split(":") | length == 3 and (.[0] | tonumber) * 60 + (.[1] | tonumber) >= 6))'
+}
 is_idle() { lab_node | jq -e '.workers | length == 0'; }
 
-# Like the one of the lab library, but only four seconds long, so that it can be encoded to its end.
+# Like the one of the lab library, but only 40 seconds long. Slow, it takes more than ten minutes.
 new_file() { # NAME: "long" in the name makes the plugin slow
-  compose run --rm -T ffmpeg -hide_banner -loglevel error -y -i /make/long.mkv -t 4 -c copy /make/clip.mkv </dev/null
+  compose run --rm -T ffmpeg -hide_banner -loglevel error -y -i /make/long.mkv -t 40 -c copy /make/clip.mkv </dev/null
   cp "$WORK/make/clip.mkv" "$WORK/media/tdarr/$1.mkv"
   post scan-files '{"scanConfig": {"dbID": "lab-library", "arrayOrPath": "/media/tdarr", "mode": "scanFindNew"}}' >/dev/null
   wait_for 60 "Tdarr knows $1" has_status "/media/tdarr/$1.mkv" Queued
@@ -188,9 +193,35 @@ failed_encodes() {
   until_true 180 "encode status counts the failed file" library_counts '.errors == 1 and .files == 3'
 }
 
-use_flow_library() {
-  crud FlowsJSONDB insert lab-flow "$(cat "$E2E_DIR/tdarr/flow.json")" >/dev/null
-  crud LibrarySettingsJSONDB update lab-library "$(jq -c '{flowId: "lab-flow", decisionMaker: (.decisionMaker + {settingsPlugin: false, settingsFlows: true})}' "$E2E_DIR/tdarr/library.json")" >/dev/null
+reports_of_failed() {
+  post list-footprintId-reports "{\"footprintId\": \"$(crud FileJSONDB getById "$FAILED_ENCODE" | jq -r .footprintId)\"}" | jq length
+}
+has_more_reports() { [ "$(reports_of_failed)" -gt "$1" ]; } # NUMBER
+
+# Tdarr must really start the file again, and not only say that it is queued.
+retry_failed_encode() {
+  local before item id place=$WORK/media/tdarr/broken.mkv
+  refuse not_found encode retry no-such-job
+  refuse conflict encode retry /media/tdarr/quick.mkv
+  mv "$place" "$place.away"
+  refuse not_found encode retry "$FAILED_ENCODE"
+  mv "$place.away" "$place"
+  same "a refused retry changes nothing" 'Transcode error' "$(file_status "$FAILED_ENCODE")"
+  run 0 encode errors
+  id=$(jq -r --arg file "$FAILED_ENCODE" '[.items[] | select(.file == $file)][0].id' "$OUT")
+  for item in "$id" "$FAILED_ENCODE"; do
+    before=$(reports_of_failed)
+    run 0 encode retry "$item"
+    check "encode retry queues the file" '.changed and .file == $file and .status_before == "Transcode error" and .status == "Queued"' --arg file "$FAILED_ENCODE"
+    until_true 180 "Tdarr starts the file again" has_more_reports "$before" || return 1
+    until_true 180 "and it fails again" has_status "$FAILED_ENCODE" 'Transcode error' || return 1
+    until_true 60 "Tdarr is idle" is_idle
+  done
+}
+
+use_flow_library() { # NAME: the name of the file, and the ID of the flow
+  crud FlowsJSONDB insert "lab-$1" "$(cat "$E2E_DIR/tdarr/$1.json")" >/dev/null
+  crud LibrarySettingsJSONDB update lab-library "$(jq -c --arg id "lab-$1" '{flowId: $id, decisionMaker: (.decisionMaker + {settingsPlugin: false, settingsFlows: true})}' "$E2E_DIR/tdarr/library.json")" >/dev/null
 }
 
 is_held_and_queued() { # FILE
@@ -211,6 +242,7 @@ begin_round() { # NAME: sets file, packets and session
   file=/media/tdarr/$name.mkv
   session=lab-$1
   : >"$TEST/actions.txt"
+  rm -f "$FAST"
   until_true 60 "Tdarr is idle" is_idle
   since=$(timestamp)
   person_pauses_node false
@@ -218,8 +250,10 @@ begin_round() { # NAME: sets file, packets and session
   packets=$(video "$WORK/media/tdarr/$name.mkv")
   same "the new file is not encoded yet" "h264" "${packets% *}"
   start_encode "$file" "$since"
+  until_true 180 "Tdarr says that the encode takes long" takes_long "$file"
 }
 check_queued_again() {
+  touch "$FAST"
   same "the file is queued again" Queued "$(file_status "$file")"
   staged_of "$file" | app "nothing in the staging section blocks it" '. == []'
   lab_node | app "the node is paused, without a worker" '.nodePaused and .workers == {}'
@@ -337,6 +371,63 @@ pause_of_a_person() {
   run 0 encode resume
 }
 
+has_encoded() { staged_of "$1" | jq -e 'any(.[].flowPluginHandler.flowPluginStates[]; (.id | endswith("lab-encode")) and (.runs | length > 0))'; }
+
+# Plex transcodes from the end of the encode to the end of the flow. A cancel in one of these steps would leave the
+# library without the file: see docs/app-notes.md.
+flow_moves_the_original() {
+  local since away=0 kept=0 end place=$WORK/media/tdarr/long-aside.mkv held=$WORK/media/tdarr/holding/long-aside.mkv.held
+  file=/media/tdarr/long-aside.mkv
+  : >"$TEST/actions.txt"
+  touch "$FAST"
+  until_true 60 "Tdarr is idle" is_idle
+  since=$(timestamp)
+  person_pauses_node false
+  new_file long-aside
+  packets=$(video "$place")
+  start_encode "$file" "$since"
+  until_true 420 "the flow has encoded the file" has_encoded "$file" || return 1
+  play lab-aside
+  end=$((SECONDS + 300))
+  until is_encoded "$file" >/dev/null; do
+    [ "$SECONDS" -lt "$end" ] || { fail "the flow does not end" "$(file_status "$file"; ls -l "$WORK/media/tdarr")"; break; }
+    pass
+    check "the guard waits" '.busy and .held and all(.actions[]; .action != "cancel") and all(.kept[]; .reason == "not_encoding")'
+    kept=$((kept + $(jq '.kept | length' "$OUT")))
+    [ -e "$place" ] || away=$((away + 1))
+    sleep 1
+  done
+  log "passes: $kept with a job that goes on, $away with the original out of the library"
+  if [ "$kept" = 0 ] || [ "$away" = 0 ]; then fail "the passes did not hit the steps after the encode"; fi
+  stop_playing lab-aside
+  [ -e "$held" ] || fail "the flow did not move the original" "$(ls -lR "$WORK/media/tdarr")"
+  check_encoded
+  passes_until 90 "the guard resumes the node" node_runs
+}
+
+has_missing() { jq -e --arg file "$1" 'any(.requeue[]; .file == $file and .is_missing)' "$STATE/guard.json"; }
+file_is_gone_after_a_cancel() {
+  local place=$WORK/media/tdarr/long-gone.mkv
+  begin_round gone
+  play "$session"
+  pass
+  check "the guard cancels the encode" 'any(.actions[]; .action == "cancel" and .changed)'
+  mv "$place" "$place.away"
+  passes_until 120 "the guard sees that the file is gone" has_missing "$file"
+  check "the guard names the file" '.missing_files == [$file]' --arg file "$file"
+  look 20 errors --since 1h
+  check "errors has the missing file" 'any(.items[]; .message | contains("long-gone.mkv is not in the library"))'
+  look 0 encode status
+  check "encode status has it too" '.guard.missing_files == [$file]' --arg file "$file"
+  mv "$place.away" "$place"
+  passes_until 120 "the file is back, and queued again" is_settled
+  check_queued_again
+  stop_playing "$session"
+  passes_until 90 "the guard resumes the node" node_runs
+  passes_until 420 "the file is encoded" is_encoded "$file"
+  check_encoded
+}
+
 busy_processor() {
   printf 'cpu_command = ["cat", "%s"]\nmax_cpu_percent = 50\nresume_cpu_percent = 20\n' "$TEST/cpu" >>"$CONFIG"
   echo 30 >"$TEST/cpu"
@@ -388,14 +479,19 @@ plex_is_down() {
 part "setup" setup
 part "pause and resume" pause_and_resume
 part "failed encodes" failed_encodes
+part "encode retry, classic library" retry_failed_encode
 part "guard, classic library" classic_round
 part "guard refreshes Plex" refreshed_plex
 part "guard --watch, classic library" watch_round
 part "guard killed before the pause" killed_before_pause
 part "guard killed before the cancel" killed_before_cancel
-use_flow_library
+use_flow_library flow
 part "guard, flow library" flow_round
+part "encode retry, flow library" retry_failed_encode
+part "guard, a file that is gone after the cancel" file_is_gone_after_a_cancel
 part "guard killed after the cancel, flow library" killed_after_cancel
+use_flow_library flow-aside
+part "guard, a flow that moves the original" flow_moves_the_original
 part "the pause of a person" pause_of_a_person
 part "guard and the processor" busy_processor
 part "guard lock and damaged state" lock_and_damage

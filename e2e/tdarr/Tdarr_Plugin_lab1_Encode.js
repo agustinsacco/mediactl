@@ -1,5 +1,7 @@
-// A classic plugin for the lab. It encodes to HEVC on the CPU, slowly for long.mkv,
-// and asks for an encoder that does not exist for broken.mkv.
+// A classic plugin for the lab. It encodes to HEVC on the CPU, slowly for long.mkv as long as the library
+// has no file .fast, and asks for an encoder that does not exist for broken.mkv.
+const fs = require('fs');
+
 const details = () => ({
   id: 'Tdarr_Plugin_lab1_Encode',
   Stage: 'Pre-processing',
@@ -28,7 +30,7 @@ const plugin = (file) => {
   }
   let encoder = 'libx265 -preset ultrafast -x265-params log-level=error';
   if (file._id.includes('broken')) encoder = 'lab_missing_encoder';
-  if (file._id.includes('long')) encoder = 'libx265 -preset slower -x265-params log-level=error';
+  if (file._id.includes('long') && !fs.existsSync('/media/tdarr/.fast')) encoder = 'libx265 -preset slower -x265-params log-level=error';
   response.processFile = true;
   response.preset = `, -map 0:v -c:v ${encoder}`;
   response.infoLog += 'Encoding.\n';

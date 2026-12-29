@@ -79,6 +79,7 @@ pub fn run(runtime: &Runtime, service: &Service, is_pause: bool) -> Result<Outco
             hold_cleared = guard.clear_hold("encode resume")?;
         }
     }
+    let has_forgotten = !is_pause && failures.is_empty() && guard.forget_missing_files()?;
     // Before this point the damaged file must stay, or a node that is still paused would be forgotten.
     let was_put_aside = failures.is_empty() && guard.end()?;
 
@@ -88,9 +89,14 @@ pub fn run(runtime: &Runtime, service: &Service, is_pause: bool) -> Result<Outco
         Some(false)
     };
     let changed = any_changed(
-        [switch_changed, Some(hold_cleared), Some(was_put_aside)]
-            .into_iter()
-            .chain(nodes.iter().map(|node| node.changed)),
+        [
+            switch_changed,
+            Some(hold_cleared),
+            Some(has_forgotten),
+            Some(was_put_aside),
+        ]
+        .into_iter()
+        .chain(nodes.iter().map(|node| node.changed)),
     );
     let failure = first_unknown_or_first(failures).cloned();
     if let (Some(error), false) = (&failure, changed == Some(true)) {

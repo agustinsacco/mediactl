@@ -193,6 +193,165 @@ fn a_late_error_of_the_cancelled_worker_queues_the_file_again() {
     }
 }
 
+#[test]
+fn only_an_encode_with_time_left_is_cancelled() {
+    type Prepare = fn(&Lab);
+    let cases: [(&str, Prepare, Option<&str>); 9] = [
+        ("classic", |_| {}, None),
+        ("flow, encode", |lab| lab.tdarr.use_flow(1), None),
+        (
+            "before the encode",
+            |lab| lab.tdarr.use_flow(0),
+            Some("not_encoding"),
+        ),
+        ("check", |lab| lab.tdarr.use_flow(2), Some("not_encoding")),
+        (
+            "move aside",
+            |lab| lab.tdarr.use_flow(3),
+            Some("not_encoding"),
+        ),
+        ("replace", |lab| lab.tdarr.use_flow(4), Some("not_encoding")),
+        (
+            "the server replaces the file",
+            |lab| lab.tdarr.state().staged[0]["status"] = "accepted".into(),
+            Some("not_encoding"),
+        ),
+        (
+            "almost done",
+            |lab| lab.tdarr.set_eta("0:03:07"),
+            Some("ends_soon"),
+        ),
+        (
+            "no guess yet",
+            |lab| lab.tdarr.set_eta("Calc..."),
+            Some("time_left_unknown"),
+        ),
+    ];
+    for version in VERSIONS {
+        for (name, prepare, reason) in &cases {
+            let lab = Lab::cancelling(version);
+            prepare(&lab);
+            lab.set_transcoding(true);
+            let run = lab.pass();
+            assert_eq!(run.code, 0, "{version} {name}: {}", run.err);
+            let was_cancelled = actions(&run).contains(&"cancel");
+            assert_eq!(was_cancelled, reason.is_none(), "{version} {name}");
+            let kept = reason.map(|reason| json!({ "file": FILE, "reason": reason }));
+            assert_eq!(
+                run.json["kept"],
+                json!(Vec::from_iter(kept)),
+                "{version} {name}"
+            );
+            if reason.is_some() {
+                assert_eq!(lab.tdarr.changes().len(), 1, "only the pause: {name}");
+                assert_eq!(lab.state()["requeue"], json!([]));
+                let text = lab.run(&["encode", "guard", "--output", "text"]).out;
+                assert!(text.contains("goes on") && text.contains(FILE), "{text}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_file_that_is_away_is_not_cancelled_and_one_that_is_gone_afterwards_is_shouted_about() {
+    for version in VERSIONS {
+        let lab = Lab::cancelling(version);
+        lab.set_transcoding(true);
+        lab.tdarr.state().away = vec![FILE.to_owned()];
+        let run = lab.pass();
+        assert_eq!(actions(&run), ["pause"], "{version}");
+        assert_eq!(run.json["kept"][0]["reason"], "file_not_in_library");
+
+        lab.tdarr.state().away.clear();
+        assert_eq!(actions(&lab.pass()), ["cancel", "requeue"]);
+        lab.tdarr.state().away = vec![FILE.to_owned()];
+        lab.tdarr.let_cancelled_workers_report();
+        lab.clock.advance(MINUTE);
+        let run = lab.pass();
+        assert_eq!(run.json["missing_files"], json!([FILE]), "{version}");
+        assert_eq!(actions(&run), Vec::<&str>::new(), "it is not queued");
+        // For days, and whatever --since is.
+        lab.set_transcoding(false);
+        lab.clock.advance(MINUTE * 60 * 24 * 9);
+        let run = lab.run(&["encode", "guard", "--output", "text"]);
+        assert!(
+            run.out
+                .contains("! /media/tdarr/long.mkv is not in the library"),
+            "{}",
+            run.out
+        );
+        let errors = lab.run(&["errors", "--since", "1m"]);
+        let items = errors.json["items"].as_array().unwrap();
+        let is_told = |item: &Value| {
+            let message = item["message"].as_str().unwrap();
+            message.contains(FILE) && message.contains("not in the library")
+        };
+        assert!(items.iter().any(is_told), "{}", errors.out);
+        let status = lab.run(&["encode", "status"]);
+        assert_eq!(status.json["guard"]["missing_files"], json!([FILE]));
+        let status = lab.run(&["encode", "status", "--output", "text"]);
+        assert!(status.out.contains("NOT IN THE LIBRARY"), "{}", status.out);
+
+        // It comes back, or a person ends the warning.
+        if version == "oldest" {
+            lab.tdarr.state().away.clear();
+            lab.pass();
+            lab.clock.advance(MINUTE);
+            assert_eq!(lab.pass().json["missing_files"], json!([]));
+        } else {
+            let resumed = lab.run(&["encode", "resume"]);
+            assert_eq!((resumed.code, &resumed.json["changed"]), (0, &json!(true)));
+            assert!(resumed.err.contains(FILE), "{}", resumed.err);
+        }
+        assert_eq!(lab.state()["requeue"], json!([]));
+        let errors = lab.run(&["errors", "--since", "1m"]).json;
+        assert!(!errors["items"].as_array().unwrap().iter().any(is_told));
+    }
+}
+
+/// Also while an earlier cancel is pending, whose file is scanned in each look.
+#[test]
+fn the_step_is_read_after_every_scan_and_right_before_the_cancel() {
+    let lab = Lab::cancelling("latest");
+    let staged = lab.tdarr.state().staged.clone();
+    lab.set_transcoding(true);
+    for pending in [0, 1] {
+        let before = lab.tdarr.app.lines().len();
+        let run = lab.pass();
+        assert!(actions(&run).contains(&"cancel"), "{pending}: {}", run.out);
+        let lines = lab.tdarr.app.lines().split_off(before);
+        let cancel = lines
+            .iter()
+            .position(|line| line.contains("/cancel-worker-item"));
+        let last = |part: &str| {
+            let earlier = &lines[..cancel.unwrap()];
+            earlier
+                .iter()
+                .rposition(|line| line.contains(part))
+                .unwrap()
+        };
+        let scan = last("/scan-individual-file");
+        assert!(scan < last("/get-nodes"), "{pending}: {lines:#?}");
+        assert!(last("/get-nodes") < last("StagedJSONDB"), "{pending}");
+        // The cancel did nothing, and the job goes on.
+        assert_eq!(run.json["requeue_pending"], 1);
+        lab.tdarr.state().staged.clone_from(&staged);
+        lab.clock.advance(MINUTE);
+    }
+}
+
+/// The state of 0.1.0 has no `is_missing`.
+#[test]
+fn a_state_from_before_the_check_of_the_library_is_read() {
+    let lab = Lab::cancelling("latest");
+    lab.set_transcoding(true);
+    lab.pass();
+    assert_eq!(lab.state()["requeue"][0].get("is_missing"), None);
+    lab.clock.advance(MINUTE);
+    lab.tdarr.let_cancelled_workers_report();
+    assert_eq!(lab.pass().code, 0);
+}
+
 /// The real program dies by SIGKILL before or after each of its requests. The state is written before a request and
 /// after it, so this also is every place between two writes.
 #[test]
@@ -779,6 +938,25 @@ fn the_cpu_command_counts_only_when_it_gives_a_number() {
         let run = lab.pass();
         assert_eq!(run.kind(), "not_configured", "{limits}");
         assert!(run.hint().contains("resume_cpu_percent"), "{}", run.hint());
+    }
+}
+
+/// Issue #13: a cancelled encode starts again from nothing, and only Plex is worth that.
+#[test]
+fn load_on_the_cpu_lets_a_running_encode_finish() {
+    for version in VERSIONS {
+        let guard = format!(
+            "node = \"{NODE}\"\ncancel_running = true\nmax_cpu_percent = 50\ncpu_command = [\"cpu\"]"
+        );
+        let lab = Lab::new(version, &guard);
+        lab.home.add_program("cpu", "echo 90");
+        assert_eq!(actions(&lab.pass()), ["pause"]);
+        lab.clock.advance(MINUTE);
+        assert_eq!(actions(&lab.pass()), Vec::<&str>::new());
+        assert_eq!(lab.tdarr.changes().len(), 1, "only the pause");
+
+        lab.set_transcoding(true);
+        assert_eq!(actions(&lab.pass()), ["cancel", "requeue"], "{version}");
     }
 }
 

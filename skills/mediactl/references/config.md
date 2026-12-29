@@ -69,7 +69,7 @@ The config and its directory must not be writable by other users. A config that 
 ```toml
 [guard]                                     # for `mediactl encode guard`
 node = "my-gpu-node"
-cancel_running = true                       # also cancel transcodes that run, and queue them again
+cancel_running = true                       # while Plex transcodes, also cancel encodes that run, and queue them again
 
 [checks.disk]                               # for `mediactl check` and `mediactl errors`
 command = ["/usr/local/bin/check-disk"]     # exit code 0 is a pass

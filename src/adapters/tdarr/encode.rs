@@ -15,6 +15,14 @@ use crate::core::http::{Method, Request};
 
 /// The status of a file that waits for a worker.
 pub const QUEUED: &str = "Queued";
+/// The plugins of a flow that write only into the cache while they run. In any other step the original can be away from
+/// the library: also "Replace Original File" moves it aside, waits, and then moves the new file in. Checked.
+const ENCODERS: [&str; 4] = [
+    "ffmpegCommandExecute",
+    "handbrakeCustomArguments",
+    "runClassicTranscodePlugin",
+    "basicVideoOrAudio",
+];
 /// One page. A longer list is read again as a whole, because the meaning of `start` is not documented.
 const PAGE: usize = 1000;
 /// Tdarr counts sizes in GiB, whatever the names of its fields say. Checked against `file_size`.
@@ -90,6 +98,21 @@ impl Worker {
     pub const fn is_active(&self) -> bool {
         self.file.is_some() || self.job.is_some()
     }
+
+    /// Tdarr's guess. `None` until it has one. It can be minutes too high near the end, and some seconds old. Checked.
+    pub fn seconds_left(&self) -> Option<i64> {
+        self.progress.filter(|progress| *progress > 0.0)?;
+        let parts: Vec<u32> = self
+            .eta
+            .as_ref()?
+            .split(':')
+            .map(|part| part.parse().ok())
+            .collect::<Option<_>>()?;
+        let [hours, minutes, seconds] = parts[..] else {
+            return None;
+        };
+        Some(i64::from(hours) * 3600 + i64::from(minutes) * 60 + i64::from(seconds))
+    }
 }
 
 /// What Tdarr needs to find the report of a job.
@@ -137,8 +160,65 @@ pub struct Staged {
     pub status: String,
     /// The ID of its file record.
     pub file: String,
+    /// Whether its job is in a step that only encodes. `false` also when nobody knows the step.
+    pub is_encoding: bool,
     /// The whole item: Tdarr wants it back to reset it.
     pub item: Value,
+}
+
+/// The worker writes the item itself at the end of each step, so it is newer than the list of nodes. Checked.
+fn is_encoding(item: &Value) -> bool {
+    item["status"] == "processing"
+        && match item["workerGenus"].as_str() {
+            // The server replaces the file after the worker is done, and then the status is another one. Checked.
+            Some("classic") => true,
+            Some("flow") => current_step(&item["flowPluginHandler"]).is_some_and(|plugin| {
+                plugin["sourceRepo"] == "Community"
+                    && ENCODERS.iter().any(|name| plugin["pluginName"] == *name)
+            }),
+            _ => false,
+        }
+}
+
+/// The plugin after the one that ended last, found as Tdarr finds it. `None` when it is not clear.
+fn current_step(flow: &Value) -> Option<&Value> {
+    let plugins = flow["flowPluginStates"].as_array()?;
+    let edges = flow["flowEdges"].as_array()?;
+    let runs: Vec<(&Value, &Value, f64)> = plugins
+        .iter()
+        .flat_map(|plugin| {
+            let runs = plugin["runs"].as_array().into_iter().flatten();
+            runs.filter_map(move |run| Some((plugin, run, run["successTime"].as_f64()?)))
+        })
+        .collect();
+    let newest = runs.iter().map(|(_, _, time)| *time).reduce(f64::max)?;
+    // Short steps can end in the same millisecond.
+    let last: Vec<_> = runs.iter().filter(|(_, _, time)| *time >= newest).collect();
+    let has_ended = |id: &Value| last.iter().any(|(plugin, _, _)| plugin["id"] == *id);
+    let mut next = last.iter().flat_map(|(plugin, run, _)| {
+        let output = &run["outputNumber"];
+        let handle = output
+            .as_str()
+            .map_or_else(|| output.to_string(), str::to_owned);
+        edges
+            .iter()
+            .filter(move |edge| {
+                edge["source"] == plugin["id"] && edge["sourceHandle"] == handle.as_str()
+            })
+            .map(|edge| &edge["target"])
+            .filter(|target| !has_ended(target))
+    });
+    let target = next.next()?;
+    if next.any(|other| other != target) {
+        return None;
+    }
+    plugins.iter().find(|plugin| plugin["id"] == *target)
+}
+
+/// The words that Tdarr has for a file whose last transcode failed or was cancelled.
+pub fn is_failed_status(status: &str) -> bool {
+    let status = status.to_ascii_lowercase();
+    status.contains("error") || status.contains("cancelled")
 }
 
 #[derive(Debug, Clone)]
@@ -234,6 +314,7 @@ impl TdarrClient {
                     job_id: text(&item["job"]["jobId"]),
                     status: text(&item["status"]).unwrap_or_default(),
                     file: file.ok_or_else(|| self.unexpected("has a staged item without an ID"))?,
+                    is_encoding: is_encoding(&item),
                     item,
                 })
             })
@@ -257,6 +338,22 @@ impl TdarrClient {
             Some(status) => Ok(Some(status.to_owned())),
             None => Err(self.unexpected("did not tell the status of a file")),
         }
+    }
+
+    /// Whether the file is at its place in the library. Tdarr scans it, and that changes no record. `false` also when
+    /// Tdarr can't read it. `verify-folder-exists` is no help: a new Tdarr says `false` for each file. Checked.
+    pub fn has_library_file(&self, id: &str) -> Result<bool> {
+        let body = json!({ "data": {
+            "file": { "_id": id, "file": id, "DB": "", "footprintId": "" },
+            "scanTypes": { "exifToolScan": true, "mediaInfoScan": false, "closedCaptionScan": false },
+        } });
+        let answer: Value = self.read_with_body("scan-individual-file", &body).json()?;
+        // A file that is no video fails only in the first of them. Checked.
+        let reads = ["ffProbeRead", "exiftoolRead"].map(|name| &answer["scannerReads"][name]);
+        if reads.iter().all(|read| !read.is_string()) {
+            return Err(self.unexpected("did not tell whether it can read a file"));
+        }
+        Ok(reads.iter().any(|read| *read == "success"))
     }
 
     pub fn queue_file(&self, id: &str) -> Result<()> {
@@ -449,14 +546,10 @@ impl TdarrClient {
             reason: raw.transcode_error_reason.filter(|text| !text.is_empty()),
         };
         // The table of an old Tdarr can be behind its files. Checked.
-        let is_failed = |raw: &Raw| {
-            let status = raw.status.to_ascii_lowercase();
-            status.contains("error") || status.contains("cancelled")
-        };
         Ok(table
             .array
             .into_iter()
-            .filter(is_failed)
+            .filter(|raw| is_failed_status(&raw.status))
             .map(file)
             .collect())
     }
@@ -699,6 +792,139 @@ mod tests {
         );
         assert_eq!(start.unwrap().as_millisecond(), 1_798_406_746_342);
         assert!(JobRef::from_report_name("notes.txt").is_none());
+    }
+
+    #[test]
+    fn the_time_left_needs_progress_and_a_guess_of_tdarr() {
+        for (progress, eta, expected) in [
+            (Some(0.2), Some("0:03:21"), Some(201)),
+            (Some(0.0004), Some("123:46:36"), Some(445_596)),
+            // From the step before: a new step starts at zero and keeps the old guess.
+            (Some(0.0), Some("0:03:07"), None),
+            (Some(0.2), Some("Calc..."), None),
+            (Some(0.2), Some("3:21"), None),
+            (Some(0.2), Some("0:-3:21"), None),
+            (Some(0.2), None, None),
+            (None, Some("0:03:21"), None),
+        ] {
+            let worker = Worker {
+                id: "w".into(),
+                kind: "transcodecpu".into(),
+                file: None,
+                original_file: None,
+                job: None,
+                progress,
+                fps: None,
+                eta: eta.map(str::to_owned),
+            };
+            assert_eq!(worker.seconds_left(), expected, "{progress:?} {eta:?}");
+        }
+    }
+
+    /// `ended` has the plugins that ended, with the time and the output of each.
+    fn flow_item(ended: &[(&str, i64, Value)]) -> Value {
+        let names = [
+            "inputFile",
+            "ffmpegCommandStart",
+            "ffmpegCommandExecute",
+            "customFunction",
+            "replaceOriginalFile",
+        ];
+        let plugin = |name: &&str| {
+            let runs: Vec<Value> = ended
+                .iter()
+                .filter(|(ended, _, _)| ended == name)
+                .map(|(_, time, output)| json!({ "successTime": time, "outputNumber": output }))
+                .collect();
+            json!({ "id": format!("f::{name}"), "pluginName": name, "sourceRepo": "Community", "runs": runs })
+        };
+        let mut edges: Vec<Value> = names
+            .windows(2)
+            .map(|pair| json!({ "source": format!("f::{}", pair[0]), "sourceHandle": "1", "target": format!("f::{}", pair[1]) }))
+            .collect();
+        edges.push(json!({ "source": "f::customFunction", "sourceHandle": "err1", "target": "f::ffmpegCommandExecute" }));
+        json!({
+            "status": "processing",
+            "workerGenus": "flow",
+            "flowPluginHandler": {
+                "flowPluginStates": names.iter().map(plugin).collect::<Vec<_>>(),
+                "flowEdges": edges,
+            },
+        })
+    }
+
+    #[test]
+    fn a_flow_encodes_only_while_its_current_plugin_is_an_encoder() {
+        let one = || json!(1);
+        let input = ("inputFile", 1, one());
+        let start = ("ffmpegCommandStart", 2, one());
+        let encode = ("ffmpegCommandExecute", 3, one());
+        for (ended, expected) in [
+            (vec![], false),
+            (vec![input.clone()], false),
+            (vec![input.clone(), start.clone()], true),
+            // Both ended in the same millisecond.
+            (vec![("inputFile", 2, one()), start.clone()], true),
+            (vec![input.clone(), start.clone(), encode.clone()], false),
+            (
+                vec![
+                    input.clone(),
+                    start.clone(),
+                    encode.clone(),
+                    ("customFunction", 4, one()),
+                ],
+                false,
+            ),
+            // The way after an error leads back to the encoder.
+            (
+                vec![
+                    input.clone(),
+                    start.clone(),
+                    encode.clone(),
+                    ("customFunction", 4, json!("err1")),
+                ],
+                true,
+            ),
+            // An output without a way on.
+            (vec![input, ("ffmpegCommandStart", 2, json!(2))], false),
+        ] {
+            assert_eq!(is_encoding(&flow_item(&ended)), expected, "{ended:?}");
+        }
+    }
+
+    #[test]
+    fn a_step_that_is_not_clear_is_no_encode() {
+        let ended = [("ffmpegCommandStart", 2, json!(1))];
+        let good = flow_item(&ended);
+        assert!(is_encoding(&good));
+        let breaks: [fn(&mut Value); 7] = [
+            |item| item["status"] = "accepted".into(),
+            |item| item["workerGenus"] = "new".into(),
+            |item| item["workerGenus"] = Value::Null,
+            |item| item["flowPluginHandler"] = Value::Null,
+            |item| item["flowPluginHandler"]["flowEdges"] = json!([]),
+            // Another plugin can have the same name.
+            |item| item["flowPluginHandler"]["flowPluginStates"][2]["sourceRepo"] = "Local".into(),
+            // Two ways on.
+            |item| {
+                let edge = json!({ "source": "f::ffmpegCommandStart", "sourceHandle": "1", "target": "f::customFunction" });
+                let edges = item["flowPluginHandler"]["flowEdges"].as_array_mut();
+                edges.unwrap().push(edge);
+            },
+        ];
+        for (index, break_it) in breaks.iter().enumerate() {
+            let mut item = good.clone();
+            break_it(&mut item);
+            assert!(!is_encoding(&item), "{index}");
+        }
+        assert!(is_encoding(
+            &json!({ "status": "processing", "workerGenus": "classic" })
+        ));
+        for status in ["accepted", "transcodeCancelled", "transcodeSuccess"] {
+            assert!(!is_encoding(
+                &json!({ "status": status, "workerGenus": "classic" })
+            ));
+        }
     }
 
     #[test]

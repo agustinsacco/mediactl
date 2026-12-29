@@ -1,6 +1,6 @@
 //! From Tdarr's list of nodes to the one node of the guard and its transcodes, without any I/O.
 
-use super::step::{Job, NodeView};
+use super::step::{Job, Keep, NodeView};
 use crate::adapters::tdarr::encode::{EncodeNode, Staged, Worker};
 use crate::core::error::{Error, ErrorKind, Result};
 
@@ -69,5 +69,9 @@ fn job(worker: &Worker, id: &str, staged: &[Staged]) -> Option<Job> {
         id: id.to_owned(),
         worker: worker.id.clone(),
         file: file.clone(),
+        keep: Keep::of(
+            item.is_some_and(|item| item.is_encoding),
+            worker.seconds_left(),
+        ),
     })
 }
