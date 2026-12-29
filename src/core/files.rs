@@ -43,6 +43,16 @@ impl Env {
             .map(|(key, value)| (key.as_os_str(), value.as_os_str()))
     }
 
+    #[must_use]
+    pub fn without(&self, names: &[&str]) -> Self {
+        let kept = self.0.iter();
+        Self(
+            kept.filter(|(key, _)| !names.iter().any(|name| key == name))
+                .cloned()
+                .collect(),
+        )
+    }
+
     pub fn home(&self) -> Result<PathBuf> {
         self.absolute("HOME")
             .ok_or_else(|| Error::not_configured("HOME is not set to an absolute path"))

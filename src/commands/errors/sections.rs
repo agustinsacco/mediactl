@@ -13,7 +13,7 @@ use crate::commands::encode::{FailedEncode, failed_since, guarded_tdarr, warning
 use crate::core::app::App;
 use crate::core::config::{Config, Service};
 use crate::core::error::Result;
-use crate::core::output::{redacted_words, shown_text};
+use crate::core::output::{redacted_words, without_links};
 use crate::core::runtime::Runtime;
 use crate::logs::{Coverage, Target, errors_since};
 
@@ -127,13 +127,14 @@ impl Section<'_> {
         })
     }
 
-    /// `errors` reads the secrets of every service before any section, so the message can be cut after it is hidden.
+    /// `errors` reads the secrets of every service before any section, so the message can be cut after it is hidden. A link
+    /// can hold a passkey that nobody recognizes, so only its host stays. `logs` has the whole line.
     fn entry(&self, runtime: &Runtime, group: &str, message: &str) -> Entry {
         Entry {
             service: self.service().unwrap_or_default().to_owned(),
             kind: self.kind(),
             group: group.to_owned(),
-            message: redacted_words(&shown_text(message, &runtime.redactor)),
+            message: redacted_words(&without_links(message, &runtime.redactor)),
             count: 1,
             last_at: None,
             torrent: None,

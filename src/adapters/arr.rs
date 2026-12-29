@@ -19,7 +19,7 @@ use crate::core::app::{App, Field};
 use crate::core::config::Service;
 use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::http::{HttpClient, Method, Request, Response};
-use crate::core::output::app_words;
+use crate::core::output::{app_words, without_links};
 use crate::core::redact::Redactor;
 use crate::core::runtime::Runtime;
 
@@ -83,7 +83,7 @@ impl ArrClient {
         Ok(health
             .into_iter()
             .filter(is_problem)
-            .map(|item| item.message)
+            .map(|item| without_links(&item.message, self.redactor()))
             .collect())
     }
 
@@ -230,7 +230,10 @@ impl Adapter for Arr {
 
         let mut warnings: Vec<String> = health
             .iter()
-            .map(|item| format!("{}: {}", item.r#type, item.message))
+            .map(|item| {
+                let message = without_links(&item.message, client.redactor());
+                format!("{}: {message}", item.r#type)
+            })
             .collect();
         if queue.errors {
             warnings.push("the download queue has errors".into());

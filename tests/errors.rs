@@ -601,6 +601,68 @@ fn no_section_shows_the_secret_of_another_service() {
     );
 }
 
+/// A tracker puts the passkey of the user in the path of its links, and no pattern can tell which part it is.
+#[test]
+fn a_link_has_only_its_host_in_health_and_log_messages_and_in_the_warnings_of_status() {
+    const LINKS: &str = "magnet:?xt=urn:btih:abc&tr=http://t.example/PASSKEY123456/announce or https://t.example/rss/PASSKEY123456?x=1";
+    let deep_path = "x/".repeat(200);
+    let log = [json!({
+        "time": "2026-12-27T23:00:00Z", "level": "error", "logger": "RssSync",
+        "message": format!("Failed: {LINKS} and http://t.example/{deep_path} because it is down")
+    })];
+    let radarr = FakeApp::start(move |request| match request.path() {
+        "/api/v3/system/status" => Reply::json(&json!({"version": "5.0", "appName": "Radarr"})),
+        "/api/v3/health" => {
+            Reply::json(&json!([{"type": "error", "message": format!("Indexer is down: {LINKS}")}]))
+        }
+        "/api/v3/queue/status" => Reply::json(&json!({"errors": false, "warnings": false})),
+        "/api/v3/rootfolder" => Reply::json(&json!([])),
+        "/api/v3/log" => table_page(&log, request),
+        _ => quiet(request),
+    });
+    let home = Home::with_config(&format!(
+        "{}[logs.sources.app]\ncommand = [\"loud\"]\n[checks.tracker]\ncommand = [\"loud\", \"fail\"]\n",
+        arr_config("radarr", &radarr.url)
+    ));
+    home.add_program(
+        "loud",
+        &format!("echo '2026-12-27T23:00:00Z ERROR {LINKS}'; [ -z \"$1\" ]"),
+    );
+    let shown = "(link) or https://t.example/...";
+    let result = run(&home, &["errors"]);
+    let messages = found(&result);
+    for (kind, start) in [
+        ("health", "Indexer is down: "),
+        ("log", "RssSync: Failed: "),
+        ("log", ""),
+        ("check", "exit code 1: 2026-12-27T23:00:00Z ERROR "),
+    ] {
+        let expected = format!("{start}{shown}");
+        assert!(
+            messages
+                .iter()
+                .any(|item| item.0 == kind && item.3.contains(&expected)),
+            "{kind}: {messages:?}"
+        );
+    }
+    // What follows a long link is not lost.
+    assert!(
+        result
+            .out
+            .contains("http://t.example/... because it is down"),
+        "{}",
+        result.out
+    );
+    let status = run(&home, &["status"]);
+    assert_eq!(
+        status.service("radarr")["warnings"],
+        json!([format!("error: Indexer is down: {shown}")])
+    );
+    for run in [&result, &status] {
+        assert!(!run.out.contains("PASSKEY"), "{}", run.out);
+    }
+}
+
 #[test]
 fn a_time_at_the_end_of_all_times_is_read_by_every_command() {
     let radarr = recorded_arr("radarr", "latest");

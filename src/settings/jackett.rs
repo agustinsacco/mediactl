@@ -12,7 +12,7 @@ use super::value::{
 };
 use super::{
     Action, Change, Exported, Files, INDEXERS, Plan, Reason, STATE_COMMAND, Sent, Target,
-    after_write, bad_file, object, only_in_app, read_back, unknown_settings,
+    after_write, bad_file, object, only_in_app, read_back, runs_program, split, unknown_settings,
 };
 use crate::adapters::jackett::{JackettAdmin, management_login};
 use crate::core::app::App;
@@ -51,6 +51,21 @@ const ADDRESSES: [(&[&str], &[&str]); 3] = [
 
 /// Jackett sends the requests of its indexers through these, with their logins.
 const INDEXER_ROUTE: [&str; 4] = ["proxy_type", "proxy_url", "proxy_port", "flaresolverrurl"];
+
+/// Where the logins go that Jackett has or gets later, and whether another web page can use its API.
+const ACCESS: [&str; 7] = [
+    "baseurloverride",
+    "cors",
+    "flaresolverrurl",
+    "omdburl",
+    "proxy_port",
+    "proxy_type",
+    "proxy_url",
+];
+
+fn changes_access(name: &str) -> bool {
+    ACCESS.contains(&name)
+}
 
 /// The texts of an indexer that are known to hold no login. Everything else counts as a secret, because Jackett has the
 /// same type for a password, and each site has its own words.
@@ -320,17 +335,18 @@ impl JackettLive {
         if !left_out.is_empty() {
             let mut change = Change::new(AREA, AREA, Action::Skip).skipped(Reason::SecretNeeded);
             change.fields = left_out;
+            change.changes_access = change.fields.iter().any(|name| changes_access(name));
             change.warn(
                 "Jackett has a secret for the old address, or none at all. Change this in Jackett",
             );
             plan.changes.push(change);
         }
         let route = self.plan_route(&mut found.changed, plan);
-        if !found.changed.is_empty() {
-            let mut change = Change::update(AREA, AREA, found.changed);
+        let mut changes = split(AREA, AREA, found.changed, runs_program, changes_access);
+        if let Some(change) = changes.iter_mut().find(|change| change.changes_access) {
             change.warnings.extend(route);
-            plan.changes.push(change);
         }
+        plan.changes.extend(changes);
         Ok(())
     }
 
@@ -360,6 +376,7 @@ impl JackettLive {
             changed.remove(name);
             change.fields.push(name.to_owned());
         }
+        change.changes_access = true;
         change.warn(format!(
             "The logins of {count} indexers would go through the new address. Change this in Jackett"
         ));

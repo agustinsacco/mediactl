@@ -44,6 +44,13 @@ impl Run {
         self.error()["kind"].as_str().unwrap().to_owned()
     }
 
+    pub fn message(&self) -> String {
+        self.error()["message"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned()
+    }
+
     pub fn hint(&self) -> String {
         self.error()["hint"].as_str().unwrap_or_default().to_owned()
     }

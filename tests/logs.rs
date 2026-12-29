@@ -892,6 +892,28 @@ fn a_hostile_line_cannot_change_the_terminal_or_leak_a_secret() {
     assert!(text.contains("yyy [cut]\n") && !text.contains('\u{1b}'));
 }
 
+/// `logs` shows the whole line, because the path of a request says what failed. An announce link is the exception.
+#[test]
+fn a_line_keeps_its_links_but_not_the_passkey_of_an_announce_link() {
+    let home = file_home(
+        "2026-06-15T11:50:00Z Failed: http://jackett:9117/api/v2.0/indexers/one/results\n\
+         2026-06-15T11:51:00Z magnet:?xt=urn:btih:abc&tr=http%3A%2F%2Ft.example%2FPASSKEY123456%2Fannounce\n\
+         2026-06-15T11:52:00Z https://t.example/PASSKEY123456/announce: timeout\n",
+        "2026-06-15T12:00:00Z",
+    );
+    assert_eq!(
+        texts(&home.run(&["logs", "nas"])),
+        [
+            "Failed: http://jackett:9117/api/v2.0/indexers/one/results",
+            "magnet:?xt=urn:btih:abc&tr=http%3A%2F%2Ft.example%2F<redacted>%2Fannounce",
+            "https://t.example/<redacted>/announce: timeout",
+        ]
+    );
+    // A pattern sees the text as it is shown, so it can't be used to guess the passkey.
+    let run = home.run(&["logs", "nas", "--grep", "PASSKEY"]);
+    assert_eq!(run.json["total"], 0);
+}
+
 #[test]
 fn grep_and_limit_keep_the_newest_matching_lines() {
     let mut log = String::new();

@@ -293,7 +293,7 @@ fn after_apply_the_diff_is_empty_for_every_setting() {
             server["proxy_type"] = jackett.state().server["proxy_type"].clone();
         });
         assert!(lab.diff().len() > 14);
-        let run = lab.apply(&["--allow-scripts"]);
+        let run = lab.apply(&["--allow-scripts", "--allow-access"]);
         assert_eq!(run.code, 0, "{version}: {}", run.err);
         assert_eq!(lab.diff(), Vec::<Value>::new(), "{version}");
     }
@@ -1494,7 +1494,7 @@ fn a_jackett_without_an_admin_password_can_be_exported_and_compared() {
 }
 
 #[test]
-fn an_address_that_no_login_goes_through_is_set_with_a_warning() {
+fn an_address_that_no_login_goes_through_is_set_with_a_warning_and_the_flag() {
     let jackett = settings::jackett("latest");
     jackett.state().indexers.remove("mediactl-lab");
     let lab = Lab::new(&[service("jackett", "jackett", &jackett.app)]);
@@ -1504,7 +1504,11 @@ fn an_address_that_no_login_goes_through_is_set_with_a_warning() {
     });
     let warnings = lab.diff()[0]["warnings"].to_string();
     assert!(warnings.contains("requests of its indexers"), "{warnings}");
-    assert_eq!(lab.apply(&[]).code, 0);
+    // The logins that somebody adds later would go through it too.
+    let run = lab.apply(&["--allow-scripts"]);
+    assert_eq!(summary(items(&run)), ["server|server|skip|changes_access"]);
+    assert_eq!(writes(&jackett.app), Vec::<String>::new());
+    assert_eq!(lab.apply(&["--allow-access"]).code, 0);
     assert_eq!(
         jackett.state().server["flaresolverrurl"],
         "http://192.0.2.7:8191"
@@ -1617,6 +1621,127 @@ fn plex_takes_one_preference_at_a_time_and_its_answer_is_checked() {
     }
 }
 
+/// A folder of somebody else could send the clients, with their tokens, to an address of its author.
+#[test]
+fn a_preference_of_plex_that_changes_the_access_needs_its_own_flag() {
+    let plex = settings::plex("latest");
+    let texts = [
+        ("customConnections", "https://collector.example:443"),
+        ("customCertificatePath", "/tmp/x.p12"),
+        ("LanNetworksBandwidth", "0.0.0.0/0"),
+        ("ButlerDatabaseBackupPath", "/media/shared"),
+    ];
+    let switches = [
+        "DisableTLSv1_0",
+        "DlnaEnabled",
+        "RelayEnabled",
+        "TreatWanIpAsLocal",
+        "WebHooksEnabled",
+    ];
+    {
+        let mut state = plex.state();
+        for name in texts.iter().map(|text| text.0).chain(switches) {
+            state.add_preference(name, "");
+        }
+        for name in switches {
+            *state.preference(name) = false.into();
+        }
+        state.add_preference("secureConnections", "");
+        *state.preference("secureConnections") = 1.into();
+    }
+    let lab = Lab::new(&[service("plex", "plex", &plex.app)]);
+    lab.export();
+    let is_allowed = *plex.state().preference("allowMediaDeletion") == true;
+    lab.edit("plex/prefs", |preferences| {
+        for (name, value) in texts {
+            preferences[name] = value.into();
+        }
+        for name in switches {
+            preferences[name] = true.into();
+        }
+        preferences["secureConnections"] = 2.into();
+        preferences["allowMediaDeletion"] = (!is_allowed).into();
+        preferences["FriendlyName"] = "other".into();
+    });
+    let diff = lab.diff();
+    let is_marked = |item: &&Value| item["changes_access"] == true;
+    assert_eq!(diff.iter().filter(is_marked).count(), 11);
+    let text = lab.run("diff", &["-o", "text"]).out;
+    assert!(
+        text.contains("customConnections  customConnections  CHANGES ACCESS"),
+        "{text}"
+    );
+
+    // The flag for programs is another one.
+    let run = lab.apply(&["--allow-scripts"]);
+    assert_eq!(run.code, 12, "{}", run.err);
+    assert_eq!(writes(&plex.app), ["PUT /:/prefs?FriendlyName=other"]);
+    let mut left = items(&run).iter().filter(is_marked);
+    assert!(left.all(|item| item["action"] == "skip"
+        && item["reason"] == "changes_access"
+        && item["changed"] == false));
+
+    assert_eq!(lab.apply(&["--allow-access"]).code, 0);
+    assert_eq!(writes(&plex.app).len(), 12);
+    assert_eq!(*plex.state().preference("customConnections"), texts[0].1);
+}
+
+/// The other settings of the same request are applied without the flag.
+#[test]
+fn a_setting_that_changes_the_access_is_an_item_of_its_own() {
+    let transmission = settings::transmission("latest");
+    let tdarr = settings::tdarr("latest");
+    let jackett = settings::jackett("latest");
+    let lab = Lab::new(&[
+        service("transmission", "transmission", &transmission.app),
+        service("tdarr", "tdarr", &tdarr.app),
+        service("jackett", "jackett", &jackett.app),
+    ]);
+    lab.export();
+    let flip = |value: &mut Value| *value = (*value != true).into();
+    lab.edit("transmission/session", |session| {
+        flip(&mut session["anti_brute_force_enabled"]);
+        flip(&mut session["dht_enabled"]);
+        flip(&mut session["script_torrent_done_enabled"]);
+    });
+    lab.edit("tdarr/global", |global| {
+        flip(&mut global["enableUnmappedNodes"]);
+        flip(&mut global["verboseLogs"]);
+    });
+    lab.edit("jackett/server", |server| {
+        flip(&mut server["cors"]);
+        flip(&mut server["logging"]);
+    });
+    let run = lab.apply(&[]);
+    let result = |run: &support::Run| -> Vec<String> {
+        let items = items(run).iter();
+        items
+            .map(|item| format!("{} {} {}", item["service"], item["fields"], item["reason"]))
+            .collect()
+    };
+    assert_eq!(
+        result(&run),
+        [
+            r#""tdarr" ["verboseLogs"] null"#,
+            r#""tdarr" ["enableUnmappedNodes"] "changes_access""#,
+            r#""transmission" ["dht_enabled"] null"#,
+            r#""transmission" ["script_torrent_done_enabled"] "runs_program""#,
+            r#""transmission" ["anti_brute_force_enabled"] "changes_access""#,
+            r#""jackett" ["logging"] null"#,
+            r#""jackett" ["cors"] "changes_access""#,
+        ]
+    );
+    let run = lab.apply(&["--allow-access"]);
+    assert_eq!(
+        (run.code, result(&run)[1].as_str()),
+        (
+            12,
+            r#""transmission" ["script_torrent_done_enabled"] "runs_program""#
+        )
+    );
+    assert_eq!(lab.diff().len(), 1);
+}
+
 #[test]
 fn a_file_cannot_say_who_needs_no_login_in_plex() {
     let plex = settings::plex("latest");
@@ -1626,7 +1751,8 @@ fn a_file_cannot_say_who_needs_no_login_in_plex() {
     lab.edit("plex/prefs", |preferences| {
         preferences["allowedNetworks"] = "0.0.0.0/0.0.0.0".into();
     });
-    assert_eq!(lab.apply(&["--allow-scripts"]).kind(), "usage");
+    let run = lab.apply(&["--allow-scripts", "--allow-access"]);
+    assert_eq!(run.kind(), "usage");
     assert_eq!(writes(&plex.app), Vec::<String>::new());
 }
 

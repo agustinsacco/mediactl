@@ -19,7 +19,7 @@ use super::value::{
 };
 use super::{
     Action, Change, Exported, Files, Plan, Reason, arr_profile, bad_file, object, only_in_app,
-    repeated, split_programs, unknown_settings,
+    repeated, runs_program, split, unknown_settings,
 };
 use crate::adapters::adapter;
 use crate::adapters::arr::ArrClient;
@@ -467,8 +467,9 @@ impl ArrLive {
             change.fields = found.missing_secrets;
             plan.changes.push(change);
         }
+        // The settings of its own login and its certificates are in none of the areas.
         plan.changes
-            .extend(split_programs(area, area, found.changed));
+            .extend(split(area, area, found.changed, runs_program, |_| false));
         Ok(())
     }
 
@@ -648,5 +649,5 @@ fn is_program(item: &Item) -> bool {
     let kinds = KIND_NAMES
         .iter()
         .filter_map(|name| item.get(*name)?.as_str());
-    kinds.into_iter().any(super::runs_program)
+    kinds.into_iter().any(runs_program)
 }

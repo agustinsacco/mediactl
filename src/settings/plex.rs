@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json};
 use super::value::{compare, hidden, is_empty, is_marker};
 use super::{
     Action, Change, Exported, Files, Plan, Reason, STATE_COMMAND, Sent, Target, after_write,
-    bad_file, object, objects, only_in_app, read_back, repeated, runs_program, text,
+    bad_file, object, objects, only_in_app, read_back, repeated, runs_program, split, text,
     unknown_settings,
 };
 use crate::adapters::plex::{PlexClient, container};
@@ -22,6 +22,36 @@ const SECTIONS: &str = "/library/sections";
 
 /// Who is in one of these networks needs no login. A file must not say that.
 const NETWORKS_WITHOUT_LOGIN: &str = "allowedNetworks";
+
+/// Where Plex sends its clients, how they connect, and what they may do without a login or from outside. Clients send
+/// their tokens to each address of `customConnections`. The versions that were seen hide those from `allowedHttpOrigins`
+/// on, so there no file can set them.
+const ACCESS: [&str; 20] = [
+    "allowMediaDeletion",
+    "ButlerDatabaseBackupPath",
+    "customConnections",
+    "DisableTLSv1_0",
+    "DlnaEnabled",
+    "LanNetworksBandwidth",
+    "RelayEnabled",
+    "secureConnections",
+    "TreatWanIpAsLocal",
+    "WebHooksEnabled",
+    "allowedHttpOrigins",
+    "allowMediaDeletionLanOnly",
+    "ConfigurationUrl",
+    "enableLocalSecurity",
+    "EnablePinAuth",
+    "LogTokensForDebug",
+    "ManualPortMappingMode",
+    "MediaServerManagerAllowHttp",
+    "PlexWebAuthUrl",
+    "PlexWebDesktopUrl",
+];
+
+fn changes_access(name: &str) -> bool {
+    ACCESS.contains(&name) || name.starts_with("customCertificate")
+}
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Preference {
@@ -196,15 +226,16 @@ impl PlexLive {
             plan.warnings
                 .extend(unknown_settings("prefs", &found.unknown));
             for name in &found.missing_secrets {
-                plan.changes
-                    .push(Change::new("prefs", name, Action::Skip).skipped(Reason::SecretNeeded));
+                let mut change =
+                    Change::new("prefs", name, Action::Skip).skipped(Reason::SecretNeeded);
+                change.changes_access = changes_access(name);
+                plan.changes.push(change);
             }
             for (name, value) in found.changed {
-                let is_program = runs_program(&name);
-                let mut change =
-                    Change::update("prefs", &name, Map::from_iter([(name.clone(), value)]));
-                change.runs_program = is_program;
-                plan.changes.push(change);
+                // Each is a request of its own.
+                let changed = Map::from_iter([(name.clone(), value)]);
+                plan.changes
+                    .extend(split("prefs", &name, changed, runs_program, changes_access));
             }
         }
         if let Some(content) = files.get("libraries") {
@@ -314,5 +345,27 @@ impl Target for PlexSettings {
             .map(|(name, value)| (name.clone(), hidden(name, value)))
             .collect();
         read_back(App::Plex, &wanted, &before, &self.live.shown_preferences())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The recordings name the preferences that Plex hides. A preference that is on the list and that a new Plex shows is
+    /// then no surprise.
+    #[test]
+    fn the_preferences_that_change_the_access_are_known_to_plex() {
+        let facts: Value =
+            serde_json::from_str(include_str!("../../tests/fixtures/plex/latest/facts.json"))
+                .unwrap();
+        let hidden = facts["prefs_summary"]["hidden"].as_array().unwrap();
+        for name in &ACCESS[10..] {
+            assert!(hidden.iter().any(|id| id == name), "{name}");
+        }
+        for name in ["customCertificateKey", "customCertificateDomain"] {
+            assert!(changes_access(name), "{name}");
+        }
+        assert!(!changes_access("FriendlyName"));
     }
 }

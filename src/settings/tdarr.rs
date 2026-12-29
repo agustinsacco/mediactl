@@ -8,8 +8,8 @@ use serde_json::{Map, Value, json};
 use super::value::{compare, hidden, holds_marker, is_empty, restored};
 use super::{
     Action, Change, Exported, Files, Plan, Reason, STATE_COMMAND, Sent, Target, after_write,
-    bad_file, object, objects, only_in_app, read_back, repeated, runs_program, split_by,
-    split_programs, text, unknown_settings,
+    bad_file, object, objects, only_in_app, read_back, repeated, runs_program, split, text,
+    unknown_settings,
 };
 use crate::adapters::tdarr::TdarrClient;
 use crate::core::app::App;
@@ -43,6 +43,9 @@ const NOT_GLOBAL_SETTINGS: &[&str] = &[
     // Without it everybody can use the server. A file must not do that.
     "localAuth",
 ];
+
+/// The server then sends the files of the libraries to a node that can't read them itself.
+const UNMAPPED_NODES: &str = "enableUnmappedNodes";
 
 const NOT_LIBRARY_SETTINGS: &[&str] = &[
     "createdAt",
@@ -213,8 +216,14 @@ impl TdarrLive {
                 change.fields = missing;
                 plan.changes.push(change);
             }
-            plan.changes
-                .extend(split_programs("global", "global", open));
+            let changes_access = |name: &str| name == UNMAPPED_NODES;
+            plan.changes.extend(split(
+                "global",
+                "global",
+                open,
+                runs_program,
+                changes_access,
+            ));
         }
         if let Some(content) = files.get("libraries") {
             let libraries = objects("libraries", content)?;
@@ -295,7 +304,7 @@ impl TdarrLive {
         }
         if is_known && found.missing_secrets.is_empty() {
             plan.changes
-                .extend(split_by(AREA, id, found.changed, is_encoding));
+                .extend(split(AREA, id, found.changed, is_encoding, |_| false));
             return Ok(());
         }
         let mut change = Change::update(AREA, id, found.changed);

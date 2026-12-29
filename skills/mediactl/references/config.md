@@ -34,7 +34,7 @@ A secret is read from the first of these that is there:
 
 | Form in the config | Meaning |
 |---|---|
-| `{ env = "NAME" }` | An environment variable |
+| `{ env = "NAME" }` | An environment variable. Checks and log commands do not get this variable |
 | `{ file = "/path" }` | A file. A relative path starts at the directory of the config |
 | `{ command = ["program", "argument"] }` | The output of a program. There is no shell |
 

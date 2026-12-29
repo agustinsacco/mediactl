@@ -11,6 +11,8 @@ use super::{ArrClient, RootFolder};
 use crate::core::config::Service;
 use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::http::Method;
+use crate::core::output::{app_names, app_words};
+use crate::core::redact::Redactor;
 
 /// A movie of the library, or of a lookup.
 #[derive(Debug, Clone, Deserialize)]
@@ -323,6 +325,7 @@ impl ArrClient {
                     defaults.profile.as_deref(),
                     "defaults.profile",
                 ),
+                self.redactor(),
             )?,
             root_folder: choose_root(
                 paths,
@@ -332,6 +335,7 @@ impl ArrClient {
                     defaults.root_folder.as_deref(),
                     "defaults.root_folder",
                 ),
+                self.redactor(),
             )?,
         })
     }
@@ -493,18 +497,22 @@ impl<'a> Wanted<'a> {
                 .with_hint("Add one in the settings of the app.")),
             (Some(_), false) => Err(Error::new(
                 ErrorKind::InputRequired,
-                format!("There is more than one {what}, and none was chosen"),
+                format!("There is more than one {what}, and none was chosen. The app has: {shown}"),
             )
-            .with_hint(format!("Add {} with one of: {shown}", self.flag))),
+            .with_hint(format!("Choose one of them, and add it with {}", self.flag))),
         }
     }
 }
 
-fn choose_profile(profiles: Vec<QualityProfile>, wanted: Wanted<'_>) -> Result<QualityProfile> {
+fn choose_profile(
+    profiles: Vec<QualityProfile>,
+    wanted: Wanted<'_>,
+    redactor: &Redactor,
+) -> Result<QualityProfile> {
     let shown = |profiles: &[QualityProfile]| {
         let shown: Vec<String> = profiles
             .iter()
-            .map(|profile| format!("{} (ID {})", profile.name, profile.id))
+            .map(|profile| format!("{} (ID {})", app_words(&profile.name, redactor), profile.id))
             .collect();
         shown.join(", ")
     };
@@ -526,21 +534,22 @@ fn choose_profile(profiles: Vec<QualityProfile>, wanted: Wanted<'_>) -> Result<Q
     match found.as_slice() {
         [only] => Ok(only.clone()),
         [] => Err(Error::usage(format!(
-            "{} names no quality profile of the app",
+            "{} names no quality profile of the app. The app has: {all}",
             wanted.place
         ))
-        .with_hint(format!("Use one of: {all}"))),
+        .with_hint("Use the name or the ID of one of them")),
         several => Err(Error::usage(format!(
-            "{} fits more than one quality profile",
-            wanted.place
+            "{} fits more than one quality profile: {}",
+            wanted.place,
+            shown(several)
         ))
-        .with_hint(format!("Use the ID of one of: {}", shown(several)))),
+        .with_hint("Use the ID of one of them")),
     }
 }
 
 /// The oldest versions accept a folder that they do not know, so it is checked here.
-fn choose_root(paths: Vec<String>, wanted: Wanted<'_>) -> Result<String> {
-    let all = paths.join(", ");
+fn choose_root(paths: Vec<String>, wanted: Wanted<'_>, redactor: &Redactor) -> Result<String> {
+    let all = app_names(paths.iter().map(String::as_str), redactor);
     let Some(text) = wanted.text else {
         return wanted.only(paths, "root folder", &all);
     };
@@ -549,8 +558,11 @@ fn choose_root(paths: Vec<String>, wanted: Wanted<'_>) -> Result<String> {
         .into_iter()
         .find(|path| plain(path) == plain(text))
         .ok_or_else(|| {
-            Error::usage(format!("{} is no root folder of the app", wanted.place))
-                .with_hint(format!("Use one of: {all}"))
+            Error::usage(format!(
+                "{} is no root folder of the app. The app has: {all}",
+                wanted.place
+            ))
+            .with_hint("Use one of them")
         })
 }
 
@@ -569,6 +581,7 @@ mod tests {
         choose_profile(
             profiles,
             Wanted::new(wanted, "--profile", None, "defaults.profile"),
+            &Redactor::new(),
         )
         .map(|profile| profile.id)
     }
@@ -583,8 +596,8 @@ mod tests {
         let error = profile(None, &two).unwrap_err();
         assert_eq!(error.kind, ErrorKind::InputRequired);
         assert_eq!(
-            error.hint.unwrap(),
-            "Add --profile with one of: Any (ID 1), HD-1080p (ID 4)"
+            error.message,
+            "There is more than one quality profile, and none was chosen. The app has: Any (ID 1), HD-1080p (ID 4)"
         );
         assert_eq!(
             profile(Some("HD"), &two).unwrap_err().kind,
@@ -605,7 +618,7 @@ mod tests {
         ] {
             let error = profile(Some(wanted), &names).unwrap_err();
             assert_eq!(error.kind, ErrorKind::Usage, "{wanted}");
-            assert!(error.hint.unwrap().contains("(ID 2)"));
+            assert!(error.message.contains("(ID 2)"));
         }
         assert_eq!(profile(Some("Hd"), &[(1, "HD"), (2, "Hd")]), Ok(2));
     }
@@ -617,6 +630,7 @@ mod tests {
             choose_root(
                 paths,
                 Wanted::new(flag, "--root", config, "defaults.root_folder"),
+                &Redactor::new(),
             )
         };
         assert_eq!(root(Some("/b/"), Some("/a"), &["/a", "/b"]).unwrap(), "/b");

@@ -10,7 +10,7 @@ use regex::{Captures, Regex};
 use super::line::{Level, message_of, split_stamp};
 use super::reader::LogLine;
 use crate::core::app::App;
-use crate::core::output::redacted_words;
+use crate::core::output::{cut_links, redacted_words};
 
 /// A log can have more different messages than anybody reads. The rest is counted together.
 const MAX_GROUPS: usize = 1000;
@@ -20,7 +20,7 @@ const KEY_CHARACTERS: usize = 160;
 pub struct ErrorGroup {
     pub level: Level,
     /// The newest line of the group: its first line, without the time and the level. When the time is not known, it
-    /// keeps the one that the app wrote.
+    /// keeps the one that the app wrote. Of a link only the host is left.
     pub message: String,
     pub count: u64,
     pub last_at: Option<Timestamp>,
@@ -240,7 +240,8 @@ impl Groups {
         let mut indexer = indexer_of(self.app, own).map(str::to_owned);
         // `tracker1` and `tracker2` have the same key.
         let mut key = format!("{}\n{}", indexer.as_deref().unwrap_or_default(), key(own));
-        let mut message = redacted_words(shown);
+        // Before the cut: a long link would push out the reason that follows it.
+        let mut message = redacted_words(&cut_links(shown));
         if self.groups.len() >= MAX_GROUPS && !self.groups.contains_key(&key) {
             key = String::new();
             indexer = None;

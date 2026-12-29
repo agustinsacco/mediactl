@@ -4,7 +4,7 @@ use serde::Deserialize;
 
 use super::ArrClient;
 use crate::core::error::Result;
-use crate::core::output::app_words;
+use crate::core::output::{app_words, without_links};
 
 #[derive(Deserialize)]
 struct Command {
@@ -32,7 +32,8 @@ impl ArrClient {
                 let words = command.exception.or(command.message);
                 // An exception goes on with its stack trace.
                 let first = words.as_deref().unwrap_or_default().lines().next();
-                let words = app_words(first.unwrap_or_default(), self.redactor());
+                let words = without_links(first.unwrap_or_default(), self.redactor());
+                let words = app_words(&words, self.redactor());
                 CommandState::Failed(if words.is_empty() {
                     command.status
                 } else {

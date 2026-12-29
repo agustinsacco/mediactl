@@ -75,6 +75,11 @@ const RUNS_PROGRAM: Field = field(
     "boolean",
     "It makes the app run a program or load code. Apply needs --allow-scripts for it",
 );
+const CHANGES_ACCESS: Field = field(
+    "changes_access",
+    "boolean",
+    "It can weaken the access to the app, or decides where logins go. Apply needs --allow-access for it",
+);
 const REASON: Field = field(
     "reason",
     "string|null",
@@ -98,6 +103,7 @@ const DIFF_ITEM: &[Field] = &[
     ACTION,
     FIELDS,
     RUNS_PROGRAM,
+    CHANGES_ACCESS,
     REASON,
     ITEM_WARNINGS,
 ];
@@ -109,6 +115,7 @@ const APPLY_ITEM: &[Field] = &[
     ACTION,
     FIELDS,
     RUNS_PROGRAM,
+    CHANGES_ACCESS,
     REASON,
     ITEM_WARNINGS,
     CHANGED_IF_KNOWN,
@@ -156,6 +163,9 @@ struct ApplyArgs {
     /// Also apply settings that make an app run a program. Only for files that you trust
     #[arg(long)]
     allow_scripts: bool,
+    /// Also apply settings that can weaken the access to an app, or that decide where logins go. Only for files that you trust
+    #[arg(long)]
+    allow_access: bool,
 }
 
 pub fn run(args: &Args, runtime: &Runtime) -> Result<Outcome> {
@@ -174,6 +184,7 @@ fn change_item(service: &str, change: &Change) -> Value {
         "action": change.action.as_str(),
         "fields": change.fields,
         "runs_program": change.runs_program,
+        "changes_access": change.changes_access,
         "reason": change.reason.map(Reason::as_str),
         "warnings": change.warnings,
     })
@@ -190,6 +201,7 @@ fn change_text(service: &str, change: &Change) -> String {
         parts.push(line(&change.fields.join(", ")));
     }
     parts.extend(change.runs_program.then(|| "RUNS A PROGRAM".to_owned()));
+    parts.extend(change.changes_access.then(|| "CHANGES ACCESS".to_owned()));
     parts.extend(
         change
             .reason

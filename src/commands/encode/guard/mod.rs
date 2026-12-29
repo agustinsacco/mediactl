@@ -26,7 +26,8 @@ use crate::core::child::{self, ChildSpec};
 use crate::core::config::{Config, Service};
 use crate::core::error::{Error, ErrorKind, Result};
 use crate::core::files::{FileLock, directory_of};
-use crate::core::output::{Outcome, app_words, line};
+use crate::core::output::{Outcome, app_names, app_words, line};
+use crate::core::redact::Redactor;
 use crate::core::runtime::Runtime;
 
 const CPU_TIMEOUT: Duration = Duration::from_secs(30);
@@ -179,7 +180,7 @@ impl<'r, 'h> Guard<'r, 'h> {
         let plex_service = service(config, App::Plex, guard.plex.as_deref())?;
         let tdarr = TdarrClient::new(runtime, tdarr_service)?;
         let Some(node) = &guard.node else {
-            return Err(no_node(&tdarr));
+            return Err(no_node(&tdarr, &runtime.redactor));
         };
         let cpu = match (&guard.cpu_command, guard.max_cpu_percent) {
             (None, _) => None,
@@ -312,7 +313,7 @@ impl<'r, 'h> Guard<'r, 'h> {
         let config_file = self.runtime.config_file()?;
         let output = child::run(&ChildSpec {
             argv,
-            env: &self.runtime.env,
+            env: &self.runtime.child_env(),
             config_dir: directory_of(&config_file),
             timeout: CPU_TIMEOUT,
             max_output_bytes: 4096,
@@ -333,18 +334,15 @@ impl<'r, 'h> Guard<'r, 'h> {
     }
 }
 
-fn no_node(tdarr: &TdarrClient) -> Error {
+fn no_node(tdarr: &TdarrClient, redactor: &Redactor) -> Error {
     let nodes = tdarr.encode_nodes().unwrap_or_default();
-    let names: Vec<&str> = nodes.iter().map(|node| node.name.as_str()).collect();
-    let choice = if names.is_empty() {
-        "Set node below [guard] in the config to the name of a Tdarr node.".to_owned()
-    } else {
-        format!(
-            "Set node below [guard] in the config to one of: {}",
-            names.join(", ")
-        )
-    };
-    Error::not_configured("The guard does not know which node it controls").with_hint(choice)
+    let mut message = "The guard does not know which node it controls".to_owned();
+    if !nodes.is_empty() {
+        let names = app_names(nodes.iter().map(|node| node.name.as_str()), redactor);
+        message = format!("{message}. Tdarr has: {names}");
+    }
+    Error::not_configured(message)
+        .with_hint("Set node below [guard] in the config to the name of a Tdarr node")
 }
 
 struct RealWorld<'g, 'r, 'h> {

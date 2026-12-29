@@ -17,7 +17,7 @@ rpc() {
   session=$(curl -sS -D - -o /dev/null -H "@$WORK/headers/transmission" "$TRANSMISSION" | tr -d '\r' | sed -n 's/^X-Transmission-Session-Id: //Ip')
   curl -sS -H "@$WORK/headers/transmission" -H "X-Transmission-Session-Id: $session" "${json_type[@]}" --data "$1" "$TRANSMISSION"
 }
-torrents() { rpc '{"method": "torrent-get", "arguments": {"fields": ["name", "hashString", "percentDone", "totalSize"]}}'; }
+torrents() { rpc '{"method": "torrent-get", "arguments": {"fields": ["name", "hashString", "percentDone", "totalSize", "status"]}}'; }
 
 discovery() {
   look 0 discover
@@ -152,7 +152,8 @@ movies() {
   look 0 movie find 'big buck bunny'
   check "movie find finds it, and knows that it is not in the library" 'any(.items[]; .tmdb_id == 10378 and (.in_library | not))'
   refuse input_required movie add 10378
-  [[ $(error hint) == *"$profile"* ]] || fail "the hint does not list the profiles" "$(last_output)"
+  [[ $(error message) == *"$profile"* ]] || fail "the message does not list the profiles" "$(last_output)"
+  [[ $(error hint) != *"$profile"* ]] || fail "the hint holds a name of the app" "$(last_output)"
   refuse usage movie add 10378 --profile 'No such profile'
   refuse usage movie add 10378 --profile "$profile" --root /data/not-a-root
   refuse not_found movie add 999999999 --profile "$profile"
@@ -443,6 +444,9 @@ grab_other() { # APP END
   until_true 60 "$1 has $2 in its queue" in_queue "$1" "$2"
 }
 
+# Transmission checks the file of a new torrent first, and `queue` says so.
+is_checked() { torrents | jq -e 'all(.arguments.torrents[]; .status != 1 and .status != 2)'; }
+
 stuck_downloads() {
   local name id title hash
   for name in radarr sonarr; do
@@ -450,6 +454,7 @@ stuck_downloads() {
     until_true 150 "$name calls the short file stuck" is_stuck $name -SHORT
     grab_other $name -STALLED
   done
+  until_true 60 "Transmission has checked its files" is_checked
   look 0 queue
   check "both apps and Transmission are read" '[.services[] | .service] == ["radarr", "sonarr", "transmission"] and all(.services[]; .problem == null)'
   check "the short file is a blocked import" '[.items[] | select(.title | contains("-SHORT")) | .activity] | unique == ["import_blocked"]'
@@ -655,8 +660,10 @@ TOML
   look 20 check
   check "check says which one failed, and why" '(.ok | not) and ([.items[] | {name, passed, exit_code}] == [{name: "good", passed: true, exit_code: 0}, {name: "bad", passed: false, exit_code: 3}] or [.items[] | {name, passed, exit_code}] == [{name: "bad", passed: false, exit_code: 3}, {name: "good", passed: true, exit_code: 0}])'
   run 0 check good
+  # Radarr names a broken indexer for only 60 seconds after a failure, so it has to fail again.
+  run 0 indexers --service radarr
   http radarr POST $v3/command '{"name": "CheckHealth"}' >/dev/null
-  indexer_is_sick() { arr radarr health | jq -e 'any(.[]; .source | test("Indexer"))'; }
+  indexer_is_sick() { arr radarr health | jq -e 'any(.[]; .message | contains("Lab"))'; }
   until_true 90 "Radarr notices the broken indexer" indexer_is_sick
   look 20 errors
   check "errors reads every section" 'all(.sections[]; .problem == null)'
