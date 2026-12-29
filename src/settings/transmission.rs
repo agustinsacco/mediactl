@@ -5,7 +5,7 @@ use serde_json::{Map, Value, json};
 use super::value::{compare, hidden};
 use super::{
     Action, Change, Exported, Files, Plan, Reason, Sent, Target, after_write, bad_file, object,
-    read_back, split_programs, unknown_settings,
+    read_back, runs_program, split, unknown_settings,
 };
 use crate::adapters::transmission::TransmissionClient;
 use crate::core::app::App;
@@ -70,6 +70,9 @@ const SETTABLE: &[&str] = &[
     "trash_original_torrent_files",
     "utp_enabled",
 ];
+
+/// The lock after failed logins. The login itself and the list of allowed addresses can't be set over RPC.
+const ACCESS: [&str; 2] = ["anti_brute_force_enabled", "anti_brute_force_threshold"];
 
 /// Facts about the server, and keys that it takes without a change.
 const NOT_SETTABLE: &[&str] = &[
@@ -183,8 +186,14 @@ fn plan(session: &Map<String, Value>, files: &Files) -> Result<Plan> {
         change.fields = found.missing_secrets;
         plan.changes.push(change);
     }
-    plan.changes
-        .extend(split_programs(AREA, AREA, found.changed));
+    let changes_access = |name: &str| ACCESS.contains(&name);
+    plan.changes.extend(split(
+        AREA,
+        AREA,
+        found.changed,
+        runs_program,
+        changes_access,
+    ));
     Ok(plan)
 }
 

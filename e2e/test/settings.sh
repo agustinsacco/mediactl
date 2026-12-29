@@ -133,6 +133,25 @@ programs() {
   item radarr notification 'Lab script' | app "with --allow-scripts it is there" '.implementation == "CustomScript" and .onGrab'
 }
 
+plex_pref() { http plex GET /:/prefs | jq -r --arg id "$1" '.MediaContainer.Setting[] | select(.id == $id) | .value'; }
+
+access() {
+  local other=https://other.example:443
+  http plex GET /:/prefs | app "Plex shows the preferences that change the access" '[.MediaContainer.Setting[] | select(.hidden | not) | .id] as $shown | $names - $shown == []' --argjson names '[
+    "allowMediaDeletion", "ButlerDatabaseBackupPath", "customCertificateDomain", "customCertificateKey", "customCertificatePath", "customConnections",
+    "DisableTLSv1_0", "DlnaEnabled", "LanNetworksBandwidth", "RelayEnabled", "secureConnections", "TreatWanIpAsLocal", "WebHooksEnabled"]'
+  curl -sS -o /dev/null --fail -X PUT -G "$PLEX/:/prefs" --data-urlencode "customConnections=$other"
+  jackett_server '.cors |= not'
+  run 21 config diff --dir "$FILES"
+  check "diff marks what changes the access" '[.items[] | [.service, .fields[], .changes_access]] == [["plex", "customConnections", true], ["jackett", "cors", true]]'
+  run 12 config apply --dir "$FILES" --yes --allow-scripts
+  check "apply leaves it out" 'all(.items[]; .reason == "changes_access" and .changed == false) and .changed == false'
+  same "Plex still sends its clients to the other address" "$other" "$(plex_pref customConnections)"
+  run 0 config apply --dir "$FILES" --yes --allow-access
+  same "with --allow-access Plex has no other address" "" "$(plex_pref customConnections)"
+  jackett GET server/config | app "with --allow-access Jackett has the old value" '.cors == $old' --argjson old "$(jq .cors "$FILES/jackett/server.json")"
+}
+
 processing_stays_off() {
   crud LibrarySettingsJSONDB update lab-library '{"processLibrary": false, "processTranscodes": false}' >/dev/null
   run 0 config diff --dir "$FILES" --service tdarr
@@ -176,7 +195,7 @@ fresh_setup() {
 
 # Plex answers before it can create a library, and says so. Then nothing is changed, and a person tries again.
 plex_applies() {
-  invoke config apply --dir "$FILES" --service plex --yes
+  invoke config apply --dir "$FILES" --service plex --yes --allow-access
   [ "$CODE" = 0 ] || { grep -q 'still starting up' "$OUT" "$ERR" || fail "apply to Plex ended with $CODE" "$(last_output)"; return 1; }
 }
 
@@ -184,7 +203,7 @@ fresh_apply() {
   look 21 config diff --dir "$FILES"
   check "everything is new" '[.items[] | select(.action == "create")] | length > 10'
   until_true 300 "Plex takes its settings" plex_applies
-  invoke config apply --dir "$FILES" --yes --allow-scripts
+  invoke config apply --dir "$FILES" --yes --allow-scripts --allow-access
   [ "$CODE" = 12 ] || fail "apply to a fresh stack ended with $CODE" "$(last_output)"
   check "no item failed for another reason than a missing secret or a failed test" \
     '[.items[] | select(.changed | not) | select(.reason | IN("secret_needed", "stored_credentials") | not)] == []'
@@ -213,7 +232,7 @@ fresh_rest() {
   # Radarr remembers what it saw at the failed test until it restarts. See docs/app-notes.md.
   compose restart radarr >/dev/null 2>&1
   wait_for 90 "Radarr is back" arr radarr system/status
-  invoke config apply --dir "$FILES" --yes --allow-scripts
+  invoke config apply --dir "$FILES" --yes --allow-scripts --allow-access
   check "the indexers that use Jackett work now" '[.items[] | select(.item == "Lab through Jackett") | [.service, .changed, .problem.message]] == [["radarr", true, null], ["sonarr", true, null]]'
   for name in radarr sonarr; do
     http $name POST $v3/indexer/testall | app "$name searches through Jackett" 'length == 1 and all(.[]; .isValid)'
@@ -228,6 +247,7 @@ part "export" export_all
 part "changes by hand" changed_by_hand
 part "diff and apply" diff_and_apply
 part "settings that run a program" programs
+part "settings that change the access" access
 part "processing in Tdarr" processing_stays_off
 part "a secret in a file" plain_secret
 fresh_stack

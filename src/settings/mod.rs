@@ -83,6 +83,7 @@ pub enum Reason {
     SecretNeeded,
     StoredCredentials,
     RunsProgram,
+    ChangesAccess,
     DifferentType,
     UnsupportedChange,
     UnknownItem,
@@ -96,6 +97,7 @@ impl Reason {
         "secret_needed",
         "stored_credentials",
         "runs_program",
+        "changes_access",
         "different_type",
         "unsupported_change",
         "unknown_item",
@@ -110,6 +112,7 @@ impl Reason {
             Self::SecretNeeded => "secret_needed",
             Self::StoredCredentials => "stored_credentials",
             Self::RunsProgram => "runs_program",
+            Self::ChangesAccess => "changes_access",
             Self::DifferentType => "different_type",
             Self::UnsupportedChange => "unsupported_change",
             Self::UnknownItem => "unknown_item",
@@ -129,6 +132,8 @@ pub struct Change {
     /// The settings that change. Empty for a new item.
     pub fields: Vec<String>,
     pub runs_program: bool,
+    /// It weakens the access to the app, or decides where logins go.
+    pub changes_access: bool,
     pub reason: Option<Reason>,
     pub warnings: Vec<String>,
     /// The ID in the app, for an item whose name can change with its content.
@@ -147,6 +152,7 @@ impl Change {
             action,
             fields: Vec::new(),
             runs_program: false,
+            changes_access: false,
             reason: None,
             warnings: Vec::new(),
             id: None,
@@ -255,28 +261,34 @@ fn runs_program(name: &str) -> bool {
         || matches!(name, "communityPluginRepo" | "pluginPinnedSha")
 }
 
-/// One change for the ordinary settings and one for those that run a program, so each can be left out alone.
-fn split_programs(area: &str, item: &str, changed: Map<String, Value>) -> Vec<Change> {
-    split_by(area, item, changed, runs_program)
-}
-
-fn split_by(
+/// One change for the ordinary settings, one for those that run a program and one for those that change the access, so
+/// each can be left out alone.
+fn split(
     area: &str,
     item: &str,
     changed: Map<String, Value>,
     runs_program: impl Fn(&str) -> bool,
+    changes_access: impl Fn(&str) -> bool,
 ) -> Vec<Change> {
-    let (programs, ordinary): (Map<_, _>, Map<_, _>) = changed
+    let (programs, others): (Map<_, _>, Map<_, _>) = changed
         .into_iter()
         .partition(|(name, _)| runs_program(name));
-    [(ordinary, false), (programs, true)]
+    let (access, ordinary): (Map<_, _>, Map<_, _>) = others
         .into_iter()
-        .filter(|(fields, _)| !fields.is_empty())
-        .map(|(fields, is_program)| Change {
-            runs_program: is_program,
-            ..Change::update(area, item, fields)
-        })
-        .collect()
+        .partition(|(name, _)| changes_access(name));
+    [
+        (ordinary, false, false),
+        (programs, true, false),
+        (access, false, true),
+    ]
+    .into_iter()
+    .filter(|(fields, ..)| !fields.is_empty())
+    .map(|(fields, runs_program, changes_access)| Change {
+        runs_program,
+        changes_access,
+        ..Change::update(area, item, fields)
+    })
+    .collect()
 }
 
 /// Compares what the app has after a write with what was sent. These apps say "success" and keep the old value of a
