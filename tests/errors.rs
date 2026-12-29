@@ -605,10 +605,10 @@ fn no_section_shows_the_secret_of_another_service() {
 #[test]
 fn a_link_has_only_its_host_in_health_and_log_messages_and_in_the_warnings_of_status() {
     const LINKS: &str = "magnet:?xt=urn:btih:abc&tr=http://t.example/PASSKEY123456/announce or https://t.example/rss/PASSKEY123456?x=1";
-    let long = "x/".repeat(200);
+    let deep_path = "x/".repeat(200);
     let log = [json!({
         "time": "2026-12-27T23:00:00Z", "level": "error", "logger": "RssSync",
-        "message": format!("Failed: {LINKS} and http://t.example/{long} because it is down")
+        "message": format!("Failed: {LINKS} and http://t.example/{deep_path} because it is down")
     })];
     let radarr = FakeApp::start(move |request| match request.path() {
         "/api/v3/system/status" => Reply::json(&json!({"version": "5.0", "appName": "Radarr"})),
