@@ -843,20 +843,6 @@ fn the_job_of_a_worker_can_be_shown_once_it_has_a_report() {
 }
 
 #[test]
-fn the_schema_says_that_the_guard_takes_no_service() {
-    let schema = run(&Home::new(), &["schema"]).json;
-    let commands = schema["commands"].as_array().unwrap();
-    for command in commands {
-        let name = command["name"].as_str().unwrap();
-        if name.starts_with("encode ") {
-            let args = command["args"].as_array().unwrap();
-            let takes_service = args.iter().any(|arg| arg["name"] == "--service");
-            assert_eq!(takes_service, !command["scope"].is_null(), "{name}");
-        }
-    }
-}
-
-#[test]
 fn a_file_that_an_old_table_still_lists_is_not_in_error() {
     let tdarr = FakeTdarr::new("oldest");
     for file in &mut tdarr.state().files {

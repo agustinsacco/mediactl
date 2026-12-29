@@ -77,7 +77,10 @@ SIGINT ends mediactl with exit code 130, SIGTERM with 143, SIGHUP (the terminal 
 - `completions` and `skill show` give a text for another program. They print it as plain text in a pipe too, unless `--json` or `--output json` is given, so `source <(mediactl completions bash)` works. `MEDIACTL_OUTPUT` does not change that. Their errors have the usual format. The metadata marks such a command, and `schema` shows it as `piped_output: "text"`.
 - stdout holds only the result. Notes and progress go to stderr.
 - JSON: `snake_case` names, times as RFC 3339 UTC, sizes in bytes with a `_bytes` suffix, durations with a `_seconds` suffix, ratios from 0 to 1. A missing value is `null`, not absent.
-- Lists are `{"items": [...], "total": N, "truncated": bool}`. `total` counts matches before the limit. Every command that can return many items has `--limit`. `status`, `doctor`, `discover` and `secret list` have none, because the config and the machine bound them.
+- Lists are `{"items": [...], "total": N, "truncated": bool}`. `total` counts matches before the limit. Every command that can return many items has `--limit`. A list that something else keeps short has none, and a test compares the schema with this list:
+  - The services, checks and secrets in the config, or what runs on the machine: `status`, `doctor`, `check`, `secret list`, `discover`, `config export`.
+  - What one app has only a few of: `indexers`, `plex sessions`, `plex scan` (libraries), `plex access` (users, each with at most 20 addresses and items).
+  - What must be shown in full, because each item was a change: `config apply`. `config diff` shows the same items before, with a limit.
 - A command that changes something returns `"changed"`: `true` when at least one part is known to have changed, `null` when none is and one was sent without a clear answer, else `false`. The parts of a result follow the same rule. `null` can only be there where the schema says `boolean|null`: elsewhere the command fails with `unknown_outcome`.
 - An error in JSON mode is one line, the last line of stderr: `{"error":{"kind","message","hint"}}`.
 - Text: one item per line, `key=value` facts, two-space columns, no colour, no box drawing. Control characters are removed, also bidirectional overrides, and before secrets are hidden, because one of them can split a secret. The words of an app in a message are one line of at most 300 characters.
@@ -97,8 +100,9 @@ A command gets a `&Runtime`: environment, config, output format, redactor, stdin
 
 Each command declares a scope in its metadata. `--service` is an option of the command, not a global one.
 
-- **`one(type)`**: movie, show, plex, encode (except guard, whose services are in `[guard]`), torrents, queue retry, queue import, logs, api, secret set. `--service NAME`, else the only service of that type, else the one with `default = true`, else `usage` with the names. A name of another type is `usage`.
+- **`one(type)`**: movie, show, plex, encode (except guard, whose services are in `[guard]`), torrents, queue retry, queue import, logs, api, secret set, secret rm. `--service NAME`, else the only service of that type, else the one with `default = true`, else `usage` with the names. A name of another type is `usage`.
 - **`many(types)`**: status, errors, doctor, queue, history, indexers, config. Every configured service of those types, or only the named ones; `--service` may repeat.
+- **none**: every other command has no choice of a service, and `scope` in the schema is `null`. `secret list` always shows the secrets of all services.
 
 In `status` and `doctor`, each item is a service, with `problem: null | {kind,message,hint}`. `errors` has `sections` instead, see below. The other `many` commands add `"services": [{"service","type","problem"}]` to the list, and every item has `service`. They exit 0 when at least one selected service answered. When all failed, they fail with the first one's kind, but an `unknown_outcome` goes before the others: `unreachable` says that nothing was sent. `plex scan`, `encode pause`, `encode resume` and the guard follow the same rule for their parts. `status`, `doctor` and `errors` are reports: they never fail because a service is down.
 

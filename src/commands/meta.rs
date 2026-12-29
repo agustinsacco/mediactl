@@ -1,6 +1,7 @@
 //! What a command promises to programs. `mediactl schema` combines it with the clap definition.
 
 use crate::core::app::App;
+use crate::logs::ZoneSource;
 
 #[derive(Debug, Clone, Copy)]
 pub struct CommandMeta {
@@ -20,7 +21,7 @@ pub struct CommandMeta {
 /// Which services a command works on. See "Service selection" in the design.
 #[derive(Debug, Clone, Copy)]
 pub enum Scope {
-    /// It uses no service.
+    /// The caller chooses no service. The command uses none, or all that it needs.
     None,
     One(&'static [App]),
     Many(&'static [App]),
@@ -90,7 +91,7 @@ pub const TIME_ZONE_SOURCE: Field = field(
     "string|null",
     "Where the zone of the log times comes from. derived: worked out from a local time of the app, so lines from before a change of daylight saving time are one hour off. null: not known",
 )
-.one_of(&["source", "config", "derived"]);
+.one_of(ZoneSource::NAMES);
 pub const SINCE_APPLIED: Field = field(
     "since_applied",
     "boolean",
