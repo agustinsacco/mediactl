@@ -4,6 +4,7 @@
 # Options (environment variables):
 #   MEDIACTL_VERSION       a version such as 0.1.0. Default: the latest release
 #   MEDIACTL_INSTALL_DIR   default: ~/.local/bin
+#   MEDIACTL_BASE_URL      another place with the files of a release: https:// or file://
 set -eu
 
 # Everything is in a function, so a download that stops halfway runs nothing.
@@ -25,18 +26,28 @@ main() {
   if [ "$os" = macos ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" = 1 ]; then arch=arm64; fi
 
   if [ -n "${MEDIACTL_VERSION:-}" ]; then
-    base=${MEDIACTL_BASE_URL:-$repo/download/v${MEDIACTL_VERSION#v}}
+    version=${MEDIACTL_VERSION#v}
+    # It becomes a part of the address. A slash could lead to a release of somebody else, and its checksum would fit.
+    case $version in
+      '' | [!0-9]* | *[!0-9A-Za-z.+-]*) fail "MEDIACTL_VERSION is not a version such as 0.1.0" ;;
+    esac
+    base=$repo/download/v$version
   else
-    base=${MEDIACTL_BASE_URL:-$repo/latest/download}
+    base=$repo/latest/download
   fi
+  base=${MEDIACTL_BASE_URL:-$base}
+  case $base in
+    https://* | file://*) ;;
+    *) fail "MEDIACTL_BASE_URL must start with https:// or file://" ;;
+  esac
   file=mediactl-$os-$arch.tar.gz
 
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
   trap 'exit 1' HUP INT TERM
   echo "Downloading $file"
-  curl -fsSL --retry 3 -o "$tmp/$file" "$base/$file" || fail "could not download $base/$file"
-  curl -fsSL --retry 3 -o "$tmp/SHA256SUMS" "$base/SHA256SUMS" || fail "could not download the checksums"
+  download "$tmp/$file" "$base/$file" || fail "could not download $base/$file"
+  download "$tmp/SHA256SUMS" "$base/SHA256SUMS" || fail "could not download the checksums"
 
   want=$(awk -v f="$file" '$2 == f { print $1 }' "$tmp/SHA256SUMS")
   [ -n "$want" ] || fail "$file has no checksum in the release"
@@ -60,6 +71,11 @@ main() {
     *":$dir:"*) echo "Next: mediactl init" ;;
     *) echo "Add it to your PATH: export PATH=\"$dir:\$PATH\"" ;;
   esac
+}
+
+# A redirect must not leave https either.
+download() { # TARGET URL
+  curl -fsSL --proto '=https,file' --proto-redir '=https' --retry 3 -o "$1" "$2"
 }
 
 fail() {
