@@ -347,6 +347,15 @@ fn a_failure_has_its_kind_and_is_never_tried_again() {
         assert_eq!(run.kind(), kind);
         assert_eq!(run.out, "");
         assert_eq!(app.seen().len(), 1, "{kind}");
+        // No command of mediactl shows what a raw call did.
+        assert_eq!(
+            run.err.contains("Look in radarr before you try again."),
+            kind == "unknown_outcome"
+        );
+        assert_eq!(
+            run.err.contains("mediactl secret set radarr."),
+            kind == "auth"
+        );
     }
     let run = Home::with_service("radarr", "http://127.0.0.1:1", "api_key = \"abcdef\"")
         .run(&["api", "radarr", "x", "-X", "POST"]);

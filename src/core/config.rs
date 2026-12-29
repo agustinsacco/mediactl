@@ -264,8 +264,9 @@ pub fn normalize_url(text: &str) -> Result<String> {
             Error::usage("The address is not an http or https URL").with_hint(example)
         })?;
     if !url.username().is_empty() || url.password().is_some() {
-        return Err(Error::usage("Do not put a login in the URL")
-            .with_hint("Store it with: mediactl secret set <service>.<field>"));
+        return Err(Error::usage("Do not put a login in the URL").with_hint(
+            "Leave it out. `mediactl init` then shows which secrets to store, and how",
+        ));
     }
     if url.query().is_some() || url.fragment().is_some() {
         return Err(Error::usage("The address must not have a query").with_hint(example));

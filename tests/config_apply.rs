@@ -1625,6 +1625,26 @@ fn a_file_cannot_say_who_needs_no_login_in_plex() {
     assert_eq!(writes(&plex.app), Vec::<String>::new());
 }
 
+#[test]
+fn a_lost_answer_of_transmission_names_the_command_that_shows_the_settings() {
+    let transmission = settings::transmission("latest");
+    let lab = Lab::new(&[service("transmission", "transmission", &transmission.app)]);
+    lab.export();
+    lab.edit("transmission/session", |session| {
+        session["speed_limit_down"] = 900.into();
+    });
+    transmission.state().drops_writes = true;
+    let run = lab.apply(&[]);
+    let problem = &items(&run)[0]["problem"];
+    assert_eq!(problem["kind"], "unknown_outcome");
+    assert!(
+        problem["hint"]
+            .as_str()
+            .unwrap()
+            .contains("mediactl config diff")
+    );
+}
+
 /// The change was sent. "Unreachable" would say that nothing happened.
 #[test]
 fn an_app_that_is_gone_after_a_write_is_an_unknown_outcome() {

@@ -65,7 +65,7 @@ One CLI for a media stack. A user may have only some of the apps, or two of one 
 | 11 | `input_required` | Ask the user to choose or to confirm |
 | 12 | `partial` | Some of it was done. Read `changed` and `problem` in the result; `changed: null` means not known. **Do not run the same command again** before you did |
 | 13 | `rejected` | The app refused it. The message has its own words |
-| 15 | `unknown_outcome` | A change was sent and no clear answer came. **Do not send it again.** Run the command in the hint to see the state |
+| 15 | `unknown_outcome` | A change was sent and no clear answer came. **Do not send it again.** Run the command in the hint to see the state. After `api` there is none: read the state with another `api` call |
 | 20 | | The report is complete and found problems |
 | 21 | | `mediactl config diff` found differences |
 

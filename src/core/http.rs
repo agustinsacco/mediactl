@@ -200,7 +200,7 @@ impl HttpClient {
             timeout: self.timeout,
             retry_reads: self.retry_reads,
             body_limit: DEFAULT_BODY_LIMIT,
-            state_command: format!("mediactl status --service {}", self.name).into(),
+            state_command: None,
             problem: None,
         }
     }
@@ -237,7 +237,7 @@ pub struct Request<'c> {
     timeout: Duration,
     retry_reads: bool,
     body_limit: u64,
-    state_command: Cow<'static, str>,
+    state_command: Option<Cow<'static, str>>,
     problem: Option<Error>,
 }
 
@@ -311,9 +311,9 @@ impl Request<'_> {
         self
     }
 
-    /// For a write: the command that shows whether it happened.
+    /// For a write: the command that shows whether it happened. Without one, the hint sends the user to the app.
     pub fn state_command(mut self, command: impl Into<Cow<'static, str>>) -> Self {
-        self.state_command = command.into();
+        self.state_command = Some(command.into());
         self
     }
 
@@ -470,7 +470,9 @@ impl Request<'_> {
                 ErrorKind::Auth,
                 format!("{name} rejected the credential (HTTP {code})"),
             )
-            .with_hint("Check the key or login in the app, then store it again: mediactl secret set <service>.<field>"),
+            .with_hint(format!(
+                "Check the key or login in the app, then store it again: mediactl secret set {name}.<field>. `mediactl secret list` shows the fields"
+            )),
             404 => Error::new(
                 ErrorKind::NotFound,
                 format!("{name} has no such path or item (HTTP 404)"),

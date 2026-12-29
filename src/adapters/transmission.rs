@@ -69,14 +69,20 @@ impl TransmissionClient {
         })
     }
 
+    /// `state_command` shows whether it happened. A raw call has none.
     pub fn write(
         &self,
         runtime: &Runtime,
         method: &str,
         arguments: &Value,
+        state_command: Option<&'static str>,
     ) -> Result<Map<String, Value>> {
         self.call(runtime, method, arguments, &|| {
-            self.http.write(Method::POST, "")
+            let request = self.http.write(Method::POST, "");
+            match state_command {
+                Some(command) => request.state_command(command),
+                None => request,
+            }
         })
     }
 
@@ -303,7 +309,7 @@ impl Adapter for Transmission {
             ));
         }
         let client = TransmissionClient::connect(runtime, service)?;
-        let answer = client.write(runtime, call.path.trim_start_matches('/'), &arguments)?;
+        let answer = client.write(runtime, call.path.trim_start_matches('/'), &arguments, None)?;
         Ok(RawAnswer {
             content_type: Some("application/json".into()),
             body: Value::Object(answer).to_string().into_bytes(),

@@ -205,9 +205,9 @@ fn transmission_renews_an_expired_session_and_writes_once() {
         client.read(runtime, "session-get", &json!({})).unwrap();
         // The session of the first call is over now.
         client
-            .write(runtime, "torrent-start", &json!({"ids": [1]}))
+            .write(runtime, "torrent-start", &json!({"ids": [1]}), None)
             .unwrap();
-        let error = client.write(runtime, "nope", &json!({})).unwrap_err();
+        let error = client.write(runtime, "nope", &json!({}), None).unwrap_err();
         assert_eq!(error.kind, ErrorKind::Rejected);
         assert!(error.message.contains("Method not found"));
     });

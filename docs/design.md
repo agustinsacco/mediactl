@@ -63,7 +63,7 @@ One command group is one file, or one directory if it grows. A command file may 
 | `partial` | 12 | no | A command that changes several things changed only some. stdout still holds the result, with `changed` and `problem` for each item |
 | `rejected` | 13 | no | The app refused the request as invalid. `message` holds the app's own words |
 | `tls` | 14 | no | The certificate is not trusted, or is for another name |
-| `unknown_outcome` | 15 | no | A request that changes something was sent and no clear answer came. The change may have happened. `hint` names the command that shows the state |
+| `unknown_outcome` | 15 | no | A request that changes something was sent and no clear answer came. The change may have happened. `hint` names the command that shows the state, or after `api`, where no command does, the service to look in |
 
 Exit 20 (`problems_found`) is an outcome, not an error: a complete report found problems. Only `doctor`, `errors` and `check` use it. Exit 21 (`changes_pending`) is the same idea for `config diff`.
 
