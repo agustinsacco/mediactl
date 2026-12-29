@@ -195,6 +195,17 @@ mod tests {
         assert_eq!(installed.len(), FILES.len(), "{:?}", installed.keys());
     }
 
+    /// A program that another thread starts has a copy of each open file, until its `exec`.
+    #[test]
+    fn a_copy_of_the_lock_does_not_keep_it() {
+        let root = tempfile::tempdir().unwrap();
+        let owned = OwnedDirectories::open(root.path(), OWNER_FILE, is_own_skill).unwrap();
+        let _copy = owned.copy_of_the_lock().unwrap();
+        assert!(install(root.path()).is_err(), "it is held");
+        drop(owned);
+        install(root.path()).unwrap();
+    }
+
     #[test]
     fn the_next_install_repairs_a_crash() {
         let root = tempfile::tempdir().unwrap();
