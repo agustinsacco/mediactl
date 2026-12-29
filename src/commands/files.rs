@@ -5,7 +5,7 @@ use std::str::FromStr;
 use serde_json::{Value, json};
 
 use super::meta::{Field, field};
-use super::problem_text;
+use super::partly;
 use crate::adapters::arr::ArrClient;
 use crate::adapters::arr::files::{
     DeletionSettings, FileFilter, FileKind, MediaFile, OldRelease, changed_since,
@@ -169,8 +169,8 @@ pub const RELEASE: Field = field(
     "string|null",
     "The release that the file came from. It goes on the blocklist of the app. When its indexer gives no info hash, the same torrent from another indexer is not blocked. null: the app does not know it, or it held other episodes too. Then nothing is blocked",
 );
-pub const RELEASE_BLOCKED: Field = field(
-    "release_blocked",
+pub const BLOCKLISTED: Field = field(
+    "blocklisted",
     "boolean|null",
     "Whether `release` is on the blocklist now. null when that is not known",
 );
@@ -248,7 +248,7 @@ pub fn replace(
     let release = target.release.as_ref();
     // Without the block the search would take the same release again, so then it does not start.
     let blocked = release.map_or(Ok(()), |release| client.block(release));
-    let release_blocked = release.map_or(Some(false), |_| super::has_changed(&blocked));
+    let blocklisted = release.map_or(Some(false), |_| super::has_changed(&blocked));
     let is_blocked = blocked.is_ok();
     let result = blocked.and_then(|()| {
         if target.monitored && settings.unmonitors == Some(false) {
@@ -264,7 +264,7 @@ pub fn replace(
     };
     data["changed"] = true.into();
     data["deleted"] = true.into();
-    data["release_blocked"] = release_blocked.into();
+    data["blocklisted"] = blocklisted.into();
     data["search_started"] = search_started.into();
     data["command_id"] = result.as_ref().ok().copied().into();
     let text = format!(
@@ -280,20 +280,12 @@ pub fn replace(
         _ => error.with_hint(format!("Start the search: {}", target.search_command)),
     };
     data["problem"] = error.to_value();
-    let partial = Error {
-        kind: ErrorKind::Partial,
-        message: format!(
-            "The file was deleted, but {}: {}",
-            if is_blocked {
-                "the search after it did not work"
-            } else {
-                "its release was not blocked, so no search was started"
-            },
-            error.message
-        ),
-        hint: error.hint.clone(),
+    let what = if is_blocked {
+        "The file was deleted, but the search after it did not work"
+    } else {
+        "The file was deleted, but its release was not blocked, so no search was started"
     };
-    Ok(Outcome::new(data, format!("{text}\n{}", problem_text(&error))).with_error(partial))
+    Ok(partly(data, &text, what, &error))
 }
 
 /// The result before anything changed, and the same for a person.
@@ -310,7 +302,7 @@ fn describe(target: &Replacement<'_>, settings: &DeletionSettings) -> (Value, St
         ("recycle_bin", json!(settings.recycle_bin())),
         ("unmonitors", json!(settings.unmonitors)),
         ("release", json!(release.map(|release| &release.title))),
-        ("release_blocked", json!(false)),
+        ("blocklisted", json!(false)),
         ("changed", json!(false)),
         ("deleted", json!(false)),
         ("search_started", json!(false)),

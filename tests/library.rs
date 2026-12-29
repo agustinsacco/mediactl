@@ -1101,7 +1101,7 @@ fn replace_blocks_the_old_release_and_waits_for_its_own_search() {
                 let home = home(&[(app, &fake.url)]);
                 let preview = home.run(argv);
                 assert_eq!(
-                    [&preview.json["release"], &preview.json["release_blocked"]],
+                    [&preview.json["release"], &preview.json["blocklisted"]],
                     [&json!("Film.2008.CAM-LAB"), &json!(false)]
                 );
                 let clock = Clock::at("2026-06-15T12:00:00Z").with_pauses(2);
@@ -1112,7 +1112,7 @@ fn replace_blocks_the_old_release_and_waits_for_its_own_search() {
                 let run = home.run_with(&confirmed, input);
                 assert_eq!(run.code, 0, "{app} {version}: {}", run.err);
                 assert_eq!(
-                    [&run.json["release_blocked"], &run.json["command_id"]],
+                    [&run.json["blocklisted"], &run.json["command_id"]],
                     [&json!(true), &command]
                 );
                 let sent = writes(&fake);
@@ -1125,7 +1125,7 @@ fn replace_blocks_the_old_release_and_waits_for_its_own_search() {
                 let fake = start(&[1, 2, 3], true);
                 let run = home(&[(app, &fake.url)]).run(&confirmed);
                 assert_eq!(
-                    [&run.json["release"], &run.json["release_blocked"]],
+                    [&run.json["release"], &run.json["blocklisted"]],
                     [&Value::Null, &json!(false)],
                     "a season pack is not blocked for one file"
                 );
@@ -1153,7 +1153,7 @@ fn without_the_block_replace_starts_no_search() {
         let run = home(&[("radarr", &fake.url)]).run(&[REPLACE_MOVIE, &["--yes", "7"]].concat());
         assert_eq!((run.code, run.kind().as_str()), (12, "partial"));
         assert_eq!(
-            ["deleted", "release_blocked", "search_started"].map(|name| run.json[name].clone()),
+            ["deleted", "blocklisted", "search_started"].map(|name| run.json[name].clone()),
             [json!(true), blocked, json!(false)]
         );
         assert!(

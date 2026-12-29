@@ -58,11 +58,12 @@ impl Plan {
         });
     }
 
-    /// Adds an app that answered, unless the config has it already. Returns its name in the config.
-    pub fn add_found(&mut self, current: Option<&Config>, found: &Found) -> Option<String> {
-        let url = found.url.as_deref().filter(|_| found.reachable)?;
+    /// The name of an app that the config or this plan has already.
+    pub fn known_name(&self, current: Option<&Config>, found: &Found) -> Option<String> {
         let is_known = |app: App, known: &str| {
-            app == found.app && (known == url || found.also_at.iter().any(|other| other == known))
+            app == found.app
+                && (found.url.as_deref() == Some(known)
+                    || found.also_at.iter().any(|other| other == known))
         };
         let configured = current
             .map(Config::all_services)
@@ -75,15 +76,21 @@ impl Plan {
                         .iter()
                         .any(|other| is_known(service.app, other))
             });
-        if let Some(service) = configured {
-            return Some(service.name.clone());
-        }
-        if let Some(planned) = self
-            .services
-            .iter()
-            .find(|item| is_known(item.app, &item.url))
-        {
-            return Some(planned.name.clone());
+        let planned = || {
+            self.services
+                .iter()
+                .find(|item| is_known(item.app, &item.url))
+        };
+        configured
+            .map(|service| service.name.clone())
+            .or_else(|| planned().map(|item| item.name.clone()))
+    }
+
+    /// Adds an app that answered, unless the config has it already. Returns its name in the config.
+    pub fn add_found(&mut self, current: Option<&Config>, found: &Found) -> Option<String> {
+        let url = found.url.as_deref().filter(|_| found.reachable)?;
+        if let Some(name) = self.known_name(current, found) {
+            return Some(name);
         }
         let is_free = |name: &str| {
             find_service(current, name).is_none()
@@ -98,6 +105,17 @@ impl Plan {
 
     /// Points at the key file of the app for each secret that has no other source.
     pub fn use_local_keys(&mut self, runtime: &Runtime, current: Option<&Config>) -> Result<()> {
+        let references = self.local_keys(runtime, current)?;
+        self.references.extend(references);
+        Ok(())
+    }
+
+    /// The secrets without another source, each with the key file of its app that holds it.
+    pub fn local_keys(
+        &self,
+        runtime: &Runtime,
+        current: Option<&Config>,
+    ) -> Result<Vec<(String, SecretRef)>> {
         let home = runtime.env.home()?;
         let store = read_store(&runtime.config_file()?)?;
         let mut references = Vec::new();
@@ -121,15 +139,14 @@ impl Plan {
                 let label = format!("{name}.{}", key.field);
                 let has_reference = self.references.iter().any(|(other, _)| *other == label);
                 let has_value = self.secrets.iter().any(|(other, _)| *other == label);
-                let has_other = find_service(current, name)
-                    .is_some_and(|service| has_source(runtime, service, key.field, &store));
+                let service = find_service(current, name);
+                let has_other = has_source(runtime, name, service, key.field, &store);
                 if !has_reference && !has_value && !has_other {
                     references.push((label, key.reference));
                 }
             }
         }
-        self.references.extend(references);
-        Ok(())
+        Ok(references)
     }
 
     /// Checks the whole plan before the first write, so a conflict changes nothing.

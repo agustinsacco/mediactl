@@ -282,7 +282,7 @@ const REPLACED: &[Field] = &[
     files::RELEASE,
     CHANGED,
     files::DELETED,
-    files::RELEASE_BLOCKED,
+    files::BLOCKLISTED,
     files::SEARCH_STARTED,
     files::COMMAND_ID,
     PROBLEM,

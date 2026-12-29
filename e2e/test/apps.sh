@@ -410,7 +410,7 @@ replace_a_file() {
     grabbed=$(grabs $name)
     # shellcheck disable=SC2086
     run 0 $replace --yes "$id"
-    check "replace deletes and searches" '.changed and .deleted and .release_blocked and .search_started and .problem == null'
+    check "replace deletes and searches" '.changed and .deleted and .blocklisted and .search_started and .problem == null'
     arr "$name" 'blocklist?pageSize=20' | app "$name has the release on its blocklist" 'any(.records[]; .sourceTitle | contains("-LAB"))'
     word=$([ $name = radarr ] && echo MoviesSearch || echo EpisodeSearch)
     arr $name "command/$(jq .command_id "$OUT")" | app "$name searches" '.name == $name' --arg name "$word"

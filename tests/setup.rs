@@ -525,6 +525,20 @@ fn the_wizard_goes_from_nothing_to_working() {
 }
 
 #[test]
+fn the_wizard_does_not_ask_for_an_app_that_the_config_has_under_another_address() {
+    let app = apps::arr("radarr");
+    let config = format!(
+        "[services.radarr]\nurl = \"http://127.0.0.1:1\"\nalso_known_as = [\"{}\"]\napi_key = \"{RADARR_KEY}\"\n",
+        app.url
+    );
+    let home = Home::with_config(&config);
+    add_docker(&home, &app, "linuxserver/radarr", 7878);
+    let run = home.run_with(&["init"], Input::person("n\n", &[]));
+    assert!(run.err.contains("is configured"), "{}", run.err);
+    assert!(!run.err.contains("Add Radarr"), "{}", run.err);
+}
+
+#[test]
 fn a_cancelled_wizard_saves_nothing() {
     let app = apps::arr("radarr");
     let home = Home::new();
