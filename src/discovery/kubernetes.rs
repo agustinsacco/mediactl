@@ -1,11 +1,12 @@
 //! Services of the cluster that `kubectl` is set up for.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{Candidate, Source, address, listing};
+use super::{Candidate, Listing, Source, address, note_failure, run_listing};
 use crate::adapters::adapter;
 use crate::core::app::App;
 use crate::core::error::Result;
@@ -90,29 +91,54 @@ struct NodeAddress {
 }
 
 pub fn candidates(runtime: &Runtime) -> Result<Vec<Candidate>> {
-    let get = |kind: &[&str]| {
-        let argv = [
-            &["kubectl", "get"],
-            kind,
-            &["--output=json", "--request-timeout=5s"],
-        ]
-        .concat();
-        listing(runtime, &argv)
+    let get = |kubeconfig: Option<&str>, kind: &[&str]| {
+        let mut argv = vec!["kubectl"];
+        argv.extend(kubeconfig.iter().flat_map(|path| ["--kubeconfig", *path]));
+        argv.push("get");
+        argv.extend(kind);
+        argv.extend(["--output=json", "--request-timeout=5s"]);
+        run_listing(runtime, &argv)
     };
-    let Some(json) = get(&["services", "--all-namespaces"])? else {
+    let services = ["services", "--all-namespaces"];
+    let mut kubeconfig = None;
+    let mut answer = get(None, &services)?;
+    if matches!(answer, Listing::Failed) {
+        kubeconfig = own_kubeconfig(runtime);
+        if kubeconfig.is_some() {
+            answer = get(kubeconfig.as_deref(), &services)?;
+        }
+    }
+    if matches!(answer, Listing::Failed) {
+        note_failure(runtime, &["kubectl", "get", "services", "--all-namespaces"]);
+    }
+    let Some(json) = answer.into_bytes() else {
         return Ok(Vec::new());
     };
     let services = parse_services(&json);
     let needs_node = services.iter().any(|(_, _, port)| port.node_port.is_some());
     let node = if needs_node {
-        get(&["nodes"])?.and_then(|json| node_address(&json))
+        get(kubeconfig.as_deref(), &["nodes"])?
+            .into_bytes()
+            .and_then(|json| node_address(&json))
     } else {
         None
     };
+    let kubeconfig = kubeconfig.map(PathBuf::from);
     Ok(services
         .iter()
-        .map(|(app, service, port)| candidate(*app, service, port, node.as_deref()))
+        .map(|(app, service, port)| {
+            candidate(*app, service, port, node.as_deref(), kubeconfig.as_ref())
+        })
         .collect())
+}
+
+/// The usual file of the user. The `kubectl` of k3s does not look at it, and takes one that belongs to root.
+fn own_kubeconfig(runtime: &Runtime) -> Option<String> {
+    if runtime.env.get_os("KUBECONFIG").is_some() {
+        return None;
+    }
+    let path = runtime.env.home().ok()?.join(".kube/config");
+    path.is_file().then(|| path.to_str().map(str::to_owned))?
 }
 
 /// Each service that may be a media app, with the port to try.
@@ -162,7 +188,13 @@ impl ServicePort {
     }
 }
 
-fn candidate(app: App, service: &Service, port: &ServicePort, node: Option<&str>) -> Candidate {
+fn candidate(
+    app: App,
+    service: &Service,
+    port: &ServicePort,
+    node: Option<&str>,
+    kubeconfig: Option<&PathBuf>,
+) -> Candidate {
     let balancer = service
         .status
         .load_balancer
@@ -186,6 +218,7 @@ fn candidate(app: App, service: &Service, port: &ServicePort, node: Option<&str>
         source: Source::Kubernetes {
             namespace: service.metadata.namespace.clone(),
             name: service.metadata.name.clone(),
+            kubeconfig: kubeconfig.cloned(),
         },
         config_dir: None,
         is_named: service.is_named(app),
@@ -216,7 +249,7 @@ mod tests {
     fn all(services: &Value, node: Option<&str>) -> Vec<Candidate> {
         parse_services(json!({ "items": services }).to_string().as_bytes())
             .iter()
-            .map(|(app, service, port)| candidate(*app, service, port, node))
+            .map(|(app, service, port)| candidate(*app, service, port, node, None))
             .collect()
     }
 

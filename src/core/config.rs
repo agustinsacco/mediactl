@@ -76,6 +76,8 @@ pub struct AddDefaults {
 #[derive(Debug, Clone)]
 pub struct LogSource {
     pub kind: LogSourceKind,
+    /// The zone of the local times in a file, or in the output of a command. It goes before the one of the service.
+    pub time_zone: Option<TimeZone>,
     pub timeout: Duration,
 }
 
@@ -88,6 +90,7 @@ pub enum LogSourceKind {
         namespace: String,
         target: String,
         context: Option<String>,
+        kubeconfig: Option<PathBuf>,
     },
     Journald(String),
     File(PathBuf),
@@ -195,6 +198,7 @@ struct RawLogTable {
     file: Option<PathBuf>,
     command: Option<Vec<String>>,
     timeout_seconds: Option<u64>,
+    timezone: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -203,6 +207,7 @@ struct RawKubernetes {
     namespace: String,
     target: String,
     context: Option<String>,
+    kubeconfig: Option<PathBuf>,
 }
 
 #[derive(Deserialize, Default)]
@@ -422,13 +427,7 @@ impl RawService {
         if let Some(proxy) = &self.proxy {
             check_proxy(proxy).map_err(|problem| (at(".proxy"), problem))?;
         }
-        let time_zone = match &self.timezone {
-            None => None,
-            Some(text) => match TimeZone::get(text) {
-                Ok(zone) => Some(zone),
-                Err(_) => return wrong(at(".timezone"), "use a name such as Europe/Amsterdam"),
-            },
-        };
+        let time_zone = time_zone(&at(".timezone"), self.timezone.as_deref())?;
         Ok(Service {
             app,
             url: url(".url", &self.url)?,
@@ -512,6 +511,13 @@ fn seconds_up_to(most: u64, at: &str, value: Option<u64>, default: Duration) -> 
     }
 }
 
+fn time_zone(at: &str, name: Option<&str>) -> Checked<Option<TimeZone>> {
+    name.map(|name| {
+        TimeZone::get(name).or_else(|_| wrong(at, "use a name such as Europe/Amsterdam"))
+    })
+    .transpose()
+}
+
 fn command(at: &str, argv: Vec<String>) -> Checked<Vec<String>> {
     if argv.first().is_none_or(String::is_empty) {
         return wrong(at, "give the program and its arguments as a list");
@@ -529,6 +535,7 @@ impl RawLogSource {
             Self::Name(name) if name == "api" && has_api => {
                 return Ok(LogSource {
                     kind: LogSourceKind::Api,
+                    time_zone: None,
                     timeout: DEFAULT_COMMAND_TIMEOUT,
                 });
             }
@@ -558,6 +565,7 @@ impl RawLogSource {
                     .context
                     .map(|text| name("kubernetes.context", text))
                     .transpose()?,
+                kubeconfig: raw.kubeconfig.map(|path| directory.join(path)),
             });
         }
         if let Some(text) = table.journald {
@@ -577,8 +585,21 @@ impl RawLogSource {
             table.timeout_seconds,
             DEFAULT_COMMAND_TIMEOUT,
         )?;
+        let at_zone = format!("{at}.timezone");
+        let time_zone = time_zone(&at_zone, table.timezone.as_deref())?;
         match (kinds.pop(), kinds.is_empty()) {
-            (Some(kind), true) => Ok(LogSource { kind, timeout }),
+            // The times that Docker, Kubernetes and journald give have their zone.
+            (Some(kind), true)
+                if time_zone.is_some()
+                    && !matches!(kind, LogSourceKind::File(_) | LogSourceKind::Command(_)) =>
+            {
+                wrong(at_zone, "only file and command can have a timezone")
+            }
+            (Some(kind), true) => Ok(LogSource {
+                kind,
+                time_zone,
+                timeout,
+            }),
             _ => wrong(
                 at,
                 "give exactly one of docker, kubernetes, journald, file and command",

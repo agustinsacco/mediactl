@@ -64,6 +64,23 @@ impl Clock {
         Self::choose_with(newest, configured, |local| derive(local, written?))
     }
 
+    /// For a file. `written` is its modification time, and a copy or a `touch` changes that. The difference would then
+    /// look like any zone, so only the zone of this `machine` and UTC count, which nearly every program uses.
+    #[must_use]
+    pub fn choose_for_file(
+        newest: Option<Stamp>,
+        configured: Option<&TimeZone>,
+        written: Option<Timestamp>,
+        machine: &TimeZone,
+    ) -> Self {
+        Self::choose_with(newest, configured, |local| {
+            let written = written?;
+            let zone = derive(local, written)?;
+            let offset = zone.to_offset(written);
+            (offset == Offset::UTC || offset == machine.to_offset(written)).then_some(zone)
+        })
+    }
+
     /// For an app that tells its local time and the moment of its answer. `ask` is called only when the zone depends on
     /// it. The age of the newest line does not matter, but a zone that puts it in the future is wrong.
     #[must_use]
@@ -184,6 +201,50 @@ mod tests {
         ] {
             let found = offset(local, "2026-06-15T12:00:00Z");
             assert_eq!(found.as_deref(), expected, "{local}");
+        }
+    }
+
+    #[test]
+    fn a_file_is_in_the_zone_of_the_machine_or_in_utc() {
+        let machine = TimeZone::get("America/Toronto").unwrap();
+        for (written, machine_or_utc) in [
+            ("2026-06-15T16:00:05Z", true), // 4 hours behind
+            ("2026-06-15T12:00:05Z", true),
+            // Copied one, three and a half and five hours later.
+            ("2026-06-15T17:00:05Z", false),
+            ("2026-06-15T19:30:05Z", false),
+            ("2026-06-15T21:00:05Z", false),
+            ("2026-06-15T10:00:05Z", false),
+        ] {
+            let clock = Clock::choose_for_file(
+                Some(Stamp::Local("2026-06-15T12:00:00".parse().unwrap())),
+                None,
+                Some(written.parse().unwrap()),
+                &machine,
+            );
+            assert_eq!(clock.zone_source().is_some(), machine_or_utc, "{written}");
+        }
+    }
+
+    /// The newest line can be old, and the zone comes only from the clock of the app.
+    #[test]
+    fn an_app_tells_its_zone_on_both_sides_of_utc() {
+        for (hours, expected) in [(-5, "2026-06-15T17:00:00Z"), (14, "2026-06-14T22:00:00Z")] {
+            let now: Timestamp = "2026-06-15T12:00:00Z".parse().unwrap();
+            let local = Offset::from_hours(hours).unwrap().to_datetime(now);
+            for age in [0, 60] {
+                let newest = local - SignedDuration::from_mins(age);
+                let clock =
+                    Clock::choose_by_app(Some(Stamp::Local(newest)), None, || Some((local, now)));
+                assert_eq!(clock.zone_source(), Some(ZoneSource::Derived));
+                let noon = Stamp::Local("2026-06-15T12:00:00".parse().unwrap());
+                let time = clock.resolve(noon, None).unwrap();
+                assert_eq!(time.to_string(), expected, "{hours} {age}");
+            }
+            // A line from the future proves that the zone is wrong.
+            let late = local + SignedDuration::from_mins(5);
+            let clock = Clock::choose_by_app(Some(Stamp::Local(late)), None, || Some((local, now)));
+            assert!(matches!(clock, Clock::UnknownZone));
         }
     }
 

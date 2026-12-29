@@ -136,6 +136,7 @@ impl Adapter for Tdarr {
                 ("active_jobs", json!(jobs)),
                 ("paused_nodes", json!(names(Some(true)))),
             ]),
+            version_note: None,
             warnings: none.into_iter().chain(unknown).chain(unread).collect(),
         })
     }

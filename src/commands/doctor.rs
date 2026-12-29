@@ -34,7 +34,7 @@ const ITEM: &[Field] = &[
     field(
         "version",
         "string|null",
-        "null when the app did not tell it",
+        "null when the app did not tell it. A Jackett with an admin password needs that password in the config",
     ),
     field(
         "warnings",

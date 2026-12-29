@@ -17,6 +17,7 @@ use crate::core::config::Service;
 use crate::core::error::Result;
 use crate::core::http::{HttpClient, Method, Request};
 use crate::core::runtime::Runtime;
+use sessions::Decisions;
 
 /// Where the shares of a server are listed. `main` gives it to the Runtime as `plex_tv`.
 pub const PLEX_TV: &str = "https://plex.tv";
@@ -65,30 +66,25 @@ struct Identity {
     version: Option<String>,
 }
 
+/// The answer of `/status/sessions`. `S` is what the caller needs of each one, so a strange field somewhere else in it
+/// can't stop the guard.
 #[derive(Deserialize)]
-struct Sessions {
-    #[serde(rename = "Metadata", default)]
-    items: Vec<Session>,
+struct Sessions<S> {
+    #[serde(rename = "Metadata", default = "Vec::new")]
+    items: Vec<S>,
 }
 
 #[derive(Deserialize)]
 struct Session {
     #[serde(rename = "TranscodeSession")]
-    transcode: Option<Transcode>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Transcode {
-    video_decision: Option<String>,
+    transcode: Option<Decisions>,
 }
 
 impl Session {
     /// Audio alone or a new container costs almost nothing.
     fn transcodes_video(&self) -> bool {
-        self.transcode
-            .as_ref()
-            .is_some_and(|transcode| transcode.video_decision.as_deref() == Some("transcode"))
+        let video = self.transcode.as_ref().and_then(Decisions::video);
+        video == Some(sessions::TRANSCODE)
     }
 }
 
@@ -132,13 +128,13 @@ impl Adapter for Plex {
     fn check(&self, runtime: &Runtime, service: &Service) -> Result<Option<String>> {
         let client = PlexClient::new(runtime, service)?;
         // Only the token of the owner can list sessions. The one of a guest fails here and not later.
-        container::<Sessions>(client.read("/status/sessions"))?;
+        container::<Sessions<Session>>(client.read("/status/sessions"))?;
         Ok(container::<Identity>(client.read("/identity"))?.version)
     }
 
     fn report(&self, runtime: &Runtime, service: &Service) -> Result<Report> {
         let client = PlexClient::new(runtime, service)?;
-        let sessions = container::<Sessions>(client.read("/status/sessions"))?.items;
+        let sessions = container::<Sessions<Session>>(client.read("/status/sessions"))?.items;
         let transcoding = sessions
             .iter()
             .filter(|item| item.transcodes_video())
@@ -149,6 +145,7 @@ impl Adapter for Plex {
                 ("streams", json!(sessions.len())),
                 ("transcoding", json!(transcoding)),
             ]),
+            version_note: None,
             warnings: Vec::new(),
         })
     }

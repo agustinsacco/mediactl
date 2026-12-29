@@ -10,7 +10,7 @@ use mediactl::cli;
 use mediactl::commands::meta::{CommandMeta, Output, Scope};
 use mediactl::core::error::ErrorKind;
 use regex::Regex;
-use serde_json::Value;
+use serde_json::{Value, json};
 use support::run::called;
 use support::{Home, Input};
 
@@ -150,6 +150,27 @@ fn the_metadata_is_complete() {
     }
 }
 
+/// The specification has one `mutating` for a command, so `api` keeps it and names the option that makes it safe.
+#[test]
+fn a_command_that_can_be_told_to_change_nothing_says_how() {
+    let schema = Home::new().run(&["schema"]).json;
+    let commands = schema["commands"].as_array().unwrap().iter();
+    let with_option: Vec<_> = commands
+        .filter(|command| !command["read_only_with"].is_null())
+        .map(|command| {
+            (
+                &command["name"],
+                &command["mutating"],
+                &command["read_only_with"],
+            )
+        })
+        .collect();
+    assert_eq!(
+        with_option,
+        [(&json!("api"), &json!(true), &json!("--read-only"))]
+    );
+}
+
 #[test]
 fn every_example_and_every_group_is_accepted_by_the_command_line() {
     for meta in cli::metadata() {
@@ -232,7 +253,7 @@ fn a_shared_option_has_the_same_words_and_its_own_default() {
     assert_eq!(
         defaults("--limit"),
         [
-            "errors 100",
+            "errors 20",
             "queue 100",
             "history 50",
             "torrents 100",

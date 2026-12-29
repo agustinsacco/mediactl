@@ -77,6 +77,8 @@ doctor_and_status() {
   check "doctor has the version of Radarr" '.items[] | select(.service == "radarr") | .version == $version' --arg version "$app_version"
   look 0 status
   check "every app is up" '.ok and .total == 7 and all(.items[]; .up)'
+  # The Jackett of the lab has an admin password, and status sends none.
+  check "status has the version of each app, or says why not" 'all(.items[]; .version != null or .version_note != null or .type == "tdarr") and (.items[] | select(.type == "jackett") | .version_note | contains("doctor"))'
   check "status has the free space of the app" '.items[] | select(.service == "radarr") | .facts.free_bytes > 0'
 }
 
@@ -120,7 +122,7 @@ every_log_has_times() {
   local try filter='[.sections[] | select(.section == "log" and .time_zone_source == null)] == []'
   for try in {1..10}; do
     marked_calls >"$TEST/calls-before.txt"
-    invoke errors --since 24h
+    invoke errors --since 24h --limit 1000
     check "every log has times, try $try" "$filter"
     jq -e "$filter" "$OUT" >/dev/null && continue
     sleep 1
@@ -137,6 +139,8 @@ TOML
   every_log_has_times
   [ "$CODE" = 0 ] || [ "$CODE" = 20 ] || fail "errors ended with $CODE" "$(last_output)"
   check "errors reads every section" 'all(.sections[]; .problem == null)'
+  # Plex writes it after each answer of its log, and the calls above asked for many.
+  check "the calls for the log of Plex are no error" 'all(.items[]; .message | contains("logs.zip") | not)'
   # A Plex that starts without an account writes other warnings on each run, so they are only shown.
   log "Plex says: $(jq -r '.items[] | select(.service == "plex" and .kind == "log") | .message[0:150]' "$OUT")"
   same "a healthy stack has no unknown error" "" \
@@ -595,6 +599,25 @@ logs_over_http() {
   same_times_as_docker tdarr Tdarr_Server
 }
 
+# The one of the lab is ahead of UTC. A server in the west is behind it.
+tdarr_west_of_utc() {
+  local name=mediactl-lab-west
+  docker run -d --rm --name $name -p 127.0.0.1:18265:8265 -e TZ=America/Toronto -e serverIP=0.0.0.0 -e serverPort=8266 \
+    -e webUIPort=8265 -e internalNode=false -e inContainer=true -e ffmpegVersion="$TDARR_FFMPEG" -e auth=false "$TDARR_IMAGE" >/dev/null
+  mkdir -p "$TEST/west/mediactl"
+  chmod 700 "$TEST/west/mediactl"
+  printf 'version = 1\n[services.tdarr]\nurl = "http://127.0.0.1:18265"\n' >"$TEST/west/mediactl/config.toml"
+  chmod 600 "$TEST/west/mediactl/config.toml"
+  until_true 120 "the Tdarr in the west answers" curl -fsS http://127.0.0.1:18265/api/v2/status
+  # Without this, a container that ignores TZ would pass as a server in UTC.
+  curl -fsS -X POST "${json_type[@]}" --data '{}' http://127.0.0.1:18265/api/v2/get-time-now |
+    app "Tdarr tells its local time, 4 or 5 hours behind" '. / 1000 - now | (. + 18000 | fabs < 60) or (. + 14400 | fabs < 60)'
+  WITH_ENV=(XDG_CONFIG_HOME="$TEST/west")
+  run 0 logs tdarr --since 2h --limit 1000
+  check "its zone is derived, and each time is right" ".total > 0 and .time_zone_source == \"derived\" and .since_applied and ($is_recent)"
+  docker rm -f $name >/dev/null
+}
+
 logs_over_docker() {
   local name
   for name in transmission flaresolverr; do
@@ -644,6 +667,45 @@ TOML
   run 20 errors --service sonarr
   check "errors --service leaves the others out" 'all(.items[]; .service == "sonarr") and all(.sections[]; .service == "sonarr")'
   indexer_with_key radarr "$INDEXER_KEY"
+}
+
+# Every call on the list of --read-only, against the real app. The refusal gives the list.
+read_only_calls() {
+  local name path query movie show before
+  movie=$(movie_id 10378) show=$(show_id)
+  before=$(for name in radarr sonarr; do arr $name command | jq '[.[] | select(.trigger == "manual") | .id] | max'; done)
+  for name in radarr sonarr jackett plex tdarr flaresolverr; do
+    refuse usage api $name no/such/path --read-only
+    while read -r path; do
+      query=
+      case $path in
+        *' with --data'* | *'{id}'*) continue ;;
+        parse) query='?title=Film.2020.1080p.WEB-DL-LAB' ;;
+        history/since) query='?date=2026-01-01T00:00:00Z' ;;
+        *lookup) query='?term=sintel' ;;
+        episode | episodefile | history/series) query="?seriesId=$show" ;;
+        alttitle | credit | extrafile | moviefile | history/movie) query="?movieId=$movie" ;;
+        rename) [ $name = radarr ] && query="?movieId=$movie" || query="?seriesId=$show" ;;
+      esac
+      # Radarr got these two after 5.0.3.
+      if [ "$E2E_VERSION $name ${path%/*}" = 'oldest radarr wanted' ]; then
+        refuse not_found api radarr "$path" --read-only || true
+        continue
+      fi
+      path=${path/\{name\}/all}
+      run 0 api $name "${path/|indexers/}$query" --read-only || true
+    done < <(error hint | sed 's/^The list: //; s/, /\n/g')
+  done
+  run 0 api radarr "movie/$movie" --read-only
+  run 0 api transmission torrent-get --read-only -d '{"fields": ["name"]}'
+  run 0 api tdarr cruddb --read-only -d '{"data": {"collection": "FileJSONDB", "mode": "getAll"}}'
+  run 0 api tdarr client/status-tables --read-only -d '{"data": {"start": 0, "pageSize": 5, "filters": [], "sorts": [], "opts": {"table": "table1"}}}'
+  run 0 api flaresolverr v1 --read-only -d '{"cmd": "sessions.list"}'
+  refuse usage api tdarr cruddb --read-only -d '{"data": {"collection": "FileJSONDB", "mode": "removeAll"}}'
+  refuse usage api plex library/sections/1/refresh --read-only
+  refuse usage api radarr command --read-only -d '{"name": "RssSync"}'
+  same "none of them started a command" "$before" \
+    "$(for name in radarr sonarr; do arr $name command | jq '[.[] | select(.trigger == "manual") | .id] | max'; done)"
 }
 
 api_and_skill() {
@@ -771,8 +833,10 @@ part "stuck downloads" stuck_downloads
 part "indexers" indexers
 part "plex" plex
 part "logs over HTTP" logs_over_http
+part "a Tdarr in the west" tdarr_west_of_utc
 part "logs over Docker" logs_over_docker
 part "checks and errors" checks_and_errors
+part "api --read-only" read_only_calls
 part "api, schema, skill" api_and_skill
 part "wrong keys" wrong_keys
 part "one app down" one_app_down

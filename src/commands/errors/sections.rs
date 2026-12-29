@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use jiff::Timestamp;
 
-use super::{Entry, Kind};
+use super::{Entry, Indexer, Kind};
 use crate::adapters::adapter;
 use crate::adapters::arr::ArrClient;
 use crate::adapters::transmission::TransmissionClient;
@@ -137,6 +137,7 @@ impl Section<'_> {
             count: 1,
             last_at: None,
             torrent: None,
+            indexer: None,
         }
     }
 
@@ -311,6 +312,12 @@ impl Section<'_> {
             .map(|group| Entry {
                 count: group.count,
                 last_at: group.last_at,
+                indexer: group.indexer.as_ref().map(|id| Indexer {
+                    id: id.clone(),
+                    worth: (target.app() == Some(App::Jackett), group.level),
+                    services: vec![target.name.to_owned()],
+                    messages: 1,
+                }),
                 ..self.entry(runtime, &group.message, &group.message)
             })
             .collect();
