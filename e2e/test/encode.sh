@@ -129,7 +129,7 @@ setup() {
   # This one takes an hour. The rounds make their own files.
   crud FileJSONDB update /media/tdarr/long.mkv '{"TranscodeDecisionMaker": "Not required"}' >/dev/null
   refuse not_configured encode guard
-  [[ $(error hint) == *lab-node* ]] || fail "the hint does not name the node" "$(last_output)"
+  [[ $(error message) == *lab-node* ]] || fail "the message does not name the node" "$(last_output)"
   cat >>"$CONFIG" <<TOML
 
 [guard]

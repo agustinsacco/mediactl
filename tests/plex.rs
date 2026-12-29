@@ -778,7 +778,16 @@ fn scan_changes_nothing_when_a_name_is_wrong() {
     let app = two_libraries(Reply::text(200, ""));
     let run = Home::with_config(&config(&app.url)).run(&["plex", "scan", "Movies", "Musik"]);
     assert_eq!(run.kind(), "not_found");
-    assert!(run.hint().contains("Movies, TV Shows"), "{}", run.hint());
+    assert!(
+        run.message().ends_with("Its libraries: Movies, TV Shows"),
+        "{}",
+        run.message()
+    );
+    // An agent follows the hint, and the names are the words of somebody else.
+    assert_eq!(
+        run.hint(),
+        "Use one of these names, or none to scan every library"
+    );
     assert_eq!(app.lines(), ["GET /library/sections"]);
 }
 

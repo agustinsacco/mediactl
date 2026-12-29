@@ -11,7 +11,8 @@ use crate::adapters::arr::files::{
     DeletionSettings, FileFilter, FileKind, MediaFile, OldRelease, changed_since,
 };
 use crate::core::error::{Error, ErrorKind, Result};
-use crate::core::output::{Outcome, human_bytes, line};
+use crate::core::output::{Outcome, app_names, human_bytes, line};
+use crate::core::redact::Redactor;
 use crate::core::runtime::Runtime;
 
 pub const FILE_ID: Field = field(
@@ -104,13 +105,18 @@ impl FilterArgs {
     /// list.
     pub fn choose(&self, client: &ArrClient) -> Result<FileFilter> {
         Ok(FileFilter {
-            qualities: known_names(&self.quality, "--quality", "quality", || {
-                client.quality_names()
-            })?,
+            qualities: known_names(
+                &self.quality,
+                "--quality",
+                "quality",
+                client.redactor(),
+                || client.quality_names(),
+            )?,
             without_languages: known_names(
                 &self.without_language,
                 "--without-language",
                 "language",
+                client.redactor(),
                 || client.language_names(),
             )?,
             larger_than: self.larger_than.map(|size| size.0),
@@ -122,6 +128,7 @@ fn known_names(
     wanted: &[String],
     flag: &str,
     what: &str,
+    redactor: &Redactor,
     read: impl FnOnce() -> Result<Vec<String>>,
 ) -> Result<Vec<String>> {
     if wanted.is_empty() {
@@ -131,8 +138,11 @@ fn known_names(
     let find = |name: &String| {
         let is_same = |other: &&String| other.to_lowercase() == name.trim().to_lowercase();
         known.iter().find(is_same).cloned().ok_or_else(|| {
-            Error::usage(format!("{flag}: the app has no {what} {name}"))
-                .with_hint(format!("Use one of: {}", known.join(", ")))
+            let known = app_names(known.iter().map(String::as_str), redactor);
+            Error::usage(format!(
+                "{flag}: the app has no {what} {name}. It has: {known}"
+            ))
+            .with_hint("Use one of these names")
         })
     };
     wanted.iter().map(find).collect()
@@ -376,10 +386,14 @@ mod tests {
     #[test]
     fn an_unknown_name_is_a_mistake_and_no_empty_list() {
         let names = || Ok(vec!["CAM".to_owned(), "DVD".to_owned()]);
-        let find = |wanted: &str| known_names(&[wanted.to_owned()], "--quality", "quality", names);
+        let redactor = Redactor::new();
+        let find = |wanted: &str| {
+            let wanted = [wanted.to_owned()];
+            known_names(&wanted, "--quality", "quality", &redactor, names)
+        };
         assert_eq!(find("cam").unwrap(), ["CAM"]);
         let error = find("HDCAM").unwrap_err();
         assert_eq!(error.kind, ErrorKind::Usage);
-        assert_eq!(error.hint.unwrap(), "Use one of: CAM, DVD");
+        assert!(error.message.ends_with("It has: CAM, DVD"));
     }
 }

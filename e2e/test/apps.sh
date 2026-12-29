@@ -152,7 +152,8 @@ movies() {
   look 0 movie find 'big buck bunny'
   check "movie find finds it, and knows that it is not in the library" 'any(.items[]; .tmdb_id == 10378 and (.in_library | not))'
   refuse input_required movie add 10378
-  [[ $(error hint) == *"$profile"* ]] || fail "the hint does not list the profiles" "$(last_output)"
+  [[ $(error message) == *"$profile"* ]] || fail "the message does not list the profiles" "$(last_output)"
+  [[ $(error hint) != *"$profile"* ]] || fail "the hint holds a name of the app" "$(last_output)"
   refuse usage movie add 10378 --profile 'No such profile'
   refuse usage movie add 10378 --profile "$profile" --root /data/not-a-root
   refuse not_found movie add 999999999 --profile "$profile"

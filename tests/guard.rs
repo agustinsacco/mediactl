@@ -796,10 +796,11 @@ fn the_config_must_say_which_node() {
     let run = lab.run(&["encode", "guard", "--watch"]);
     assert_eq!(run.kind(), "not_configured");
     assert!(
-        run.hint().contains("lab-node, other-node"),
+        run.message().ends_with("Tdarr has: lab-node, other-node"),
         "{}",
-        run.hint()
+        run.message()
     );
+    assert!(!run.hint().contains("lab-node"), "{}", run.hint());
 
     let lab = Lab::cancelling("latest");
     lab.tdarr.state().nodes["other-id"]["nodeName"] = NODE.into();
