@@ -17,7 +17,7 @@ rpc() {
   session=$(curl -sS -D - -o /dev/null -H "@$WORK/headers/transmission" "$TRANSMISSION" | tr -d '\r' | sed -n 's/^X-Transmission-Session-Id: //Ip')
   curl -sS -H "@$WORK/headers/transmission" -H "X-Transmission-Session-Id: $session" "${json_type[@]}" --data "$1" "$TRANSMISSION"
 }
-torrents() { rpc '{"method": "torrent-get", "arguments": {"fields": ["name", "hashString", "percentDone", "totalSize"]}}'; }
+torrents() { rpc '{"method": "torrent-get", "arguments": {"fields": ["name", "hashString", "percentDone", "totalSize", "status"]}}'; }
 
 discovery() {
   look 0 discover
@@ -444,6 +444,9 @@ grab_other() { # APP END
   until_true 60 "$1 has $2 in its queue" in_queue "$1" "$2"
 }
 
+# Transmission checks the file of a new torrent first, and `queue` says so.
+is_checked() { torrents | jq -e 'all(.arguments.torrents[]; .status != 1 and .status != 2)'; }
+
 stuck_downloads() {
   local name id title hash
   for name in radarr sonarr; do
@@ -451,6 +454,7 @@ stuck_downloads() {
     until_true 150 "$name calls the short file stuck" is_stuck $name -SHORT
     grab_other $name -STALLED
   done
+  until_true 60 "Transmission has checked its files" is_checked
   look 0 queue
   check "both apps and Transmission are read" '[.services[] | .service] == ["radarr", "sonarr", "transmission"] and all(.services[]; .problem == null)'
   check "the short file is a blocked import" '[.items[] | select(.title | contains("-SHORT")) | .activity] | unique == ["import_blocked"]'

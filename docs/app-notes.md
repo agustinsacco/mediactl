@@ -294,7 +294,7 @@ A transcode was started with plain calls: `decision`, `start.m3u8`, one segment,
 ### Preferences
 
 - `GET /:/prefs` returned 143 settings in oldest and 153 in latest. Each has `hidden` and `advanced`.
-- Not hidden in both versions, and they change the access: `allowMediaDeletion`, `ButlerDatabaseBackupPath`, `customCertificateDomain`, `customCertificateKey`, `customCertificatePath`, `customConnections`, `DisableTLSv1_0`, `DlnaEnabled`, `LanNetworksBandwidth`, `RelayEnabled`, `secureConnections`, `TreatWanIpAsLocal`, `WebHooksEnabled`.
+- Not hidden in both versions, and they change the access: `allowMediaDeletion`, `ButlerDatabaseBackupPath`, `customCertificateDomain`, `customCertificateKey`, `customCertificatePath`, `customConnections`, `DisableTLSv1_0`, `DlnaEnabled`, `RelayEnabled`, `WebHooksEnabled`. `LanNetworksBandwidth`, `secureConnections` and `TreatWanIpAsLocal` are not in the list of the lab, whose server has no account. A server with an account showed them. **Not checked:** whether the account is the reason.
 - Sending each one back with its own value: 200, except 403 for `allowMediaDeletionLanOnly` and `PlexOnlineUrl` (both), `TranscoderH264Options` and `TranscoderH264OptionsOverride` (latest).
 - `MachineIdentifier` answers 200 **and `/identity` does not change**. So read back what was written.
 - An unknown name is 400. A text for a number is 500, and the value stays.

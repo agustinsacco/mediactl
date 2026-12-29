@@ -141,7 +141,8 @@ access() {
     "allowMediaDeletion", "ButlerDatabaseBackupPath", "customCertificateDomain", "customCertificateKey", "customCertificatePath", "customConnections",
     "DisableTLSv1_0", "DlnaEnabled", "LanNetworksBandwidth", "RelayEnabled", "secureConnections", "TreatWanIpAsLocal", "WebHooksEnabled"]' \
     '.MediaContainer.Setting | {missing: ($names - map(.id)), hidden: (map(select(.hidden) | .id) as $hidden | $names - ($names - $hidden))}' |
-    app "Plex shows the preferences that change the access" '. == {missing: [], hidden: []}'
+    app "Plex shows the preferences that change the access, without an account all but three" \
+      '. == {missing: ["LanNetworksBandwidth", "secureConnections", "TreatWanIpAsLocal"], hidden: []}'
   curl -sS -o /dev/null --fail -X PUT -G "$PLEX/:/prefs" --data-urlencode "customConnections=$other"
   jackett_server '.cors |= not'
   run 21 config diff --dir "$FILES"
