@@ -289,7 +289,7 @@ A transcode was started with plain calls: `decision`, `start.m3u8`, one segment,
 - `Player` has `address`, `device`, `platform`, `product`, `title`, `state`, `local`, `relayed`, `secure`.
 - `Session` has `id`, `bandwidth` (kbit/s) and `location` (`lan`). **`Session` can be missing.** It was absent until the lab sent `X-Plex-Session-Identifier` and `hasMDE=1` with the transcode; which of the two matters was not checked. Without it, `Player.local` and `Player.relayed` are the only route.
 - `User` is empty on a server without an account. **Not checked:** a named user, a `wan` or relay session.
-- History items have `historyKey`, `title`, `type`, `viewedAt` (Unix seconds), `accountID`, `deviceID` and no user name. One play can appear twice: a client that reported the end and also marked the item as watched made two entries with the same `viewedAt` in oldest, and one in latest.
+- History items have `historyKey`, `title`, `type`, `viewedAt` (Unix seconds), `accountID`, `deviceID` and no user name. One play can appear twice: a client that reported the end and also marked the item as watched made two entries in oldest, with the same `viewedAt` or one second apart, and one in latest. `ratingKey`, `accountID` and `deviceID` are on every entry of the recordings.
 
 ### Preferences
 
