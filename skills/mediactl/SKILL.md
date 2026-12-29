@@ -30,9 +30,9 @@ One CLI for a media stack. A user may have only some of the apps, or two of one 
 | What is wrong? | `mediactl errors`, `mediactl status`, `mediactl doctor` | below |
 | Find, add and download a movie or a show, find and replace bad files | `mediactl movie find`, `mediactl movie list`, `mediactl show files` | [downloads](references/downloads.md) |
 | Stuck, stalled or failed downloads, a blocked import | `mediactl queue`, `mediactl queue import`, `mediactl history`, `mediactl torrents`, `mediactl indexers` | [downloads](references/downloads.md) |
-| Who watches, who has access, scan a library | `mediactl plex sessions`, `mediactl plex access` | [Plex and logs](references/plex-and-logs.md) |
+| Who watches, who used the server, with whom it is shared, scan a library | `mediactl plex sessions`, `mediactl plex access`, `mediactl plex users` | [Plex and logs](references/plex-and-logs.md) |
 | Read a log, run the user's own checks | `mediactl logs`, `mediactl check` | [Plex and logs](references/plex-and-logs.md) |
-| Encodes: progress, failures, pause, guard | `mediactl encode status`, `mediactl encode errors` | [encode](references/encode.md) |
+| Encodes: progress, failures, another try, pause, guard | `mediactl encode status`, `mediactl encode errors`, `mediactl encode retry` | [encode](references/encode.md) |
 | Settings of the apps as files | `mediactl config export`, `mediactl config diff` | [settings](references/settings.md) |
 | Connect apps and secrets | `mediactl discover`, `mediactl init` | [setup](references/setup.md), [config file](references/config.md) |
 | Something without its own command | `mediactl api` | below |
