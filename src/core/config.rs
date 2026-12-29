@@ -13,6 +13,7 @@ use url::Url;
 use super::app::{App, Field};
 use super::error::{Error, Result};
 use super::files;
+use super::pattern::constant;
 use super::secret::{SecretRef, SecretSource};
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -22,10 +23,7 @@ const DEFAULT_COMMAND_TIMEOUT: Duration = Duration::from_secs(60);
 const DEFAULT_STALLED_AFTER: Duration = Duration::from_hours(24);
 const MOST_SECONDS: u64 = 86_400;
 
-static SERVICE_NAME: LazyLock<Regex> = LazyLock::new(|| {
-    // Invariant: the pattern is a constant, and a test uses it.
-    Regex::new("^[a-z][a-z0-9-]{0,40}$").expect("a constant pattern compiles")
-});
+static SERVICE_NAME: LazyLock<Regex> = LazyLock::new(|| constant("^[a-z][a-z0-9-]{0,40}$"));
 
 #[must_use]
 pub fn is_service_name(name: &str) -> bool {
@@ -313,9 +311,9 @@ pub fn parse(text: &str, path: &Path) -> Result<Config> {
 /// The parser repeats the value that it did not like. It could be a secret in the wrong place.
 fn without_values(message: &str) -> String {
     static VALUE: LazyLock<Regex> = LazyLock::new(|| {
-        // Invariant: the pattern is a constant, and a test uses it.
-        Regex::new(r#"(string|character|integer|float|floating point|boolean) ("(?:[^"\\]|\\.)*"|`[^`]*`)"#)
-            .expect("a constant pattern compiles")
+        constant(
+            r#"(string|character|integer|float|floating point|boolean) ("(?:[^"\\]|\\.)*"|`[^`]*`)"#,
+        )
     });
     let line = message.lines().next().unwrap_or_default();
     VALUE.replace_all(line, "$1").into_owned()
