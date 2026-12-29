@@ -27,7 +27,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
-      - run: shellcheck install.sh
+      - run: shellcheck -x install.sh e2e/*.sh e2e/record/*.sh e2e/test/*.sh
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
 
   test:
@@ -46,10 +46,40 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo test --locked
 
+  # The static program of a release. release.yml runs the tests with it.
+  musl:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      TARGET: x86_64-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -q && sudo apt-get install -yq musl-tools
+      - run: rustup toolchain install stable --profile minimal --target "$TARGET" && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --locked --target "$TARGET"
+      - run: target/"$TARGET"/debug/mediactl --version
+
+  # The `rust-version` of Cargo.toml is a promise to people who build it themselves.
+  oldest-rust:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          version=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)
+          rustup toolchain install "$version" --profile minimal && rustup default "$version"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --locked
+
   # One name to require before a merge.
   ci:
     if: always()
-    needs: [lint, test]
+    needs: [lint, test, musl, oldest-rust]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

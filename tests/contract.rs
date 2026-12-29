@@ -164,6 +164,25 @@ fn arguments(name: &str) -> BTreeSet<String> {
         .collect()
 }
 
+/// An installed binary brings only the skill, so a key that is missing there can't be found.
+#[test]
+fn the_skill_names_every_key_of_the_config() {
+    let source = include_str!("../src/core/config.rs");
+    let shown = include_str!("../skills/mediactl/references/config.md");
+    let tables = Regex::new(r"(?s)struct Raw\w+ \{\n(.*?)\n\}").unwrap();
+    let keys = Regex::new(r"(?m)^    (?:r#)?([a-z_]+): ").unwrap();
+    let words: BTreeSet<&str> = shown
+        .split(|character: char| !character.is_ascii_alphanumeric() && character != '_')
+        .collect();
+    let missing: Vec<&str> = tables
+        .captures_iter(source)
+        .flat_map(|table| keys.captures_iter(table.get(1).unwrap().as_str()))
+        .map(|key| key.get(1).unwrap().as_str())
+        .filter(|key| !words.contains(key))
+        .collect();
+    assert_eq!(missing, Vec::<&str>::new());
+}
+
 #[test]
 fn the_scope_says_how_the_service_is_chosen() {
     for meta in cli::metadata() {

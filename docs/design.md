@@ -29,17 +29,19 @@ This document is the contract. Code, tests and the agent skill follow it. Change
 src/main.rs                 collects argv, env and stdio, calls mediactl::run, exits
 src/lib.rs                  run(argv, &mut Host) -> exit code
 src/cli.rs                  top-level clap enum, global options, dispatch
-src/core/                   error, redact, secret, config, http, child, output, time, files, runtime
+src/core/                   app, error, redact, secret, config, config_edit, http, child, interrupt, output, pattern,
+                            time, files, owned_directory, runtime
 src/adapters/<app>.rs       everything about talking to one app
 src/discovery/              candidates (ports, docker, kubernetes), fingerprints, merge
 src/logs/                   log sources, line parsing, filters, grouping
+src/settings/               settings as code: the form of each app's settings in a file, what changes, how it is sent
 src/commands/<group>.rs     clap args, metadata, run function, text rendering
 skills/mediactl/            agent skill, embedded in the binary
 tests/                      integration tests per command group, plus support/
 e2e/                        tests against real apps in containers
 ```
 
-One command group is one file, or one directory if it grows. A command file may use `core`, `adapters` and `logs`. It never uses another command file, except for `init` and `errors`, which reuse public functions of `doctor` and of the area they summarize.
+One command group is one file, or one directory if it grows. A command file may use `core`, `adapters` and `logs`. Only `config` uses `settings`, and only `init` and `discover` use `discovery`. What several commands share is in `src/commands/{mod,meta,files,releases}.rs`. Apart from that a command never uses the file of another command, with two exceptions: `init` uses `doctor` for its tests and `secret` for the store, and `errors` uses public functions of the areas that it summarizes.
 
 ## 4. Core contracts
 
@@ -470,7 +472,7 @@ Grouping replaces numbers, hex strings, UUIDs and random IDs, then counts. A ran
 4. **Contract tests:** the schema validates against The CLI Spec; each JSON result has every declared output field, on every element of `items`; the skill and README name only real commands and flags.
 5. **End-to-end tests** against real apps in containers, with writes. Never against a user's stack. They run the oldest supported and the latest version of each app, and `doctor` warns below the oldest.
 6. **Guard tests** kill a pass between every two steps and prove that the next pass repairs it.
-7. Platforms in CI: Linux x86_64 and arm64 (static musl), macOS arm64 and x86_64.
+7. **Platforms.** `ci.yml` runs the tests on Linux x86_64 and arm64 (glibc) and on macOS x86_64. It also builds the static musl program and builds with the `rust-version` of `Cargo.toml`. `release.yml` runs the tests on every target of a release: Linux x86_64 and arm64 with musl, macOS arm64 and x86_64. macOS on arm64 is only there, because its machines are often not available.
 
 ## 9. Release
 
