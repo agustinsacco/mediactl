@@ -41,7 +41,14 @@ pub struct OwnedDirectories {
     /// directory is still known as ours.
     owner_file: &'static str,
     is_own: fn(&Path) -> bool,
-    _lock: File,
+    lock: File,
+}
+
+impl Drop for OwnedDirectories {
+    fn drop(&mut self) {
+        // As for `FileLock`: closing is not enough while another thread starts a program.
+        let _ = self.lock.unlock();
+    }
 }
 
 impl OwnedDirectories {
@@ -58,7 +65,7 @@ impl OwnedDirectories {
                 parent: parent.to_owned(),
                 owner_file,
                 is_own,
-                _lock: lock,
+                lock,
             }),
             Err(TryLockError::WouldBlock) => Err(Error::new(
                 ErrorKind::Conflict,
@@ -66,6 +73,11 @@ impl OwnedDirectories {
             )),
             Err(TryLockError::Error(error)) => Err(cannot("locked", parent, &error)),
         }
+    }
+
+    #[cfg(test)]
+    pub fn copy_of_the_lock(&self) -> io::Result<File> {
+        self.lock.try_clone()
     }
 
     pub fn target(&self, name: &str) -> PathBuf {
