@@ -24,7 +24,7 @@ pub struct Transmission;
 
 pub struct TransmissionClient {
     http: HttpClient,
-    session: RefCell<Option<Session>>,
+    session: RefCell<Session>,
 }
 
 #[derive(Clone)]
@@ -53,7 +53,7 @@ impl TransmissionClient {
         let session = Session::from_response(&answer, runtime, http.name())?;
         Ok(Self {
             http,
-            session: RefCell::new(Some(session)),
+            session: RefCell::new(session),
         })
     }
 
@@ -88,10 +88,7 @@ impl TransmissionClient {
 
     /// Whether the fields have `snake_case` names.
     pub fn is_json_rpc(&self) -> bool {
-        self.session
-            .borrow()
-            .as_ref()
-            .is_some_and(|session| session.is_json_rpc)
+        self.session.borrow().is_json_rpc
     }
 
     fn call<'c>(
@@ -104,14 +101,13 @@ impl TransmissionClient {
         // A session ID can expire. The server then refuses the call with a new one, so it did not happen yet.
         for _ in 0..2 {
             let session = self.session.borrow().clone();
-            let is_json_rpc = self.is_json_rpc();
-            let body = if is_json_rpc {
+            let body = if session.is_json_rpc {
                 json!({ "jsonrpc": "2.0", "id": 1, "method": method.replace('-', "_"), "params": arguments })
             } else {
                 json!({ "method": method.replace('_', "-"), "arguments": arguments })
             };
             let mut request = request().json_body(&body).accept_status(&[409]);
-            if let Some(id) = session.and_then(|session| session.id) {
+            if let Some(id) = session.id {
                 request = request.secret_header(SESSION_HEADER, &id);
             }
             let answer = request.send()?;
@@ -119,7 +115,7 @@ impl TransmissionClient {
                 return self.read_answer(&answer);
             }
             let renewed = Session::from_response(&answer, runtime, self.http.name())?;
-            self.session.replace(Some(renewed));
+            self.session.replace(renewed);
         }
         Err(Error::new(
             ErrorKind::BadResponse,

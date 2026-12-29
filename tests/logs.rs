@@ -1488,16 +1488,17 @@ fn the_second_look_at_a_plex_log_ends_within_the_time_limit() {
         let mut calls = calls.lock().unwrap();
         *calls += 1;
         let answer = bundle(&[("Plex Media Server.log", &log)], NOON);
-        let wait = if *calls == 1 { 1200 } else { 10_000 };
+        let wait = if *calls == 1 { 2500 } else { 10_000 };
         Reply::Slow(Duration::from_millis(wait), Box::new(answer))
     });
-    let config = plex_config(&app.url).replace("timeout_seconds = 1\n", "timeout_seconds = 2\n");
+    let config = plex_config(&app.url).replace("timeout_seconds = 1\n", "timeout_seconds = 3\n");
     let started = Instant::now();
     let run = plex_logs(&config);
     let elapsed = started.elapsed();
     assert!(texts(&run)[0].contains(EARLY_LINE));
     assert_eq!(app.lines().len(), 2, "a second failure is not tried again");
-    assert!(elapsed < Duration::from_millis(3000), "{elapsed:?}");
+    // A second look with the whole limit would end after 5.5 seconds.
+    assert!(elapsed < Duration::from_secs(5), "{elapsed:?}");
 }
 
 #[test]
